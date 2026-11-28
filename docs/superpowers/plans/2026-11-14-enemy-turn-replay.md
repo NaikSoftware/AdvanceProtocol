@@ -69,7 +69,7 @@ rules table is the contract for Task 3.
   - `end_turn`
   - `concede`
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_every_command_round_trips`: for one instance of each of the seven commands,
     `from_dict(to_dict(c))` has the same script and the same fields.
   - `test_round_trip_survives_json`: same as above, but through
@@ -78,12 +78,12 @@ rules table is the contract for Task 3.
   - `test_unknown_kind_is_null`.
   - `test_missing_field_is_null`.
   - `test_engineer_action_out_of_enum_is_null`.
-- [ ] **Step 2: Run them.** `./run_tests.sh -gtest=res://tests/core/test_command_codec.gd`.
+- [x] **Step 2: Run them.** `./run_tests.sh -gtest=res://tests/core/test_command_codec.gd`.
   Expected: FAIL, `CommandCodec` not found.
-- [ ] **Step 3: Implement `CommandCodec`.** Build the commands with their existing `create(...)`
+- [x] **Step 3: Implement `CommandCodec`.** Build the commands with their existing `create(...)`
   constructors.
-- [ ] **Step 4: Run the tests.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat(core): серіалізація команд`
+- [x] **Step 4: Run the tests.** Expected: PASS.
+- [x] **Step 5: Commit.** `feat(core): серіалізація команд`
 
 ### Task 2: Command log, snapshots and re-run
 
@@ -110,7 +110,7 @@ rules table is the contract for Task 3.
   - `func to_dict() -> Dictionary` and `static func from_dict(d: Dictionary) -> ReplayLog`. The
     latter returns `null` if anything is invalid.
 
-- [ ] **Step 1: Write the failing tests.** Use the open-map fixture style of
+- [x] **Step 1: Write the failing tests.** Use the open-map fixture style of
   `tests/core/test_full_match.gd`, and play only through commands.
   - `test_span_is_commands_since_viewers_snapshot`: marks for players 0 and 1, then
     moves, fires and end-turns. `span(1)` holds exactly the commands after `mark(1, ...)`.
@@ -122,11 +122,11 @@ rules table is the contract for Task 3.
   - `test_mark_trims_behind_oldest_snapshot`.
   - `test_round_trip_through_json_keeps_rerun_equal`.
   - `test_invalid_dict_is_null`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement `ReplayLog`.** Store the snapshots as `BattleSerializer.to_dict`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement `ReplayLog`.** Store the snapshots as `BattleSerializer.to_dict`
   dictionaries keyed by player, each with its absolute command index.
-- [ ] **Step 4: Run the tests.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat(core): журнал команд і повторний прогін для повтору`
+- [x] **Step 4: Run the tests.** Expected: PASS.
+- [x] **Step 5: Commit.** `feat(core): журнал команд і повторний прогін для повтору`
 
 ### Task 3: Per-viewer replay filter, and the rules docs
 
@@ -182,7 +182,7 @@ command, because the hit reveal has already landed then.
 - `focus`: the first kept event's tile. For a shot, use the shooter's tile if the shooter is
   visible, otherwise the target's.
 
-- [ ] **Step 1: Write the failing tests**, one for each row of the spec's table, on small boards
+- [x] **Step 1: Write the failing tests**, one for each row of the spec's table, on small boards
   built in the test:
   - `test_move_on_seen_ground_is_shown_whole`
   - `test_move_from_fog_appears_at_the_fog_edge`
@@ -206,12 +206,12 @@ command, because the hit reveal has already landed then.
   - `test_match_ended_in_span_gives_null`
   - `test_nothing_visible_gives_null`
   - `test_events_after_viewers_turn_started_are_cut`
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement `ReplayFilter.build`.**
-- [ ] **Step 4: Run the tests.** Expected: PASS.
-- [ ] **Step 5: Update the four docs above.** Grep `docs/` for other places that describe what a
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement `ReplayFilter.build`.**
+- [x] **Step 4: Run the tests.** Expected: PASS.
+- [x] **Step 5: Update the four docs above.** Grep `docs/` for other places that describe what a
   player learns between turns, and update them too.
-- [ ] **Step 6: Commit.** `feat(core): фільтр повтору за тим, хто дивиться; правила туману`
+- [x] **Step 6: Commit.** `feat(core): фільтр повтору за тим, хто дивиться; правила туману`
 
 ### Task 4: MatchService recording and save
 
@@ -234,17 +234,17 @@ command, because the hit reveal has already landed then.
 - Save: `path + ".replay"` holds `JSON.stringify(replay_log.to_dict())`. On load, a missing or
   invalid sidecar gives a fresh `ReplayLog`, which means no replay.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_replay_for_second_player_after_first_turn`
   - `test_replay_survives_save_and_load`
   - `test_old_save_without_sidecar_loads_with_no_replay`
   - `test_corrupt_sidecar_loads_with_no_replay`
   - `test_delete_save_removes_sidecar`
   - `test_rejected_command_is_not_recorded`
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement it.**
-- [ ] **Step 4: Run them, then the full suite.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat(match): запис команд і збереження повтору`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement it.**
+- [x] **Step 4: Run them, then the full suite.** Expected: PASS.
+- [x] **Step 5: Commit.** `feat(match): запис команд і збереження повтору`
 
 ### Task 5: Battle screen reads an explicit viewer and state
 
@@ -267,10 +267,10 @@ Behaviour-preserving refactor. It is reviewable on its own: nothing visible chan
 - `input_controller.gd` and `hud.gd` are not changed. During the replay the HUD is hidden and the
   board takes no input (Task 6).
 
-- [ ] **Step 1: Run the full suite** to record the baseline pass count.
-- [ ] **Step 2: Route the reads through `_state()` / `_viewer()`.**
-- [ ] **Step 3: Run the full suite.** Expected: the same count, all passing.
-- [ ] **Step 4: Commit.** `refactor(battle): явний глядач і джерело стану на екрані бою`
+- [x] **Step 1: Run the full suite** to record the baseline pass count.
+- [x] **Step 2: Route the reads through `_state()` / `_viewer()`.**
+- [x] **Step 3: Run the full suite.** Expected: the same count, all passing.
+- [x] **Step 4: Commit.** `refactor(battle): явний глядач і джерело стану на екрані бою`
 
 ### Task 6: Replay playback
 
@@ -314,7 +314,7 @@ Behaviour-preserving refactor. It is reviewable on its own: nothing visible chan
 - Skip calls `_event_player.cancel()`, then `_end_replay()`, exactly once.
 - Board taps never reach `InputController`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_gate_confirm_with_replay_hides_gate_only_after_camera_is_on_first_focus`
   - `test_replay_ends_on_real_state_and_first_unit`
   - `test_skip_twice_ends_replay_once`
@@ -325,10 +325,10 @@ Behaviour-preserving refactor. It is reviewable on its own: nothing visible chan
   - `test_no_replay_keeps_todays_gate_flow`
   - e2e `test_two_player_turn_is_replayed_after_gate`
   - e2e `test_three_player_replay_shows_both_opponents`
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement the flow above.**
-- [ ] **Step 4: Run the new tests, then the full suite.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat(battle): повтор ходів противників після гейта`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement the flow above.**
+- [x] **Step 4: Run the new tests, then the full suite.** Expected: PASS.
+- [x] **Step 5: Commit.** `feat(battle): повтор ходів противників після гейта`
 
 ### Task 7: Drone-footage look
 
@@ -357,14 +357,14 @@ Behaviour-preserving refactor. It is reviewable on its own: nothing visible chan
   Units and side markers keep their colour. The fallback is to grade the 3D world only, with the
   markers on a layer above it. Any progress shown counts beats only.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_skip_button_is_at_least_48dp_and_inside_safe_area`
   - `test_labels_come_from_translation_keys`
   - `test_progress_counts_beats_only`
   - `test_finish_hides_everything`
-- [ ] **Step 2: Implement it.** The implementer judges its own frames at both zooms first, on
+- [x] **Step 2: Implement it.** The implementer judges its own frames at both zooms first, on
   River and Crossroads, with the Mobile renderer and `gl_compatibility`.
-- [ ] **Step 3: Visual-critic pass** on those frames, in light and dark scenes. Unit silhouettes
+- [x] **Step 3: Visual-critic pass** on those frames, in light and dark scenes. Unit silhouettes
   and sides must read at ~100 px.
-- [ ] **Step 4: Run the full suite.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat(ui): вигляд повтору як запис із дрона`
+- [x] **Step 4: Run the full suite.** Expected: PASS.
+- [x] **Step 5: Commit.** `feat(ui): вигляд повтору як запис із дрона`
