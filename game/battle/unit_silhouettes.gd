@@ -743,11 +743,11 @@ static func _load_model(path: String) -> ArrayMesh:
 
 ## Грубі рівні сітки (LOD) моделі: [частка трикутників повної сітки, ключ рівня]. Godot бере рівень, коли
 ## ключ (розмір у світі) на екрані не більший за `threshold_pixels` (1 px), тобто перемикає за пікселями на
-## одиницю світу: половина — коли тайл на екрані менший за 1 / 0,011 ≈ 91 px, чверть — за 67 px. У кадрі 900 px
-## заввишки це відстань камери 12,9 і 17,6 (зум 9,9 і 13,5 у центрі кадру); на вищому екрані — далі, а дальні
-## ряди перемикаються раніше. У центрі на зумі 6–8 модель повна; на зумі 12 різниця з половиною — лише проміжки між котками,
-## а чверть на зумі 12 вже видно (плями на башті), тож вона йде далі. Імпорт LOD не генерує
-## (`generate_lods=false`): рівні з імпорту зникли б при злитті, а самі вони міняють буфер вершин.
+## одиницю світу: перший рівень — коли тайл на екрані менший за 1 / 0,011 ≈ 91 px, другий — за 67 px. У кадрі
+## 900 px заввишки це відстань камери 12,9 і 17,6 (зум 9,9 і 13,5 у центрі кадру); на вищому екрані — далі, а
+## дальні ряди перемикаються раніше. Частка — ціль: спрощення не перетинає швів атласу, тож береться
+## найближчий чистий рівень, здебільшого той самий для обох ключів (50–75 % трикутників). Імпорт LOD не
+## генерує (`generate_lods=false`): рівні з імпорту зникли б при злитті, а самі вони міняють буфер вершин.
 const LOD_LEVELS: Array[Vector2] = [Vector2(0.5, 0.011), Vector2(0.25, 0.015)]
 ## Ключ мети меша з рівнями {ключ: індекси}: Godot їх назад не віддає, а злиттю копій вони потрібні.
 const LOD_META: StringName = &"unit_lods"
@@ -758,7 +758,8 @@ static var lods_enabled: bool = true
 static var _lod_cache: Dictionary = {}
 
 
-## Повна сітка з метою рівнів: рівні йдуть і в сам меш, і в мету.
+## Рівні йдуть і в поверхню, і в мету: малює рендер ті, що в поверхні, а назад їх не віддає, тоді як злиттю
+## відділень і розрахунку потрібні рівні кожної копії.
 static func _surface_mesh(built: Array) -> ArrayMesh:
 	var lods: Dictionary = built[1]
 	var mesh := ArrayMesh.new()
@@ -769,15 +770,20 @@ static func _surface_mesh(built: Array) -> ArrayMesh:
 
 
 ## Рівні — індекси в той самий буфер вершин, тож маски коліс і траків та осі коліс не міняються. Спрощують
-## зварену сітку: кожен шов UV і жорстке ребро інакше — край, якого спрощення не чіпає, і рівень не падає
-## нижче половини трикутників. Клас маски (колесо, трак, решта) — у ключі зварювання: колесо лишається
-## окремим, і жоден кут трикутника корпусу не крутиться разом із ним.
+## зварену сітку: модель розбита на грані з власними вершинами, і кожне жорстке ребро інакше — край, якого
+## спрощення не чіпає. Зварюються лише копії з тією самою UV (на траку — і UV2): шов атласу лишається краєм.
+## Трикутник через шов тягнув би текстуру з різних островів атласу — так дах башти блідне, а на корму лягає
+## світлий хрест, — і жодна перестановка вершин цього не виправить. Клас маски (колесо, трак, решта) — теж
+## у ключі: колесо лишається окремим, і жоден кут трикутника корпусу не крутиться разом із ним.
 static func _model_lods(a: Array) -> Dictionary:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
 	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	if idx.is_empty():
+		return {}
 	var slot: Dictionary = {}
 	var points := PackedVector3Array()
 	var twins: Array[Array] = []
@@ -788,11 +794,20 @@ static func _model_lods(a: Array) -> Dictionary:
 	for i in v.size():
 		var key := Vector4(v[i].x, v[i].y, v[i].z, float(int(col[i].g > 0.5) + 2 * int(col[i].b > 0.5)))
 		if not slot.has(key):
-			slot[key] = points.size()
+			slot[key] = []
+		var w: int = -1
+		for cand: int in slot[key]:
+			var j: int = twins[cand][0]
+			if uv[j].distance_to(uv[i]) <= LOD_SEAM_UV and (col[i].g <= 0.5 or uv2[j].distance_to(uv2[i]) <= LOD_SEAM_UV):
+				w = cand
+				break
+		if w < 0:
+			w = points.size()
+			(slot[key] as Array).append(w)
 			points.append(v[i])
 			twins.append([])
-		of_vertex[i] = slot[key]
-		twins[of_vertex[i]].append(i)
+		of_vertex[i] = w
+		twins[w].append(i)
 	for k in idx.size():
 		welded[k] = of_vertex[idx[k]]
 	var kept: PackedInt32Array = _slender_triangles(points, welded, col, idx)
@@ -806,6 +821,8 @@ static func _model_lods(a: Array) -> Dictionary:
 		facing += (v[idx[k + 1]] - v[idx[k]]).cross(v[idx[k + 2]] - v[idx[k]]).dot(nrm[idx[k]] + nrm[idx[k + 1]] + nrm[idx[k + 2]])
 		if not is_kept.has(k):
 			rest.append_array([welded[k], welded[k + 1], welded[k + 2]])
+	if rest.is_empty():
+		return {}
 	var flip: float = 1.0 if facing >= 0.0 else -1.0
 	var whole := PackedInt32Array()
 	for k: int in kept:
@@ -818,10 +835,16 @@ static func _model_lods(a: Array) -> Dictionary:
 		normals[of_vertex[i]] += nrm[i]
 	for w in normals.size():
 		normals[w] = normals[w].normalized() if not normals[w].is_zero_approx() else Vector3.UP
+	# UV іде в спрощення теж: без неї воно саме зварює точки з близькою нормаллю — і шов атласу разом з ними.
+	var point_uv := PackedVector2Array()
+	point_uv.resize(points.size())
+	for w in points.size():
+		point_uv[w] = uv[twins[w][0]]
 	var wa: Array = []
 	wa.resize(Mesh.ARRAY_MAX)
 	wa[Mesh.ARRAY_VERTEX] = points
 	wa[Mesh.ARRAY_NORMAL] = normals
+	wa[Mesh.ARRAY_TEX_UV] = point_uv
 	wa[Mesh.ARRAY_INDEX] = rest
 	var im := ImporterMesh.new()
 	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, wa)
@@ -847,9 +870,14 @@ static func _model_lods(a: Array) -> Dictionary:
 		var lod: PackedInt32Array = rest
 		for l in im.get_surface_lod_count(0):
 			var li: PackedInt32Array = im.get_surface_lod_indices(0, l)
+			if li.is_empty():
+				continue
 			if absf(float(li.size()) / rest.size() - level.x) < absf(float(lod.size()) / rest.size() - level.x) \
 					and _same_extent(_box_of(points, li, kept_box), full_box):
 				lod = li
+		if lod == rest:
+			# Шви не пустили спрощення глибше: рівень без економії Godot не прийняв би, тож його нема.
+			continue
 		var mapped := whole.duplicate()
 		for k in range(0, lod.size(), 3):
 			var same: int = source.get((lod[k] * n + lod[k + 1]) * n + lod[k + 2], -1)
@@ -858,9 +886,15 @@ static func _model_lods(a: Array) -> Dictionary:
 				var r: int = same % 3
 				mapped.append_array([idx[t + r], idx[t + (r + 1) % 3], idx[t + (r + 2) % 3]])
 			else:
-				mapped.append_array(_pick_twins(points, twins, nrm, uv, lod[k], lod[k + 1], lod[k + 2], flip))
+				for w: int in [lod[k], lod[k + 1], lod[k + 2]]:
+					mapped.append(_pick_twin(points, twins, nrm, lod[k], lod[k + 1], lod[k + 2], w, flip))
 		out[level.y] = mapped
 	return out
+
+
+## Найбільша відстань в UV (і UV2 на траку), за якої копії в одній точці ще зварюються: дві-чотири текселі
+## атласу. Шов атласу — стрибок у десятки разів більший.
+const LOD_SEAM_UV: float = 0.002
 
 
 ## Перші індекси трикутників тонких довгих острівців сітки — стволів і кулеметів, — які рівень бере як є.
@@ -936,46 +970,18 @@ static func _root_of(root: PackedInt32Array, i: int) -> int:
 	return i
 
 
-## Котрі копії зварених вершин беруть кути трикутника рівня: з одного острова UV (найменший периметр у UV),
-## щоб трикутник не розтягував атлас через шов, — плями на башті й світлі колеса були саме від цього. Копії,
-## що дивляться від грані, відкинуто: тонка пластина має дві протилежні сторони в одній точці.
-const TWIN_NORMAL_SLACK: float = 1.0
-
-
-static func _pick_twins(points: PackedVector3Array, twins: Array[Array], nrm: PackedVector3Array, uv: PackedVector2Array, w0: int, w1: int, w2: int, flip: float) -> Array:
-	var t0: Array = twins[w0]
-	var t1: Array = twins[w1]
-	var t2: Array = twins[w2]
-	if t0.size() == 1 and t1.size() == 1 and t2.size() == 1:
-		return [t0[0], t1[0], t2[0]]
+## Котра копія звареної точки бере кут трикутника рівня: копії мають ту саму UV і різняться лише нормаллю
+## (жорстке ребро), тож береться та, що дивиться туди ж, куди й грань, — інакше світло на грані вивертається.
+static func _pick_twin(points: PackedVector3Array, twins: Array[Array], nrm: PackedVector3Array, w0: int, w1: int, w2: int, w: int, flip: float) -> int:
+	var t: Array = twins[w]
+	if t.size() == 1:
+		return t[0]
 	var face: Vector3 = ((points[w1] - points[w0]).cross(points[w2] - points[w0]) * flip).normalized()
-	var p0: Array = _facing(t0, nrm, face)
-	var p1: Array = _facing(t1, nrm, face)
-	var p2: Array = _facing(t2, nrm, face)
-	var pick: Array = [p0[0], p1[0], p2[0]]
-	var least: float = INF
-	for a: int in p0:
-		for b: int in p1:
-			var ab: float = uv[a].distance_to(uv[b])
-			for c: int in p2:
-				var span: float = ab + uv[b].distance_to(uv[c]) + uv[c].distance_to(uv[a])
-				if span < least:
-					least = span
-					pick = [a, b, c]
-	return pick
-
-
-static func _facing(twins: Array, nrm: PackedVector3Array, face: Vector3) -> Array:
-	if twins.size() == 1:
-		return twins
-	var best: float = -INF
-	for i: int in twins:
-		best = maxf(best, nrm[i].dot(face))
-	var near: Array = []
-	for i: int in twins:
-		if nrm[i].dot(face) >= best - TWIN_NORMAL_SLACK:
-			near.append(i)
-	return near
+	var best: int = t[0]
+	for i: int in t:
+		if nrm[i].dot(face) > nrm[best].dot(face):
+			best = i
+	return best
 
 
 ## Копії мешів в одну поверхню з усіма атрибутами: дотичні й UV2 потрібні карті нормалей, гусеницям і
