@@ -298,14 +298,18 @@ falls back to the box placeholder, so a model may land one type at a time.
   full mesh. A level is only another index set over the same vertex buffer, so the COLOR_0 masks and
   UV2 axles that turn wheels and scroll tracks are untouched, and merged squads, gun crews and wrecks
   carry the levels of the models they are made of. The simplification never crosses a UV seam of the
-  atlas: a triangle with corners on two islands pulls the texels between them across its face and
-  shows as a pale smear. Road wheels, tracks and tyres (COLOR_0 wheel and track masks), barrels and
-  roof guns stay whole on every level. Each level takes, of the simplifier's candidates that move no
-  edge of the model by more than 8 cm and take no more than half the area of any island from
-  0.064 m² (0.001 tile²) up (a strut, a trail, a shield), the one nearest its target share; with no such candidate
-  the model has no levels. Seams and these checks set the depth: 57–83 % of the triangles, and 13
-  of the 36 vehicle and gun files keep no level. Fallen bodies load mid-turn and get no levels; a
-  gun's travel pose loads with the gun at battle start.
+  atlas or a hard edge (copies whose normals differ by more than 30° are not welded): a triangle with
+  corners on two islands pulls the texels between them across its face, and one folded over a bend
+  (roof to casemate side) lights up like a pillow and loses the edge. Road wheels, tracks and tyres
+  (COLOR_0 wheel and track masks), barrels and roof guns stay whole on every level. Each level takes,
+  of the simplifier's candidates that pass every check, the one nearest its target share. A candidate
+  fails if it moves an edge of the model by more than 8 cm, takes more than half the area of any
+  island from 0.064 m² (0.001 tile²) up (a strut, a trail, a shield), joins two islands, or has more
+  than 0.002 tile² of triangles whose corner normal turns further from the face than anywhere in the
+  full mesh. With no passing candidate the model keeps the full mesh: only 8 of the 36 vehicle and gun
+  files have levels (63–84 % of the triangles), the infantry figures nearly all. Every unit model of
+  the match, the gun's travel pose included, loads at battle start, so a unit first seen mid-turn costs
+  nothing then; fallen bodies load mid-turn and therefore get no levels.
 
 ## Props
 
