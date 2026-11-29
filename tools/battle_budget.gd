@@ -4,6 +4,7 @@ extends Node
 ## Запуск (потрібне вікно, не --headless; вікно — за межами екрана):
 ##   $GODOT --path . --position 6000,0 res://tools/battle_budget.tscn -- <out_dir> [--shadows] <map>[@x,y@zoom] ...
 ## --diag: розкладає трикутники кадру за шарами дошки (рядки DIAG).
+## --nolods: юніти без грубих рівнів (порівняння часу кадру й рядка SETUP — часу завантаження бою).
 ## --shadows: будівлі й руїни кидають справжню тінь сонця — щоб зміряти, скільки це коштує.
 ## Без @… знімається центр дошки на MAX і MIN зумі. <map>@fadeseq@<модель>@zoom — 12 кадрів розчинення
 ## даху: юніт стає за будівлею й іде геть. <map>@yard@<садиба>@zoom — танк і піхота гравця 0
@@ -56,19 +57,25 @@ func _ready() -> void:
 	var fence_mask: bool = args.has("--fencemask")
 	# --gpu: ще й час кадру на GPU — з лініями під кронами і без них (крони не шукають землю під собою).
 	var gpu: bool = args.has("--gpu")
+	# --nolods: юніти без грубих рівнів — щоб зміряти, скільки вони дають кадру й завантаженню бою.
+	if args.has("--nolods"):
+		UnitSilhouettes.lods_enabled = false
 	for a in args:
 		if a.begins_with("--only="):
 			_only = a.trim_prefix("--only=")
 	for i in range(1, args.size()):
 		if args[i].begins_with("--only="):
 			continue
-		if args[i] in ["--shadows", "--noshadows", "--stdmat", "--diag", "--fencemask", "--gpu"]:
+		if args[i] in ["--shadows", "--noshadows", "--stdmat", "--diag", "--fencemask", "--gpu", "--nolods"]:
 			continue
 		var parts: PackedStringArray = args[i].split("@")
 		var map: String = parts[0]
 		var screen: BattleScreen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 		add_child(screen)
+		var setup_start: int = Time.get_ticks_usec()
 		screen.setup(load("res://maps/%s.tres" % map) as MapData, 2, 1)
+		# Час завантаження бою: setup() будує дошку, юнітів і моделі з їхніми рівнями.
+		print("SETUP %s %.0f ms" % [map, (Time.get_ticks_usec() - setup_start) / 1000.0])
 		var board: Board = MatchService.state.board
 		# Годинник імли стоїть: кадри до й після правки мусять збігатися піксель у піксель.
 		var fog_clock: Timer = (screen.get_node("%BoardView") as BoardView).get("_fog_clock")

@@ -122,6 +122,29 @@ func test_enemy_unit_outside_known_occupied_map_has_no_node() -> void:
 	assert_null(screen.unit_view_for(enemy_id), "нерозвіданий ворог не мусить лишати жодного сліду на дошці")
 
 
+## Модель чужої техніки, сховану туманом, вантажать на завантаженні бою, а не посеред ходу, коли її вперше
+## помітять (рівні й похідне положення гармати — десятки мілісекунд). Вузла на дошці при цьому нема.
+func test_setup_loads_the_models_of_every_unit_even_under_fog() -> void:
+	UnitSilhouettes.reset_models()
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	var m: MapData = _map(20, 20)
+	m.spawns = [
+		{"type_id": 2, "owner": 0, "pos": Vector2i(1, 1), "facing": 0},
+		{"type_id": 10, "owner": 1, "pos": Vector2i(18, 18), "facing": 0},  # гаубиця набору 1 у тумані
+	] as Array[Dictionary]
+	var screen: Node3D = _screen()
+
+	screen.setup(m, 2, 1, service)
+
+	var enemy_id: int = service.state.unit_at(Vector2i(18, 18)).id
+	assert_null(screen.unit_view_for(enemy_id), "передумова: ворог у тумані без вузла")
+	var gun_set: int = UnitSilhouettes._resolved_set(10, UnitSilhouettes.set_of(1))
+	assert_true(UnitSilhouettes._models.has(Vector2i(gun_set, 10)), "модель гаубиці вже в кеші")
+	assert_true(UnitSilhouettes._travel_models.has(Vector2i(gun_set, 10)), "похідне положення гаубиці вже в кеші")
+	assert_true(UnitSilhouettes._models.has(Vector2i(UnitSilhouettes._resolved_set(0, UnitSilhouettes.set_of(1)), UnitSilhouettes.CROUCH_KEY)), "боєць розрахунку в присіді вже в кеші")
+
+
 func test_enemy_on_seen_ground_has_a_node_even_when_not_currently_visible() -> void:
 	# Гейт — is_seen, не is_visible (§3.5): розвідка незворотна. Тут це
 	# перевіряється напряму, підмінюючи сітку видимості так, щоб тайл

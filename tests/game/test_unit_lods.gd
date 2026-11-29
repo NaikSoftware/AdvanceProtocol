@@ -3,19 +3,17 @@ extends GutTest
 ## там лише з'їдає бюджет трикутників кадру. Рівні — лише інший набір індексів у тому самому буфері
 ## вершин, тож маски коліс і траків (COLOR_0) і осі коліс (UV2) не міняються.
 
-## Спрощення не зварює шви атласу й не чіпає ходової, тож глибина рівня залежить від того, на скільки островів
-## розрізана модель і скільки в ній коліс: найгрубший рівень моделі — не більше 90 % її трикутників, а вся
-## техніка разом (моделі без рівнів — повною сіткою) — не більше 85 %.
+## Спрощення не зварює шви атласу й жорсткі ребра, не чіпає ходової, не з'їдає острівців і не перекидає
+## трикутників через злам, тож рівень є не в кожної моделі: найгрубший рівень моделі — не більше 90 % її
+## трикутників, а вся техніка разом (моделі без рівнів — повною сіткою) — не більше 95 %.
 const COARSE_SHARE_MAX: float = 0.9
-const VEHICLE_SHARE_MAX: float = 0.85
-## Моделі без рівнів: тут жоден кандидат спрощення не тримає рамку моделі в межах 8 см чи з'їдає острівець
-## (шину, станину, щиток). Решта мусить їх мати.
-const WITHOUT_LEVELS: Array[String] = [
-	"res://assets/units/field_gun.glb", "res://assets/units/field_gun_travel.glb", "res://assets/units/howitzer.glb",
-	"res://assets/units/rifle_soldier_body_back.glb", "res://assets/units/scout_car.glb", "res://assets/units/troop_carrier.glb",
-	"res://assets/units/set1/field_gun.glb", "res://assets/units/set1/howitzer_travel.glb", "res://assets/units/set1/tank_destroyer.glb",
-	"res://assets/units/set2/engineer_vehicle.glb", "res://assets/units/set2/field_gun.glb", "res://assets/units/set2/howitzer.glb",
-	"res://assets/units/set2/howitzer_travel.glb", "res://assets/units/set2/rifle_soldier_crouch.glb", "res://assets/units/set2/troop_carrier.glb",
+const VEHICLE_SHARE_MAX: float = 0.95
+## Техніка й гармати, що мають рівні; решта техніки тримає повну сітку. Бійці мають рівні всі, крім цих.
+const FIGURES_WITHOUT_LEVELS: Array[String] = ["res://assets/units/set2/rifle_soldier_crouch.glb"]
+const VEHICLES_WITH_LEVELS: Array[String] = [
+	"res://assets/units/heavy_tank.glb", "res://assets/units/howitzer_travel.glb",
+	"res://assets/units/tank_destroyer.glb", "res://assets/units/set1/light_tank.glb", "res://assets/units/set1/troop_carrier.glb",
+	"res://assets/units/set2/armoured_car.glb", "res://assets/units/set2/scout_car.glb", "res://assets/units/set2/tank_destroyer.glb",
 ]
 ## Ствол, станини й антени — крайні точки моделі: грубий рівень не вкорочує їх більше ніж на 8 см, менше
 ## за піксель від зуму 9,9, де рівні вмикаються.
@@ -137,6 +135,14 @@ func _assert_copies(m: ArrayMesh, parts: Array, label: String) -> void:
 			assert_almost_eq(box.end[axis], full_box.end[axis], EXTENT_EPS, "%s: рівень %s, максимум осі %d" % [label, key, axis])
 
 
+## Знак нормалі грані з порядку обходу — як у коді рівнів.
+func _flip(v: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Array) -> float:
+	var facing: float = 0.0
+	for t in range(0, idx.size(), 3):
+		facing += (v[idx[t + 1]] - v[idx[t]]).cross(v[idx[t + 2]] - v[idx[t]]).dot(nrm[idx[t]] + nrm[idx[t + 1]] + nrm[idx[t + 2]])
+	return 1.0 if facing >= 0.0 else -1.0
+
+
 func _extent(v: PackedVector3Array, idx: PackedInt32Array) -> AABB:
 	var box := AABB(v[idx[0]], Vector3.ZERO)
 	for i: int in idx:
@@ -153,30 +159,41 @@ func test_unit_models_carry_coarse_levels_with_the_full_extent() -> void:
 		var m: ArrayMesh = UnitSilhouettes._load_model(path)
 		var a: Array = m.surface_get_arrays(0)
 		var full: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		if path in WITHOUT_LEVELS:
+		var figure: bool = path.get_file().begins_with("rifle_soldier") or path.get_file().begins_with("assault_soldier")
+		if (figure and path in FIGURES_WITHOUT_LEVELS) or (not figure and not path in VEHICLES_WITH_LEVELS):
 			assert_true(_lods(m).is_empty(), "%s: без рівнів" % path)
 			assert_eq(RenderingServer.mesh_get_surface(m.get_rid(), 0).get("lods", []).size(), 0, "%s: без рівнів і в поверхні" % path)
-			if not path.get_file().begins_with("rifle_soldier"):
+			if not figure:
 				vehicle_full += _tris(full)
 				vehicle_coarse += _tris(full)
 			continue
 		_assert_valid_levels(m, path)
 		var coarse: PackedInt32Array = _coarsest(m)
+		var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var flip: float = _flip(a[Mesh.ARRAY_VERTEX], nrm, full)
+		var full_turn: float = UnitSilhouettes._worst_corner_turn(a[Mesh.ARRAY_VERTEX], nrm, full, flip, -1.0).x
 		assert_true(_tris(coarse) <= int(_tris(full) * COARSE_SHARE_MAX), "%s: грубий рівень %d із %d трикутників" % [path, _tris(coarse), _tris(full)])
-		if not path.get_file().begins_with("rifle_soldier") and not path.get_file().begins_with("assault_soldier"):
+		if not figure:
 			vehicle_full += _tris(full)
 			vehicle_coarse += _tris(coarse)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var want: AABB = _extent(v, full)
-		var got: AABB = _extent(v, coarse)
-		for axis in 3:
-			assert_almost_eq(got.position[axis], want.position[axis], EXTENT_EPS, "%s: мінімум осі %d" % [path, axis])
-			assert_almost_eq(got.end[axis], want.end[axis], EXTENT_EPS, "%s: максимум осі %d" % [path, axis])
+		for key: float in _lods(m):
+			var level: PackedInt32Array = _lods(m)[key]
+			var got: AABB = _extent(v, level)
+			for axis in 3:
+				assert_almost_eq(got.position[axis], want.position[axis], EXTENT_EPS, "%s: рівень %s, мінімум осі %d" % [path, key, axis])
+				assert_almost_eq(got.end[axis], want.end[axis], EXTENT_EPS, "%s: рівень %s, максимум осі %d" % [path, key, axis])
+			# Трикутник, перекинутий через злам, світить подушкою: нормаль кута відходить від грані далі, ніж
+			# будь-де в повній сітці. Таких на рівні — не більше за поріг коду.
+			var spill: float = UnitSilhouettes._worst_corner_turn(v, nrm, level, flip, full_turn).y
+			assert_true(spill <= UnitSilhouettes.LOD_SHADE_SPILL_AREA, "%s: рівень %s, трикутники через злам %.4f" % [path, key, spill])
 	assert_true(vehicle_coarse <= int(vehicle_full * VEHICLE_SHARE_MAX), "техніка: грубі рівні %d із %d трикутників" % [vehicle_coarse, vehicle_full])
 
 
-## Трикутник рівня не перетинає шва атласу: усі три кути — з одного острова UV повної сітки (на траку — і
-## з неперервною UV2). Трикутник через шов тягнув би через себе текстуру між островами — бліда пляма на даху.
+## Трикутник рівня не перетинає шва атласу: усі три кути — з одного острова повної сітки за тим самим
+## правилом, що зварює код (UV, на траку — й UV2, клас маски, жорстке ребро). Трикутник через шов тягнув би
+## через себе текстуру між островами — бліда пляма на даху.
 func test_level_triangles_stay_inside_one_atlas_island() -> void:
 	var checked: int = 0
 	for path: String in _model_paths():
@@ -185,7 +202,7 @@ func test_level_triangles_stay_inside_one_atlas_island() -> void:
 		if lods.is_empty():
 			continue
 		checked += 1
-		var island: PackedInt32Array = _islands(m.surface_get_arrays(0))
+		var island: PackedInt32Array = UnitSilhouettes.uv_islands(m.surface_get_arrays(0))
 		for key: float in lods:
 			var idx: PackedInt32Array = lods[key]
 			var crossing: int = 0
@@ -193,44 +210,7 @@ func test_level_triangles_stay_inside_one_atlas_island() -> void:
 				if island[idx[t]] != island[idx[t + 1]] or island[idx[t + 1]] != island[idx[t + 2]]:
 					crossing += 1
 			assert_eq(crossing, 0, "%s: рівень %s, трикутники через шов атласу" % [path, key])
-	assert_gt(checked, 35, "моделі з рівнями")
-
-
-## Острів кожної вершини: вершини, з'єднані трикутниками, і копії в одній точці з тією самою UV (на траку —
-## і UV2). Модель розбита на грані з власними вершинами, тож без копій острів був би одним трикутником.
-func _islands(a: Array) -> PackedInt32Array:
-	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
-	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
-	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-	var root := PackedInt32Array(range(v.size()))
-	for t in range(0, idx.size(), 3):
-		for j in [1, 2]:
-			var x: int = _find(root, idx[t])
-			var y: int = _find(root, idx[t + j])
-			if x != y:
-				root[y] = x
-	var first: Dictionary = {}
-	for i in v.size():
-		var key: Array = [v[i], uv[i], uv2[i] if col[i].g > 0.5 else Vector2.ZERO]
-		if not first.has(key):
-			first[key] = i
-			continue
-		var x: int = _find(root, first[key])
-		var y: int = _find(root, i)
-		if x != y:
-			root[y] = x
-	for i in v.size():
-		root[i] = _find(root, i)
-	return root
-
-
-func _find(root: PackedInt32Array, x: int) -> int:
-	while root[x] != x:
-		root[x] = root[root[x]]
-		x = root[x]
-	return x
+	assert_eq(checked, VEHICLES_WITH_LEVELS.size() + 18 - FIGURES_WITHOUT_LEVELS.size(), "моделі з рівнями: техніка зі списку й бійці трьох наборів")
 
 
 ## Колеса й траки (маски B і G) — дрібна темна деталь, яку спрощення зводить у смугу першою: кожен рівень
@@ -250,7 +230,7 @@ func test_running_gear_survives_every_level_unchanged() -> void:
 		checked += 1
 		for key: float in lods:
 			assert_eq(_gear_triangles(lods[key], col), gear, "%s: ходова рівня %s" % [path, key])
-	assert_gt(checked, 20, "моделі з ходовою й рівнями")
+	assert_eq(checked, VEHICLES_WITH_LEVELS.size(), "моделі з ходовою й рівнями")
 
 
 ## Трикутники з маскою колеса чи траку, кожен як трійка вершин від найменшої (поворот кута не рахується).
@@ -315,6 +295,26 @@ func test_fallen_bodies_load_without_levels() -> void:
 			var body: ArrayMesh = UnitSilhouettes.body_mesh(set_id, pose)
 			assert_not_null(body, "тіло набору %d, поза %d" % [set_id, pose])
 			assert_true(_lods(body).is_empty(), "тіло набору %d, поза %d — без рівнів" % [set_id, pose])
+			assert_eq(RenderingServer.mesh_get_surface(body.get_rid(), 0).get("lods", []).size(), 0, "тіло набору %d, поза %d — без рівнів у поверхні" % [set_id, pose])
+
+
+## Рівень, що забирає понад половину площі острівця від порогу, відкидається; дрібний острівець і рівень, що
+## лишає острівець цілим, проходять.
+func test_level_that_eats_an_island_is_rejected() -> void:
+	var side: float = sqrt(UnitSilhouettes.LOD_ISLAND_MIN_AREA * 2.0) * 1.5
+	var points := PackedVector3Array([
+		Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(1, 0, 1),  # великий острівець: квадрат 1 × 1
+		Vector3(2, 0, 0), Vector3(2 + side, 0, 0), Vector3(2, 0, side),  # острівець трохи понад поріг
+		Vector3(3, 0, 0), Vector3(3.001, 0, 0), Vector3(3, 0, 0.001),  # крихта під порогом
+	])
+	var island := PackedInt32Array([0, 0, 0, 0, 4, 4, 4, 7, 7, 7])
+	var full := PackedInt32Array([0, 1, 2, 1, 3, 2, 4, 5, 6, 7, 8, 9])
+	var areas: Dictionary = UnitSilhouettes._island_areas(points, full, island)
+	assert_true(UnitSilhouettes._keeps_islands(points, full, island, areas), "повна сітка")
+	assert_true(UnitSilhouettes._keeps_islands(points, PackedInt32Array([0, 1, 2, 1, 3, 2, 4, 5, 6]), island, areas), "без крихти")
+	assert_false(UnitSilhouettes._keeps_islands(points, PackedInt32Array([0, 1, 2, 1, 3, 2, 7, 8, 9]), island, areas), "без острівця понад поріг")
+	assert_true(UnitSilhouettes._keeps_islands(points, PackedInt32Array([0, 1, 2, 4, 5, 6]), island, areas), "рівно половина великого острівця ще проходить")
+	assert_false(UnitSilhouettes._keeps_islands(points, PackedInt32Array([4, 5, 6, 7, 8, 9]), island, areas), "без великого острівця")
 
 
 ## Сітки тестів (і коробки без моделі) рівнів не мають: злиття бере їх повністю й рівнів не вигадує.

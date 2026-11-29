@@ -694,6 +694,16 @@ static func _own_model(type_id: int, set_id: int) -> ArrayMesh:
 	return _models[key]
 
 
+## Моделі типу набору — в кеш наперед, на завантаженні бою: інакше чужу техніку, сховану туманом, уперше
+## вантажило б (з рівнями й похідним положенням гармати, ~25–60 мс) посеред ходу, коли її помітять. Кеш нічого
+## не показує на екрані, тож туман не витікає. Відділення й розрахунок — ще й бійці набору з присідом.
+static func warm(type_id: int, set_id: int) -> void:
+	model_mesh(type_id, set_id)
+	if (spec(type_id, set_id).extras as Array).has(&"figures") or spec(type_id, set_id).has("crew"):
+		model_mesh(PLAIN_FIGURE, set_id)
+		crouch_mesh(set_id)
+
+
 ## Для тестів: лише ці меші, решта — коробки, хай що лежить на диску. Ключ — тип (набір 0)
 ## або Vector2i(набір, тип).
 static func use_models(models: Dictionary) -> void:
@@ -786,37 +796,19 @@ static func _model_lods(a: Array) -> Dictionary:
 	var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
 	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	if idx.is_empty():
 		return {}
-	var slot: Dictionary = {}
-	var points := PackedVector3Array()
-	var twins: Array[Array] = []
+	var weld: Array = _weld(a)
+	var points: PackedVector3Array = weld[0]
+	var twins: Array[Array] = weld[1]
+	var of_vertex: PackedInt32Array = weld[2]
 	var welded := PackedInt32Array()
 	welded.resize(idx.size())
-	var of_vertex := PackedInt32Array()
-	of_vertex.resize(v.size())
-	for i in v.size():
-		var key := Vector4(v[i].x, v[i].y, v[i].z, float(int(col[i].g > 0.5) + 2 * int(col[i].b > 0.5)))
-		if not slot.has(key):
-			slot[key] = []
-		var w: int = -1
-		for cand: int in slot[key]:
-			var j: int = twins[cand][0]
-			if uv[j].distance_to(uv[i]) <= LOD_SEAM_UV and (col[i].g <= 0.5 or uv2[j].distance_to(uv2[i]) <= LOD_SEAM_UV):
-				w = cand
-				break
-		if w < 0:
-			w = points.size()
-			(slot[key] as Array).append(w)
-			points.append(v[i])
-			twins.append([])
-		of_vertex[i] = w
-		twins[w].append(i)
 	for k in idx.size():
 		welded[k] = of_vertex[idx[k]]
-	var kept: PackedInt32Array = _kept_triangles(points, welded, col, idx)
+	var island: PackedInt32Array = _islands_of(points.size(), welded)
+	var kept: PackedInt32Array = _kept_triangles(points, welded, col, idx, island)
 	# Знак нормалі грані з порядку обходу: вибирати копію вершини треба за нормаллю, що дивиться туди ж.
 	var facing: float = 0.0
 	var rest := PackedInt32Array()
@@ -842,20 +834,21 @@ static func _model_lods(a: Array) -> Dictionary:
 	for w in normals.size():
 		normals[w] = normals[w].normalized() if not normals[w].is_zero_approx() else Vector3.UP
 	# UV іде в спрощення теж: без неї воно саме зварює точки з близькою нормаллю — і шов атласу разом з ними.
+	# UV2 не йде: вона різниться лише на траках, а їх рівень бере як є.
 	var point_uv := PackedVector2Array()
 	point_uv.resize(points.size())
-	var point_uv2 := PackedVector2Array()
-	point_uv2.resize(points.size())
+	var point_col := PackedColorArray()
+	point_col.resize(points.size())
 	for w in points.size():
 		point_uv[w] = uv[twins[w][0]]
-		point_uv2[w] = uv2[twins[w][0]]
+		point_col[w] = col[twins[w][0]]
 	var wa: Array = []
 	wa.resize(Mesh.ARRAY_MAX)
 	wa[Mesh.ARRAY_VERTEX] = points
 	wa[Mesh.ARRAY_NORMAL] = normals
 	wa[Mesh.ARRAY_TEX_UV] = point_uv
-	# UV2 — теж: на траку точки зі стрибком UV2 (шов петлі) зварювати не можна так само, як шов атласу.
-	wa[Mesh.ARRAY_TEX_UV2] = point_uv2
+	# І маски коліс і траків: інакше в одній точці воно зварило б колесо з корпусом.
+	wa[Mesh.ARRAY_COLOR] = point_col
 	wa[Mesh.ARRAY_INDEX] = rest
 	var im := ImporterMesh.new()
 	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, wa)
@@ -865,7 +858,6 @@ static func _model_lods(a: Array) -> Dictionary:
 		push_error("UnitSilhouettes: спрощення змінило буфер вершин, модель без рівнів")
 		return {}
 	var full_box: AABB = _box_of(points, welded, AABB(points[welded[0]], Vector3.ZERO))
-	var island: PackedInt32Array = _islands_of(points.size(), welded)
 	var island_area: Dictionary = _island_areas(points, rest, island)
 	var kept_idx := PackedInt32Array()
 	for k: int in kept:
@@ -876,39 +868,128 @@ static func _model_lods(a: Array) -> Dictionary:
 	for k in range(0, idx.size(), 3):
 		for r in 3:
 			source[(welded[k + r] * n + welded[k + (r + 1) % 3]) * n + welded[k + (r + 2) % 3]] = k * 3 + r
-	var out: Dictionary = {}
-	for level: Vector2 in LOD_LEVELS:
-		# Рівні спрощення — половинки (50, 25, 12 %…): беремо найближчий до частки рівня з тих, що
-		# не вкорочують модель: ствол, кулемет чи антена, з'їдені з кінця, міняють силует.
-		var lod: PackedInt32Array = rest
-		for l in im.get_surface_lod_count(0):
-			var li: PackedInt32Array = im.get_surface_lod_indices(0, l)
-			if li.is_empty():
-				continue
-			if absf(float(li.size()) / rest.size() - level.x) < absf(float(lod.size()) / rest.size() - level.x) \
-					and _same_extent(_box_of(points, kept_idx, _box_of(points, li, AABB(points[li[0]], Vector3.ZERO))), full_box) \
-					and _keeps_islands(points, li, island, island_area):
-				lod = li
-		if lod == rest:
-			# Шви не пустили спрощення глибше: рівень без економії Godot не прийняв би, тож його нема.
+	# Кандидати — рівні спрощення (половинки: 50, 25, 12 %…), що не вкорочують модель (ствол, кулемет чи
+	# антена, з'їдені з кінця, міняють силует), не з'їдають острівця й не ламають світла на гранях.
+	var shade_limit: float = _worst_corner_turn(v, nrm, idx, flip, -1.0).x
+	var candidates: Array = []
+	for l in im.get_surface_lod_count(0):
+		var li: PackedInt32Array = im.get_surface_lod_indices(0, l)
+		if li.is_empty() or li.size() >= rest.size():
+			continue
+		if not _same_extent(_box_of(points, kept_idx, _box_of(points, li, AABB(points[li[0]], Vector3.ZERO))), full_box) \
+				or not _keeps_islands(points, li, island, island_area) or _crosses_islands(li, island):
 			continue
 		var mapped := whole.duplicate()
-		for k in range(0, lod.size(), 3):
-			var same: int = source.get((lod[k] * n + lod[k + 1]) * n + lod[k + 2], -1)
+		for k in range(0, li.size(), 3):
+			var same: int = source.get((li[k] * n + li[k + 1]) * n + li[k + 2], -1)
 			if same >= 0:
 				var t: int = same / 3
 				var r: int = same % 3
 				mapped.append_array([idx[t + r], idx[t + (r + 1) % 3], idx[t + (r + 2) % 3]])
 			else:
-				for w: int in [lod[k], lod[k + 1], lod[k + 2]]:
-					mapped.append(_pick_twin(points, twins, nrm, lod[k], lod[k + 1], lod[k + 2], w, flip))
-		out[level.y] = mapped
+				for w: int in [li[k], li[k + 1], li[k + 2]]:
+					mapped.append(_pick_twin(points, twins, nrm, li[k], li[k + 1], li[k + 2], w, flip))
+		if _worst_corner_turn(v, nrm, mapped, flip, shade_limit).y > LOD_SHADE_SPILL_AREA:
+			continue
+		candidates.append([li.size(), mapped])
+	var out: Dictionary = {}
+	for level: Vector2 in LOD_LEVELS:
+		var best: Array = []
+		for c: Array in candidates:
+			if best.is_empty() or absf(float(c[0]) / rest.size() - level.x) < absf(float(best[0]) / rest.size() - level.x):
+				best = c
+		if not best.is_empty():
+			out[level.y] = best[1]
 	return out
+
+
+## Трикутник рівня, чия нормаль у куті відхиляється від нормалі грані більше, ніж будь-де в повній сітці,
+## перекинутий через злам: грань світлішає подушкою, ребро зникає. Рівень, де такі трикутники вкривають
+## понад `LOD_SHADE_SPILL_AREA` (0,002 тайла², 0,13 м², ~16 px там, де рівні вмикаються), не береться.
+const LOD_SHADE_SPILL_AREA: float = 0.002
+
+
+## x — найбільше відхилення нормалі кута від нормалі грані (градуси) серед трикутників сітки; y — площа
+## трикутників, де воно більше за `limit` на 1° (з `limit` < 0 — нуль).
+static func _worst_corner_turn(v: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Array, flip: float, limit: float) -> Vector2:
+	var worst: float = 0.0
+	var spill: float = 0.0
+	for t in range(0, idx.size(), 3):
+		var c: Vector3 = (v[idx[t + 1]] - v[idx[t]]).cross(v[idx[t + 2]] - v[idx[t]]) * flip
+		var area: float = c.length() * 0.5
+		if area < 1.0e-6:
+			continue
+		var face: Vector3 = c.normalized()
+		var turn: float = 0.0
+		for j in 3:
+			turn = maxf(turn, rad_to_deg(acos(clampf(face.dot(nrm[idx[t + j]].normalized()), -1.0, 1.0))))
+		worst = maxf(worst, turn)
+		if limit >= 0.0 and turn > limit + 1.0:
+			spill += area
+	return Vector2(worst, spill)
+
+
+## Жорстке ребро — копії в одній точці, чиї нормалі розходяться більше ніж на 30°: їх не зварюють, тож ребро
+## лишається краєм. Інакше спрощення перекидає трикутник через злам (дах — борт рубки), і грань, нахилена до
+## неба, світлішає подушкою, а різке ребро зникає.
+const LOD_HARD_EDGE_COS: float = 0.866
 
 
 ## Найбільша відстань в UV (і UV2 на траку), за якої копії в одній точці ще зварюються: дві-чотири текселі
 ## атласу. Шов атласу — стрибок у десятки разів більший.
 const LOD_SEAM_UV: float = 0.002
+
+
+## Зварювання копій у точки спрощення: [точки, копії кожної точки, точка кожної вершини]. Зварюються копії в
+## одній точці з тим самим класом маски, тією самою UV (на траку — і UV2) і нормаллю в межах жорсткого ребра.
+static func _weld(a: Array) -> Array:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var slot: Dictionary = {}
+	var points := PackedVector3Array()
+	var twins: Array[Array] = []
+	var of_vertex := PackedInt32Array()
+	of_vertex.resize(v.size())
+	for i in v.size():
+		var key := Vector4(v[i].x, v[i].y, v[i].z, float(int(col[i].g > 0.5) + 2 * int(col[i].b > 0.5)))
+		if not slot.has(key):
+			slot[key] = []
+		var w: int = -1
+		for cand: int in slot[key]:
+			var j: int = twins[cand][0]
+			if uv[j].distance_to(uv[i]) <= LOD_SEAM_UV and (col[i].g <= 0.5 or uv2[j].distance_to(uv2[i]) <= LOD_SEAM_UV) \
+					and nrm[j].dot(nrm[i]) >= LOD_HARD_EDGE_COS:
+				w = cand
+				break
+		if w < 0:
+			w = points.size()
+			(slot[key] as Array).append(w)
+			points.append(v[i])
+			twins.append([])
+		of_vertex[i] = w
+		twins[w].append(i)
+	return [points, twins, of_vertex]
+
+
+## Острів атласу кожної вершини повної сітки: острівець її звареної точки. Шов атласу, жорстке ребро й межа
+## масок острови розділяють.
+static func uv_islands(a: Array) -> PackedInt32Array:
+	var weld: Array = _weld(a)
+	var of_vertex: PackedInt32Array = weld[2]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var welded := PackedInt32Array()
+	welded.resize(idx.size())
+	for k in idx.size():
+		welded[k] = of_vertex[idx[k]]
+	var island: PackedInt32Array = _islands_of((weld[0] as PackedVector3Array).size(), welded)
+	var out := PackedInt32Array()
+	out.resize(of_vertex.size())
+	for i in of_vertex.size():
+		out[i] = island[of_vertex[i]]
+	return out
 
 
 ## Перші індекси трикутників, які рівень бере як є: ходова й тонкі довгі острівці — зв'язні частини звареної
@@ -917,13 +998,7 @@ const LOD_SEAM_UV: float = 0.002
 ## темну шину гармати в одну рівну смугу. Ствол чи кулемет — тонкий острівець: спрощення ковзає вершиною
 ## вздовж площин, а вздовж ствола всі його грані — одна площина, тож він першим вкорочується до зрізу; з ним і
 ## зникла б гармата, що виступає за ніс.
-static func _kept_triangles(points: PackedVector3Array, welded: PackedInt32Array, col: PackedColorArray, idx: PackedInt32Array) -> PackedInt32Array:
-	var root := PackedInt32Array(range(points.size()))
-	for k in range(0, welded.size(), 3):
-		var a: int = _root_of(root, welded[k])
-		for b: int in [_root_of(root, welded[k + 1]), _root_of(root, welded[k + 2])]:
-			if b != a:
-				root[b] = a
+static func _kept_triangles(points: PackedVector3Array, welded: PackedInt32Array, col: PackedColorArray, idx: PackedInt32Array, root: PackedInt32Array) -> PackedInt32Array:
 	var n: int = points.size()
 	var lo := PackedVector3Array()
 	lo.resize(n)
@@ -933,8 +1008,6 @@ static func _kept_triangles(points: PackedVector3Array, welded: PackedInt32Array
 	hi.fill(-Vector3.INF)
 	var masked := PackedByteArray()
 	masked.resize(n)
-	for i in n:
-		root[i] = _root_of(root, i)
 	for k in welded.size():
 		var r: int = root[welded[k]]
 		lo[r] = lo[r].min(points[welded[k]])
@@ -960,7 +1033,7 @@ static func _kept_triangles(points: PackedVector3Array, welded: PackedInt32Array
 	return out
 
 
-## Острівець звареної сітки (острів атласу) площею від `LOD_ISLAND_MIN_AREA` (0,03 м²: шина, станина, щиток)
+## Острівець звареної сітки (острів атласу) площею від `LOD_ISLAND_MIN_AREA` (0,001 тайла² = 0,064 м²: стійка, станина, щиток)
 ## не сміє втратити на рівні більше половини площі: спрощення зводить тонку деталь у ніщо, і вона зникає з
 ## кадру, хоч рамка моделі та сама. Такий кандидат відкидається.
 const LOD_ISLAND_MIN_AREA: float = 0.001
@@ -972,6 +1045,15 @@ static func _keeps_islands(points: PackedVector3Array, lod: PackedInt32Array, is
 		if full[r] >= LOD_ISLAND_MIN_AREA and float(got.get(r, 0.0)) < 0.5 * full[r]:
 			return false
 	return true
+
+
+## Спрощення само зварює точки в одній позиції з близькою нормаллю; рідко воно так зшиває два острови, і
+## трикутник через шов тягне текстуру між ними. Кандидат із таким трикутником відкидається.
+static func _crosses_islands(lod: PackedInt32Array, island: PackedInt32Array) -> bool:
+	for t in range(0, lod.size(), 3):
+		if island[lod[t]] != island[lod[t + 1]] or island[lod[t + 1]] != island[lod[t + 2]]:
+			return true
+	return false
 
 
 static func _island_areas(points: PackedVector3Array, idx: PackedInt32Array, island: PackedInt32Array) -> Dictionary:

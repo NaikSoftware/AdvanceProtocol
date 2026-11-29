@@ -337,6 +337,7 @@ func setup(map_data: MapData, player_count: int, seed_value: int, match_service:
 	_crush_marks.clear()
 	for p in _state().player_count:
 		for u: Unit in _state().units_of(p):
+			UnitSilhouettes.warm(u.type_id, UnitSilhouettes.set_of(u.owner))
 			if u.unit_class() != UnitTypes.UnitClass.INFANTRY:
 				_crushed_truth[u.pos] = true
 				_crush_edges.append(Vector4i(u.pos.x, u.pos.y, u.pos.x, u.pos.y))

@@ -302,7 +302,7 @@ falls back to the box placeholder, so a model may land one type at a time.
   shows as a pale smear. Road wheels, tracks and tyres (COLOR_0 wheel and track masks), barrels and
   roof guns stay whole on every level. Each level takes, of the simplifier's candidates that move no
   edge of the model by more than 8 cm and take no more than half the area of any island from
-  0.03 m² up (a strut, a trail, a shield), the one nearest its target share; with no such candidate
+  0.064 m² (0.001 tile²) up (a strut, a trail, a shield), the one nearest its target share; with no such candidate
   the model has no levels. Seams and these checks set the depth: 57–83 % of the triangles, and 13
   of the 36 vehicle and gun files keep no level. Fallen bodies load mid-turn and get no levels; a
   gun's travel pose loads with the gun at battle start.
