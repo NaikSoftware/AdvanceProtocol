@@ -191,9 +191,9 @@ func test_unit_models_carry_coarse_levels_with_the_full_extent() -> void:
 	assert_true(vehicle_coarse <= int(vehicle_full * VEHICLE_SHARE_MAX), "техніка: грубі рівні %d із %d трикутників" % [vehicle_coarse, vehicle_full])
 
 
-## Трикутник рівня не перетинає шва атласу: усі три кути — з одного острова повної сітки за тим самим
-## правилом, що зварює код (UV, на траку — й UV2, клас маски, жорстке ребро). Трикутник через шов тягнув би
-## через себе текстуру між островами — бліда пляма на даху.
+## Трикутник рівня не перетинає шва атласу: усі три кути — з одного острова повної сітки. Острови рахує тест
+## сам, не кодом рівнів: вершини, з'єднані трикутниками, і копії з точно тією самою точкою, UV, класом маски
+## (на траку — й UV2). Трикутник через шов тягнув би через себе текстуру між островами — бліда пляма на даху.
 func test_level_triangles_stay_inside_one_atlas_island() -> void:
 	var checked: int = 0
 	for path: String in _model_paths():
@@ -202,7 +202,7 @@ func test_level_triangles_stay_inside_one_atlas_island() -> void:
 		if lods.is_empty():
 			continue
 		checked += 1
-		var island: PackedInt32Array = UnitSilhouettes.uv_islands(m.surface_get_arrays(0))
+		var island: PackedInt32Array = _exact_islands(m.surface_get_arrays(0))
 		for key: float in lods:
 			var idx: PackedInt32Array = lods[key]
 			var crossing: int = 0
@@ -211,6 +211,68 @@ func test_level_triangles_stay_inside_one_atlas_island() -> void:
 					crossing += 1
 			assert_eq(crossing, 0, "%s: рівень %s, трикутники через шов атласу" % [path, key])
 	assert_eq(checked, VEHICLES_WITH_LEVELS.size() + 18 - FIGURES_WITHOUT_LEVELS.size(), "моделі з рівнями: техніка зі списку й бійці трьох наборів")
+
+
+func _exact_islands(a: Array) -> PackedInt32Array:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var root := PackedInt32Array(range(v.size()))
+	for t in range(0, idx.size(), 3):
+		for j: int in [1, 2]:
+			_join(root, idx[t], idx[t + j])
+	var first: Dictionary = {}
+	for i in v.size():
+		var track: bool = col[i].g > 0.5
+		var key: Array = [v[i], uv[i], uv2[i] if track else Vector2.ZERO, int(track) + 2 * int(col[i].b > 0.5)]
+		if first.has(key):
+			_join(root, first[key], i)
+		else:
+			first[key] = i
+	for i in v.size():
+		root[i] = _find(root, i)
+	return root
+
+
+func _join(root: PackedInt32Array, x: int, y: int) -> void:
+	var a: int = _find(root, x)
+	var b: int = _find(root, y)
+	if a != b:
+		root[b] = a
+
+
+func _find(root: PackedInt32Array, x: int) -> int:
+	while root[x] != x:
+		root[x] = root[root[x]]
+		x = root[x]
+	return x
+
+
+## Копії в одній точці з тією самою UV зварюються, коли нормалі розходяться до 30°, і лишаються окремими —
+## жорстке ребро, — коли більше.
+func test_weld_splits_copies_at_a_hard_edge() -> void:
+	var up := Vector3.UP
+	var n20 := Vector3(sin(deg_to_rad(20.0)), cos(deg_to_rad(20.0)), 0.0)
+	var n40 := Vector3(sin(deg_to_rad(40.0)), cos(deg_to_rad(40.0)), 0.0)
+	var a: Array = []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ONE])
+	a[Mesh.ARRAY_NORMAL] = PackedVector3Array([up, n20, n40, up])
+	a[Mesh.ARRAY_COLOR] = PackedColorArray([Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK])
+	a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ONE])
+	a[Mesh.ARRAY_TEX_UV2] = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	var weld: Array = UnitSilhouettes._weld(a)
+	assert_eq((weld[0] as PackedVector3Array).size(), 3, "20° — одна точка, 40° — друга, четверта вершина — третя")
+	assert_eq(weld[2], PackedInt32Array([0, 0, 1, 2]))
+
+
+## Кандидат, чий трикутник зшиває два острови, відкидається; трикутник у межах острова — ні.
+func test_triangle_joining_two_islands_is_caught() -> void:
+	var island := PackedInt32Array([0, 0, 0, 3])
+	assert_false(UnitSilhouettes._crosses_islands(PackedInt32Array([0, 1, 2]), island))
+	assert_true(UnitSilhouettes._crosses_islands(PackedInt32Array([0, 1, 2, 0, 1, 3]), island))
 
 
 ## Колеса й траки (маски B і G) — дрібна темна деталь, яку спрощення зводить у смугу першою: кожен рівень

@@ -308,8 +308,10 @@ falls back to the box placeholder, so a model may land one type at a time.
   than 0.002 tile² of triangles whose corner normal turns further from the face than anywhere in the
   full mesh. With no passing candidate the model keeps the full mesh: only 8 of the 36 vehicle and gun
   files have levels (63–84 % of the triangles), the infantry figures nearly all. Every unit model of
-  the match, the gun's travel pose included, loads at battle start, so a unit first seen mid-turn costs
-  nothing then; fallen bodies load mid-turn and therefore get no levels.
+  the match, the gun's travel pose and the squad and crew figures included, loads with its levels at
+  battle start and on Continue, so a unit first seen mid-turn no longer loads a model or builds levels
+  then; its view still merges the squad facings, the crew mesh and the materials on first sight. Fallen
+  bodies load mid-turn and therefore get no levels.
 
 ## Props
 
