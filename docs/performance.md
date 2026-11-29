@@ -37,7 +37,7 @@ Two players with six units each. Draw calls / triangles (thousands), view centre
 | map | z8 | z12 | z20 |
 | --- | --- | --- | --- |
 | crossroads | 61 / 107.1 | 66 / 106.5 | 74 / 112.3 |
-| river | 58 / 131.9 | 60 / 136.2 | 72 / 155.4 |
+| river | 58 / 131.9 | 60 / 136.2 | 72 / 156.3 |
 | ridge | 49 / 96.7 | 52 / 97.4 | 70 / 131.1 |
 
 Densest views: the corner with the most buildings at z20, and the cell where the units stand at z12
@@ -45,11 +45,11 @@ and z20 (crossroads (21, 18), river (19, 20), ridge (20, 18)):
 
 | map | (20, 16) z20 | units z12 | units z20 |
 | --- | --- | --- | --- |
-| crossroads | 94 / 153.7 | 91 / 169.4 | 94 / 153.7 |
-| river | 82 / 176.1 | 75 / 180.1 | 82 / 176.1 |
-| ridge | 77 / 140.1 | 76 / 156.0 | 79 / 141.5 |
+| crossroads | 94 / 158.3 | 91 / 175.5 | 94 / 158.3 |
+| river | 82 / 180.6 | 75 / 184.6 | 82 / 180.6 |
+| ridge | 77 / 144.6 | 76 / 162.0 | 79 / 146.0 |
 
-Unit LODs take 22 to 30 thousand triangles off the views where the units stand and leave draw calls
+Unit LODs take 18 to 24 thousand triangles off the views where the units stand and leave draw calls
 unchanged. Draw calls are under the budget everywhere; triangles are over it on most views with
 units in them, because a level stops at the atlas seams. GPU frame time on the desktop test card
 (`--gpu`, 1600 × 900) does not move with unit LODs, not even with levels twice as deep: about 18.0 ms
@@ -85,6 +85,7 @@ aimed at phone GPUs, where vertex work and the shadow pass cost more.
   (`UnitSilhouettes.LOD_LEVELS`), picked by Godot's mesh LOD from the unit's size in pixels, in the
   shadow pass too: from a tile spanning about 91 pixels on screen, which is zoom 10 at the centre of
   a 900-pixel-high frame; a taller screen switches later and the far rows earlier. A level keeps
-  50–75 % of the triangles, as deep as the atlas seams allow without smearing the texture. A new unit
+  57–83 % of the triangles: no deeper than the atlas seams, the running gear and every visible part
+  allow, and a model that would lose any of them keeps the full mesh. A new unit
   mesh producer must pass the levels on (`_merge_arrays`), not rebuild the surface from
   `surface_get_arrays()`, which drops them.
