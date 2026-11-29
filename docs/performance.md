@@ -50,7 +50,11 @@ and z20 (crossroads (21, 18), river (19, 20), ridge (20, 18)):
 | ridge | 77 / 118.3 | 76 / 141.8 | 79 / 119.8 |
 
 Unit LODs take up to 44 thousand triangles off a view with units in it (33 to 44 thousand where the
-units stand, from z12 out) and leave draw calls unchanged. Draw calls are under the budget everywhere. Triangles are over it where the units stand on
+units stand, from z12 out) and leave draw calls unchanged. GPU frame time on the desktop test card
+(`--gpu`, 1600 × 900) did not move with them: about 18.0 ms on river (19, 20) at z12 and z20 and
+15.0 ms on crossroads (21, 18) at z20, before and after, within 0.3 ms of run-to-run spread. That
+card is not limited by triangles in these views; the saving is aimed at phone GPUs, where vertex
+work and the shadow pass cost more. Draw calls are under the budget everywhere. Triangles are over it where the units stand on
 river (both zooms) and on crossroads at z12: there the units are still large enough on screen to
 keep half of their triangles.
 
