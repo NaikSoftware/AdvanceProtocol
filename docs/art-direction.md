@@ -275,7 +275,9 @@ falls back to the box placeholder, so a model may land one type at a time.
 - **Import settings** (`<slug>.glb.import`; `test_unit_silhouettes.gd` checks only the first four —
   `force_disable_compression` true, `generate_lods` false, `create_shadow_meshes` false,
   `light_baking` not 2 — the rest are set by hand):
-  `meshes/force_disable_compression=true` (compression quantises UV2), `meshes/generate_lods=false`,
+  `meshes/force_disable_compression=true` (compression quantises UV2), `meshes/generate_lods=false`
+  (import LODs rewrite the vertex data and the runtime merge would drop them; the game builds its own,
+  see **Drawing**),
   `meshes/create_shadow_meshes=false` (the game merges the mesh and drops both anyway),
   `meshes/light_baking=1` (2 regenerates UV2 and erases tracks and wheels),
   `meshes/ensure_tangents=true` for the normal map, `gltf/embedded_image_handling=1` (textures
@@ -290,6 +292,14 @@ falls back to the box placeholder, so a model may land one type at a time.
   all of them; the distance travelled is a per-node `instance uniform`, so a unit stays one draw call. They work on
   both the Mobile renderer and `gl_compatibility`. A wreck is the same mesh under the burnt
   material, sunk by `HULL_SAG`; its barrel does not droop, since the mesh is one piece.
+  `UnitSilhouettes` gives every model two coarser levels (LODs) when it loads it: about half and
+  about a quarter of the triangles, switched in by Godot's mesh LOD once a tile spans less than about
+  91 and 67 pixels on screen (zoom 10 and 13.5 at the centre of a 900-pixel-high frame), so a unit in
+  the middle of the screen at zoom 6–8 draws the full mesh. A level is only another index set over the same vertex
+  buffer, so the COLOR_0 masks and UV2 axles that turn wheels and scroll tracks are untouched, and merged
+  squads, gun crews and wrecks carry the levels of the models they are made of. Barrels and roof guns
+  stay whole on every level, and a level that would move any edge of the model by more than 8 cm is
+  dropped for the finer one.
 
 ## Props
 
