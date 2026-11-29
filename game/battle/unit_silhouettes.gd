@@ -810,7 +810,7 @@ static func _model_lods(a: Array) -> Dictionary:
 		twins[w].append(i)
 	for k in idx.size():
 		welded[k] = of_vertex[idx[k]]
-	var kept: PackedInt32Array = _slender_triangles(points, welded, col, idx)
+	var kept: PackedInt32Array = _kept_triangles(points, welded, col, idx)
 	# Знак нормалі грані з порядку обходу: вибирати копію вершини треба за нормаллю, що дивиться туди ж.
 	var facing: float = 0.0
 	var rest := PackedInt32Array()
@@ -838,13 +838,18 @@ static func _model_lods(a: Array) -> Dictionary:
 	# UV іде в спрощення теж: без неї воно саме зварює точки з близькою нормаллю — і шов атласу разом з ними.
 	var point_uv := PackedVector2Array()
 	point_uv.resize(points.size())
+	var point_uv2 := PackedVector2Array()
+	point_uv2.resize(points.size())
 	for w in points.size():
 		point_uv[w] = uv[twins[w][0]]
+		point_uv2[w] = uv2[twins[w][0]]
 	var wa: Array = []
 	wa.resize(Mesh.ARRAY_MAX)
 	wa[Mesh.ARRAY_VERTEX] = points
 	wa[Mesh.ARRAY_NORMAL] = normals
 	wa[Mesh.ARRAY_TEX_UV] = point_uv
+	# UV2 — теж: на траку точки зі стрибком UV2 (шов петлі) зварювати не можна так само, як шов атласу.
+	wa[Mesh.ARRAY_TEX_UV2] = point_uv2
 	wa[Mesh.ARRAY_INDEX] = rest
 	var im := ImporterMesh.new()
 	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, wa)
@@ -854,9 +859,9 @@ static func _model_lods(a: Array) -> Dictionary:
 		push_error("UnitSilhouettes: спрощення змінило буфер вершин, модель без рівнів")
 		return {}
 	var full_box: AABB = _box_of(points, welded, AABB(points[welded[0]], Vector3.ZERO))
-	var kept_box: AABB = AABB(points[welded[kept[0]]], Vector3.ZERO) if not kept.is_empty() else AABB(points[rest[0]], Vector3.ZERO)
+	var kept_idx := PackedInt32Array()
 	for k: int in kept:
-		kept_box = _box_of(points, PackedInt32Array([welded[k], welded[k + 1], welded[k + 2]]), kept_box)
+		kept_idx.append_array([welded[k], welded[k + 1], welded[k + 2]])
 	# Трикутник, що пережив спрощення без змін, бере свої ж вершини: шукати копії треба лише для нових.
 	var n: int = points.size()
 	var source: Dictionary = {}
@@ -873,7 +878,7 @@ static func _model_lods(a: Array) -> Dictionary:
 			if li.is_empty():
 				continue
 			if absf(float(li.size()) / rest.size() - level.x) < absf(float(lod.size()) / rest.size() - level.x) \
-					and _same_extent(_box_of(points, li, kept_box), full_box):
+					and _same_extent(_box_of(points, kept_idx, _box_of(points, li, AABB(points[li[0]], Vector3.ZERO))), full_box):
 				lod = li
 		if lod == rest:
 			# Шви не пустили спрощення глибше: рівень без економії Godot не прийняв би, тож його нема.
@@ -897,11 +902,13 @@ static func _model_lods(a: Array) -> Dictionary:
 const LOD_SEAM_UV: float = 0.002
 
 
-## Перші індекси трикутників тонких довгих острівців сітки — стволів і кулеметів, — які рівень бере як є.
-## Спрощення ковзає вершиною вздовж площин, а вздовж ствола всі його грані — одна площина, тож він першим
-## вкорочується до зрізу; з ним і зникла б гармата, що виступає за ніс. Траки й колеса (маски G і B) теж
-## довгі, але їхня довжина — це корпус, і їх спрощують разом із ним.
-static func _slender_triangles(points: PackedVector3Array, welded: PackedInt32Array, col: PackedColorArray, idx: PackedInt32Array) -> PackedInt32Array:
+## Перші індекси трикутників, які рівень бере як є: ходова й тонкі довгі острівці — зв'язні частини звареної
+## сітки; шов атласу її розрізає, тож острівець — це острів атласу, а не цілий вузол моделі. Колеса й траки (маски B і
+## G) — дрібна темна деталь високого контрасту, і спрощення першим зводить котки з проміжками між ними чи
+## темну шину гармати в одну рівну смугу. Ствол чи кулемет — тонкий острівець: спрощення ковзає вершиною
+## вздовж площин, а вздовж ствола всі його грані — одна площина, тож він першим вкорочується до зрізу; з ним і
+## зникла б гармата, що виступає за ніс.
+static func _kept_triangles(points: PackedVector3Array, welded: PackedInt32Array, col: PackedColorArray, idx: PackedInt32Array) -> PackedInt32Array:
 	var root := PackedInt32Array(range(points.size()))
 	for k in range(0, welded.size(), 3):
 		var a: int = _root_of(root, welded[k])
@@ -925,22 +932,26 @@ static func _slender_triangles(points: PackedVector3Array, welded: PackedInt32Ar
 		hi[r] = hi[r].max(points[welded[k]])
 		if col[idx[k]].g > 0.5 or col[idx[k]].b > 0.5:
 			masked[r] = 1
-	var slender := PackedByteArray()
-	slender.resize(n)
+	var keep := PackedByteArray()
+	keep.resize(n)
 	for r in n:
-		if root[r] == r and masked[r] == 0 and hi[r].x >= lo[r].x:
-			var s: Vector3 = hi[r] - lo[r]
-			var dims: Array[float] = [s.x, s.y, s.z]
-			dims.sort()
-			slender[r] = int(dims[2] >= SLENDER_RATIO * dims[1])
+		if root[r] != r or hi[r].x < lo[r].x:
+			continue
+		if masked[r] == 1:
+			keep[r] = 1
+			continue
+		var s: Vector3 = hi[r] - lo[r]
+		var dims: Array[float] = [s.x, s.y, s.z]
+		dims.sort()
+		keep[r] = int(dims[2] >= SLENDER_RATIO * dims[1])
 	var out := PackedInt32Array()
 	for k in range(0, welded.size(), 3):
-		if slender[root[welded[k]]] == 1:
+		if keep[root[welded[k]]] == 1:
 			out.append(k)
 	return out
 
 
-## На скільки рівень може зсунути край рамки моделі: 8 см, менше за піксель там, де рівні вже діють (зум 10 і далі).
+## На скільки рівень може зсунути край рамки моделі: 8 см, менше за піксель від зуму 9,9, де рівні вмикаються.
 const LOD_EXTENT_EPS: float = 0.01
 
 

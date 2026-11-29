@@ -3,14 +3,18 @@ extends GutTest
 ## там лише з'їдає бюджет трикутників кадру. Рівні — лише інший набір індексів у тому самому буфері
 ## вершин, тож маски коліс і траків (COLOR_0) і осі коліс (UV2) не міняються.
 
-## Спрощення не зварює шви атласу, тож глибина рівня залежить від того, на скільки островів розрізана модель:
-## найгрубший рівень моделі — не більше 80 % її трикутників, а вся техніка разом — не більше 70 %.
-const COARSE_SHARE_MAX: float = 0.8
-const VEHICLE_SHARE_MAX: float = 0.7
-## Без рівнів можуть лишитися лише гармати й тіла: там шви чи кінчик ствола не пускають спрощення далі.
-const MAY_LACK_LEVELS: Array[String] = ["field_gun", "howitzer", "rifle_soldier_body"]
+## Спрощення не зварює шви атласу й не чіпає ходової, тож глибина рівня залежить від того, на скільки островів
+## розрізана модель і скільки в ній коліс: найгрубший рівень моделі — не більше 90 % її трикутників, а вся
+## техніка разом — не більше 80 %.
+const COARSE_SHARE_MAX: float = 0.9
+const VEHICLE_SHARE_MAX: float = 0.8
+## Моделі без рівнів: тут жоден кандидат спрощення не тримає рамку моделі в межах 8 см. Решта мусить їх мати.
+const WITHOUT_LEVELS: Array[String] = [
+	"res://assets/units/field_gun.glb", "res://assets/units/field_gun_travel.glb",
+	"res://assets/units/rifle_soldier_body_back.glb", "res://assets/units/scout_car.glb",
+]
 ## Ствол, станини й антени — крайні точки моделі: грубий рівень не вкорочує їх більше ніж на 8 см, менше
-## за піксель там, де він уже діє (зум 12).
+## за піксель від зуму 9,9, де рівні вмикаються.
 const EXTENT_EPS: float = 0.01
 
 
@@ -142,7 +146,8 @@ func test_unit_models_carry_coarse_levels_with_the_full_extent() -> void:
 		var m: ArrayMesh = UnitSilhouettes._load_model(path)
 		var a: Array = m.surface_get_arrays(0)
 		var full: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		if _lods(m).is_empty() and MAY_LACK_LEVELS.any(func(slug: String) -> bool: return path.get_file().begins_with(slug)):
+		if path in WITHOUT_LEVELS:
+			assert_true(_lods(m).is_empty(), "%s: без рівнів" % path)
 			assert_eq(RenderingServer.mesh_get_surface(m.get_rid(), 0).get("lods", []).size(), 0, "%s: без рівнів і в поверхні" % path)
 			if not path.get_file().begins_with("rifle_soldier"):
 				vehicle_full += _tris(full)
@@ -161,6 +166,100 @@ func test_unit_models_carry_coarse_levels_with_the_full_extent() -> void:
 			assert_almost_eq(got.position[axis], want.position[axis], EXTENT_EPS, "%s: мінімум осі %d" % [path, axis])
 			assert_almost_eq(got.end[axis], want.end[axis], EXTENT_EPS, "%s: максимум осі %d" % [path, axis])
 	assert_true(vehicle_coarse <= int(vehicle_full * VEHICLE_SHARE_MAX), "техніка: грубі рівні %d із %d трикутників" % [vehicle_coarse, vehicle_full])
+
+
+## Трикутник рівня не перетинає шва атласу: усі три кути — з одного острова UV повної сітки (на траку — і
+## з неперервною UV2). Трикутник через шов тягнув би через себе текстуру між островами — бліда пляма на даху.
+func test_level_triangles_stay_inside_one_atlas_island() -> void:
+	var checked: int = 0
+	for path: String in _model_paths():
+		var m: ArrayMesh = UnitSilhouettes._load_model(path)
+		var lods: Dictionary = _lods(m)
+		if lods.is_empty():
+			continue
+		checked += 1
+		var island: PackedInt32Array = _islands(m.surface_get_arrays(0))
+		for key: float in lods:
+			var idx: PackedInt32Array = lods[key]
+			var crossing: int = 0
+			for t in range(0, idx.size(), 3):
+				if island[idx[t]] != island[idx[t + 1]] or island[idx[t + 1]] != island[idx[t + 2]]:
+					crossing += 1
+			assert_eq(crossing, 0, "%s: рівень %s, трикутники через шов атласу" % [path, key])
+	assert_gt(checked, 40, "моделі з рівнями")
+
+
+## Острів кожної вершини: вершини, з'єднані трикутниками, і копії в одній точці з тією самою UV (на траку —
+## і UV2). Модель розбита на грані з власними вершинами, тож без копій острів був би одним трикутником.
+func _islands(a: Array) -> PackedInt32Array:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var root := PackedInt32Array(range(v.size()))
+	for t in range(0, idx.size(), 3):
+		for j in [1, 2]:
+			var x: int = _find(root, idx[t])
+			var y: int = _find(root, idx[t + j])
+			if x != y:
+				root[y] = x
+	var first: Dictionary = {}
+	for i in v.size():
+		var key: Array = [v[i], uv[i], uv2[i] if col[i].g > 0.5 else Vector2.ZERO]
+		if not first.has(key):
+			first[key] = i
+			continue
+		var x: int = _find(root, first[key])
+		var y: int = _find(root, i)
+		if x != y:
+			root[y] = x
+	for i in v.size():
+		root[i] = _find(root, i)
+	return root
+
+
+func _find(root: PackedInt32Array, x: int) -> int:
+	while root[x] != x:
+		root[x] = root[root[x]]
+		x = root[x]
+	return x
+
+
+## Колеса й траки (маски B і G) — дрібна темна деталь, яку спрощення зводить у смугу першою: кожен рівень
+## несе всі їхні трикутники повної сітки як є, ті самі вершини, і лише їх.
+func test_running_gear_survives_every_level_unchanged() -> void:
+	var checked: int = 0
+	for path: String in _model_paths():
+		var m: ArrayMesh = UnitSilhouettes._load_model(path)
+		var lods: Dictionary = _lods(m)
+		if lods.is_empty():
+			continue
+		var a: Array = m.surface_get_arrays(0)
+		var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var gear: Dictionary = _gear_triangles(a[Mesh.ARRAY_INDEX], col)
+		if gear.is_empty():
+			continue
+		checked += 1
+		for key: float in lods:
+			assert_eq(_gear_triangles(lods[key], col), gear, "%s: ходова рівня %s" % [path, key])
+	assert_gt(checked, 30, "моделі з ходовою й рівнями")
+
+
+## Трикутники з маскою колеса чи траку, кожен як трійка вершин від найменшої (поворот кута не рахується).
+func _gear_triangles(idx: PackedInt32Array, col: PackedColorArray) -> Dictionary:
+	var out: Dictionary = {}
+	for t in range(0, idx.size(), 3):
+		var tri: Array[int] = [idx[t], idx[t + 1], idx[t + 2]]
+		var masked: bool = false
+		for i: int in tri:
+			masked = masked or col[i].g > 0.5 or col[i].b > 0.5
+		if not masked:
+			continue
+		var r: int = tri.find(tri.min())
+		var key := Vector3i(tri[r], tri[(r + 1) % 3], tri[(r + 2) % 3])
+		out[key] = int(out.get(key, 0)) + 1
+	return out
 
 
 func test_levels_leave_the_vertex_arrays_and_full_indices_untouched() -> void:

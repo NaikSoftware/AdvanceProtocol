@@ -300,9 +300,10 @@ falls back to the box placeholder, so a model may land one type at a time.
   carry the levels of the models they are made of. The simplification never crosses a UV seam of the
   atlas: a triangle with corners on two islands pulls the texels between them across its face and
   shows as a pale smear. Seams therefore set the depth, usually 50–75 % of the triangles, and a model
-  cut into many islands (some towed guns) keeps no level at all. Barrels and roof guns stay whole on
-  every level, and a level that would move any edge of the model by more than 8 cm is dropped for the
-  finer one.
+  cut into many islands (some towed guns) keeps no level at all. Road wheels, tracks and tyres
+  (COLOR_0 wheel and track masks), barrels and roof guns stay whole on every level. Each level takes,
+  of the simplifier's candidates that move no edge of the model by more than 8 cm, the one nearest
+  its target share; with no such candidate the model has no levels.
 
 ## Props
 
