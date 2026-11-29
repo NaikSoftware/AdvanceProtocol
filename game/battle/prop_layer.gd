@@ -28,7 +28,6 @@ const TOPPLE_LAND_EPS: float = 0.01
 ## Смуга, яку змітає корпус: півширини (тайли; гусениці ~3,5 м) і виступ носа за центр останньої клітинки.
 const BAND_HALF: float = 0.225
 const BAND_NOSE: float = 0.35
-const POLE_BAND_HALF: float = 0.5
 ## Радіус корпусу юніта в плані, тайли: вал опори не проходить ближче.
 const UNIT_HULL_R: float = 0.6
 ## Півширина траверси опори, тайли: вал падає смугою такої ширини.
@@ -1045,6 +1044,9 @@ func build(world: Board, ring: int, board_size: Vector2i, height: TerrainHeight,
 	footpaths = p.walks
 	trodden = p.patches
 	_placer = p
+	for inst in _instances:
+		if int(spec_of(inst["model"]).get("kind", -1)) == Kind.POLE:
+			inst["stand"] = _stand_cell((inst["transform"] as Transform3D).origin, p)
 	for y in board_size.y:
 		for x in board_size.x:
 			if world.kind_at(Vector2i(x + ring, y + ring)) == Terrain.Kind.FOREST:
@@ -1125,10 +1127,32 @@ static func _home_seen(cell: Vector2i, seen: Callable) -> bool:
 	return not seen.is_valid() or bool(seen.call(cell))
 
 
-## Власна клітинка екземпляра — та, у якій лежить його початок (для паркану двору cells[0] — клітинка ділянки).
+## Власна клітинка екземпляра — та, у якій лежить його початок (для паркану двору cells[0] — клітинка ділянки);
+## опори — клітинка, на якій вона стоїть (_stand_cell).
 static func _home_of(inst: Dictionary) -> Vector2i:
+	if inst.has("stand"):
+		return inst["stand"]
 	var o: Vector3 = (inst["transform"] as Transform3D).origin
 	return Vector2i(roundi(o.x), roundi(o.z))
+
+
+## Клітинка, на якій стоїть опора. Опора стоїть на межі клітинок (CENTRE_CLEAR), тож округлення може віддати її
+## дорозі; тоді вона належить сусідові за цією межею, що не дорога, — узбіччю, де її й видно.
+static func _stand_cell(o: Vector3, p: _Placer) -> Vector2i:
+	var q := Vector2(o.x, o.z)
+	var c := Vector2i(roundi(q.x), roundi(q.y))
+	if not _is_road_kind(p.kind(c)):
+		return c
+	var dx: int = int(signf(q.x - c.x)) if absf(q.x - c.x) >= 0.4 else 0
+	var dy: int = int(signf(q.y - c.y)) if absf(q.y - c.y) >= 0.4 else 0
+	for n: Vector2i in [c + Vector2i(dx, 0), c + Vector2i(0, dy), c + Vector2i(dx, dy)]:
+		if n != c and p.kind(n) != -1 and not _is_road_kind(p.kind(n)):
+			return n
+	return c
+
+
+static func _is_road_kind(k: int) -> bool:
+	return k == Terrain.Kind.ROAD or k == Terrain.Kind.BRIDGE
 
 
 static func _gate_home(g: Dictionary) -> Vector2i:
@@ -1206,13 +1230,15 @@ func band_hits(from: Vector2i, to: Vector2i) -> Dictionary:
 		var half: float = ((model(it["model"]) as Dictionary)["aabb"] as AABB).size.x * t.basis.x.length() * 0.5
 		var along := Vector2(t.basis.x.x, t.basis.x.z).normalized() * half
 		var o := Vector2(t.origin.x, t.origin.z)
-		# Опори стоять не ближче 0,45 від осі смуги (правило розстановки), тож смуга завширшки з корпус їх не дістала б
-		# ніколи: для опор — півширина тайла, але зі стійкими прямими торцями (опора за носом не зачіпається).
-		var r: float = POLE_BAND_HALF if int(spec_of(it["model"])["kind"]) == Kind.POLE else reach
-		if o.distance_to(Geometry2D.get_closest_point_to_segment(o, a, tip)) > r + half + 0.1:
+		# Опора падає лише під технікою, що в'їхала саме в її клітинку: та, що їде дорогою повз узбіччя, її не валить.
+		if it.has("stand"):
+			if it["stand"] == to:
+				inst.append(i)
+			continue
+		if o.distance_to(Geometry2D.get_closest_point_to_segment(o, a, tip)) > reach + half + 0.1:
 			continue
 		for k in 5:
-			if _in_strip(o + along * (float(k) / 2.0 - 1.0), a, tip, r):
+			if _in_strip(o + along * (float(k) / 2.0 - 1.0), a, tip, reach):
 				inst.append(i)
 				break
 	var gates: Array[int] = []

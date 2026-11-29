@@ -3850,7 +3850,29 @@ func test_strip_has_flat_ends_and_the_start_is_cut_off() -> void:
 	assert_false(PropLayer._in_strip(Vector2(1.5, 0.0), a, tip, 0.255), "опора за носом не зачіпається")
 	assert_false(PropLayer._in_strip(Vector2(0.1, 0.0), a, tip, 0.255), "початок смуги відрізано: клітинку from перебрано раніше")
 	assert_false(PropLayer._in_strip(Vector2(0.9, 0.3), a, tip, 0.255), "збоку — поза смугою")
-	assert_true(PropLayer._in_strip(Vector2(0.9, 0.45), a, tip, PropLayer.POLE_BAND_HALF), "опора збоку в межах півтайла")
+
+
+## Опора падає лише під технікою, що в'їхала в клітинку, на якій вона стоїть: дорога повз узбіччя її не валить.
+## Опора на межі з дорогою належить узбіччю, а не дорозі.
+func test_pole_falls_only_when_its_own_cell_is_entered(p = use_parameters(MAPS)) -> void:
+	var props: PropLayer = _cached(p).props()
+	var board: Board = _map(p).to_board()
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var checked := 0
+	for i in props._instances.size():
+		var inst: Dictionary = props._instances[i]
+		if _kind(inst["model"]) != PropLayer.Kind.POLE:
+			continue
+		var stand: Vector2i = inst["stand"]
+		if not board.in_bounds(stand):
+			continue
+		checked += 1
+		assert_false(board.kind_at(stand) in [Terrain.Kind.ROAD, Terrain.Kind.BRIDGE], "%s: опора на %s віддана дорозі" % [p, stand])
+		for to: Vector2i in [stand, stand + dirs[0], stand + dirs[1], stand + dirs[2], stand + dirs[3]]:
+			for d in dirs:
+				var hit: bool = (props.band_hits(to + d, to)["inst"] as Array).has(i)
+				assert_eq(hit, to == stand, "%s: опора на %s, крок %s→%s" % [p, stand, to + d, to])
+	assert_gt(checked, 0, p)
 
 
 ## Напрям падіння опори: у межах ±135° від руху; коли він «чистий», вал не лягає на опори, будівлі й тюки, а коли ні — лише на паркани.
