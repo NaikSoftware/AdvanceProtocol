@@ -5,13 +5,17 @@ extends GutTest
 
 ## Спрощення не зварює шви атласу й не чіпає ходової, тож глибина рівня залежить від того, на скільки островів
 ## розрізана модель і скільки в ній коліс: найгрубший рівень моделі — не більше 90 % її трикутників, а вся
-## техніка разом — не більше 80 %.
+## техніка разом (моделі без рівнів — повною сіткою) — не більше 85 %.
 const COARSE_SHARE_MAX: float = 0.9
-const VEHICLE_SHARE_MAX: float = 0.8
-## Моделі без рівнів: тут жоден кандидат спрощення не тримає рамку моделі в межах 8 см. Решта мусить їх мати.
+const VEHICLE_SHARE_MAX: float = 0.85
+## Моделі без рівнів: тут жоден кандидат спрощення не тримає рамку моделі в межах 8 см чи з'їдає острівець
+## (шину, станину, щиток). Решта мусить їх мати.
 const WITHOUT_LEVELS: Array[String] = [
-	"res://assets/units/field_gun.glb", "res://assets/units/field_gun_travel.glb",
-	"res://assets/units/rifle_soldier_body_back.glb", "res://assets/units/scout_car.glb",
+	"res://assets/units/field_gun.glb", "res://assets/units/field_gun_travel.glb", "res://assets/units/howitzer.glb",
+	"res://assets/units/rifle_soldier_body_back.glb", "res://assets/units/scout_car.glb", "res://assets/units/troop_carrier.glb",
+	"res://assets/units/set1/field_gun.glb", "res://assets/units/set1/howitzer_travel.glb", "res://assets/units/set1/tank_destroyer.glb",
+	"res://assets/units/set2/engineer_vehicle.glb", "res://assets/units/set2/field_gun.glb", "res://assets/units/set2/howitzer.glb",
+	"res://assets/units/set2/howitzer_travel.glb", "res://assets/units/set2/rifle_soldier_crouch.glb", "res://assets/units/set2/troop_carrier.glb",
 ]
 ## Ствол, станини й антени — крайні точки моделі: грубий рівень не вкорочує їх більше ніж на 8 см, менше
 ## за піксель від зуму 9,9, де рівні вмикаються.
@@ -123,7 +127,10 @@ func _assert_copies(m: ArrayMesh, parts: Array, label: String) -> void:
 			per_copy[copy] += 1
 		assert_eq(crossing, 0, "%s: рівень %s не зшиває копії" % [label, key])
 		for c in parts.size():
-			assert_eq(per_copy[c], _tris(_lods(parts[c] as ArrayMesh)[key]), "%s: рівень %s копії %d" % [label, key, c])
+			var own: Dictionary = _lods(parts[c] as ArrayMesh)
+			# копія без рівнів іде на кожен рівень повною сіткою
+			var want: PackedInt32Array = own[key] if own.has(key) else (parts[c] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+			assert_eq(per_copy[c], _tris(want), "%s: рівень %s копії %d" % [label, key, c])
 		var box: AABB = _extent(v, idx)
 		for axis in 3:
 			assert_almost_eq(box.position[axis], full_box.position[axis], EXTENT_EPS, "%s: рівень %s, мінімум осі %d" % [label, key, axis])
@@ -186,7 +193,7 @@ func test_level_triangles_stay_inside_one_atlas_island() -> void:
 				if island[idx[t]] != island[idx[t + 1]] or island[idx[t + 1]] != island[idx[t + 2]]:
 					crossing += 1
 			assert_eq(crossing, 0, "%s: рівень %s, трикутники через шов атласу" % [path, key])
-	assert_gt(checked, 40, "моделі з рівнями")
+	assert_gt(checked, 35, "моделі з рівнями")
 
 
 ## Острів кожної вершини: вершини, з'єднані трикутниками, і копії в одній точці з тією самою UV (на траку —
@@ -243,7 +250,7 @@ func test_running_gear_survives_every_level_unchanged() -> void:
 		checked += 1
 		for key: float in lods:
 			assert_eq(_gear_triangles(lods[key], col), gear, "%s: ходова рівня %s" % [path, key])
-	assert_gt(checked, 30, "моделі з ходовою й рівнями")
+	assert_gt(checked, 20, "моделі з ходовою й рівнями")
 
 
 ## Трикутники з маскою колеса чи траку, кожен як трійка вершин від найменшої (поворот кута не рахується).
@@ -299,6 +306,15 @@ func test_squad_and_crew_meshes_keep_the_levels_of_their_figures() -> void:
 				var crew: ArrayMesh = UnitSilhouettes.crew_mesh(gun, set_id, travel)
 				_assert_valid_levels(crew, "розрахунок %d, набір %d" % [gun, set_id])
 				_assert_copies(crew, [plain, crouch], "розрахунок %d: стоячий і в присіді, набір %d" % [gun, set_id])
+
+
+## Тіло вантажиться посеред ходу, коли падає перший боєць: рівні там були б ривком кадру, тож їх нема.
+func test_fallen_bodies_load_without_levels() -> void:
+	for set_id in UnitSilhouettes.SET_COUNT:
+		for pose in UnitSilhouettes.body_pose_count(set_id):
+			var body: ArrayMesh = UnitSilhouettes.body_mesh(set_id, pose)
+			assert_not_null(body, "тіло набору %d, поза %d" % [set_id, pose])
+			assert_true(_lods(body).is_empty(), "тіло набору %d, поза %d — без рівнів" % [set_id, pose])
 
 
 ## Сітки тестів (і коробки без моделі) рівнів не мають: злиття бере їх повністю й рівнів не вигадує.

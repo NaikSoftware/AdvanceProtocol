@@ -537,8 +537,10 @@ const CROUCH_SLOTS: Array[int] = [1, 3]
 
 
 ## Меш загиблого набору (null — файлу нема): найнижча точка на y = 0, середина тіла на початку.
+## Рівнів тіло не має: вантажиться посеред ходу, коли падає перший боєць, і їхня побудова (~10 мс) була б
+## ривком кадру, а тіло й так — дрібна фігура на землі.
 static func body_mesh(set_id: int, pose: int = 0) -> ArrayMesh:
-	return _figure_variant(set_id, BODY_KEY + pose * 10, BODY_SLUG + BODY_POSES[pose])
+	return _figure_variant(set_id, BODY_KEY + pose * 10, BODY_SLUG + BODY_POSES[pose], false)
 
 
 ## Пози загиблого: на боці, ниць, на спині — різні, щоб тіла знищеного відділення не лежали парадом. Ключ
@@ -569,12 +571,12 @@ static func crouch_mesh(set_id: int) -> ArrayMesh:
 
 
 ## Окрема модель бійця набору (загиблий, друга поза) — поруч із простим бійцем і з його набору.
-static func _figure_variant(set_id: int, key_id: int, slug: String) -> ArrayMesh:
+static func _figure_variant(set_id: int, key_id: int, slug: String, lods: bool = true) -> ArrayMesh:
 	var resolved: int = _resolved_set(PLAIN_FIGURE, set_id)
 	var key := Vector2i(resolved, key_id)
 	if not _models.has(key):
 		var path: String = model_dir(resolved) + slug + ".glb"
-		_models[key] = _load_model(path) if not _models_pinned and ResourceLoader.exists(path) else null
+		_models[key] = _load_model(path, lods) if not _models_pinned and ResourceLoader.exists(path) else null
 	return _models[key]
 
 
@@ -685,6 +687,10 @@ static func _own_model(type_id: int, set_id: int) -> ArrayMesh:
 	if not _models.has(key):
 		var path: String = model_path(type_id, set_id)
 		_models[key] = _load_model(path) if not _models_pinned and ResourceLoader.exists(path) else null
+		# Похідне положення гармати вантажиться разом із нею, на завантаженні бою: інакше його рівні
+		# (~35 мс) будувались би посеред ходу, коли гармата вперше в'їжджає на міст.
+		if _models[key] != null and spec(type_id, set_id).has("crew_travel"):
+			travel_mesh(type_id, set_id)
 	return _models[key]
 
 
@@ -715,7 +721,7 @@ static func reset_models() -> void:
 	_merged_meshes.clear()
 
 
-static func _load_model(path: String) -> ArrayMesh:
+static func _load_model(path: String, lods: bool = true) -> ArrayMesh:
 	var root: Node = (load(path) as PackedScene).instantiate()
 	var found: Array[Node] = root.find_children("*", "MeshInstance3D", true, false)
 	var out: ArrayMesh = null
@@ -731,7 +737,7 @@ static func _load_model(path: String) -> ArrayMesh:
 			n = n.get_parent()
 		var xfs: Array[Transform3D] = [xf]
 		var built: Array = _merge_arrays([[mi.mesh, xfs]])
-		if lods_enabled:
+		if lods_enabled and lods:
 			if not _lod_cache.has(path):
 				_lod_cache[path] = _model_lods(built[0])
 			built[1] = _lod_cache[path]
@@ -859,6 +865,8 @@ static func _model_lods(a: Array) -> Dictionary:
 		push_error("UnitSilhouettes: спрощення змінило буфер вершин, модель без рівнів")
 		return {}
 	var full_box: AABB = _box_of(points, welded, AABB(points[welded[0]], Vector3.ZERO))
+	var island: PackedInt32Array = _islands_of(points.size(), welded)
+	var island_area: Dictionary = _island_areas(points, rest, island)
 	var kept_idx := PackedInt32Array()
 	for k: int in kept:
 		kept_idx.append_array([welded[k], welded[k + 1], welded[k + 2]])
@@ -878,7 +886,8 @@ static func _model_lods(a: Array) -> Dictionary:
 			if li.is_empty():
 				continue
 			if absf(float(li.size()) / rest.size() - level.x) < absf(float(lod.size()) / rest.size() - level.x) \
-					and _same_extent(_box_of(points, kept_idx, _box_of(points, li, AABB(points[li[0]], Vector3.ZERO))), full_box):
+					and _same_extent(_box_of(points, kept_idx, _box_of(points, li, AABB(points[li[0]], Vector3.ZERO))), full_box) \
+					and _keeps_islands(points, li, island, island_area):
 				lod = li
 		if lod == rest:
 			# Шви не пустили спрощення глибше: рівень без економії Godot не прийняв би, тож його нема.
@@ -949,6 +958,41 @@ static func _kept_triangles(points: PackedVector3Array, welded: PackedInt32Array
 		if keep[root[welded[k]]] == 1:
 			out.append(k)
 	return out
+
+
+## Острівець звареної сітки (острів атласу) площею від `LOD_ISLAND_MIN_AREA` (0,03 м²: шина, станина, щиток)
+## не сміє втратити на рівні більше половини площі: спрощення зводить тонку деталь у ніщо, і вона зникає з
+## кадру, хоч рамка моделі та сама. Такий кандидат відкидається.
+const LOD_ISLAND_MIN_AREA: float = 0.001
+
+
+static func _keeps_islands(points: PackedVector3Array, lod: PackedInt32Array, island: PackedInt32Array, full: Dictionary) -> bool:
+	var got: Dictionary = _island_areas(points, lod, island)
+	for r: int in full:
+		if full[r] >= LOD_ISLAND_MIN_AREA and float(got.get(r, 0.0)) < 0.5 * full[r]:
+			return false
+	return true
+
+
+static func _island_areas(points: PackedVector3Array, idx: PackedInt32Array, island: PackedInt32Array) -> Dictionary:
+	var out: Dictionary = {}
+	for t in range(0, idx.size(), 3):
+		var r: int = island[idx[t]]
+		out[r] = float(out.get(r, 0.0)) + (points[idx[t + 1]] - points[idx[t]]).cross(points[idx[t + 2]] - points[idx[t]]).length() * 0.5
+	return out
+
+
+## Острівець кожної звареної точки: точки, з'єднані трикутниками.
+static func _islands_of(count: int, welded: PackedInt32Array) -> PackedInt32Array:
+	var root := PackedInt32Array(range(count))
+	for k in range(0, welded.size(), 3):
+		var a: int = _root_of(root, welded[k])
+		for b: int in [_root_of(root, welded[k + 1]), _root_of(root, welded[k + 2])]:
+			if b != a:
+				root[b] = a
+	for i in count:
+		root[i] = _root_of(root, i)
+	return root
 
 
 ## На скільки рівень може зсунути край рамки моделі: 8 см, менше за піксель від зуму 9,9, де рівні вмикаються.
