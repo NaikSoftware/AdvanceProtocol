@@ -293,8 +293,9 @@ falls back to the box placeholder, so a model may land one type at a time.
   both the Mobile renderer and `gl_compatibility`. A wreck is the same mesh under the burnt
   material, sunk by `HULL_SAG`; its barrel does not droop, since the mesh is one piece.
   `UnitSilhouettes` gives every model two coarser levels (LODs) when it loads it: about half and
-  about a quarter of the triangles, switched in by Godot's mesh LOD from roughly zoom 10 and zoom 13,
-  so zoom 6–8 always draws the full mesh. A level is only another index set over the same vertex
+  about a quarter of the triangles, switched in by Godot's mesh LOD once a tile spans less than about
+  91 and 67 pixels on screen (zoom 10 and 13.5 at the centre of a 900-pixel-high frame), so a unit in
+  the middle of the screen at zoom 6–8 draws the full mesh. A level is only another index set over the same vertex
   buffer, so the COLOR_0 masks and UV2 axles that turn wheels and scroll tracks are untouched, and merged
   squads, gun crews and wrecks carry the levels of the models they are made of. Barrels and roof guns
   stay whole on every level, and a level that would move any edge of the model by more than 8 cm is
