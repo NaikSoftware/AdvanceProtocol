@@ -36,7 +36,8 @@ extends Node
 ## (власники 0, 1, 2), стовпці — ролі (важкий, середній, винищувач, легкий); кадри на найближчому й найдальшому зумі, type_id ігнорується.
 ## Шостий аргумент lod [set=N] знімає грубі рівні моделей набору N на зумах 8–20: кадр як у грі, лише повні сітки,
 ## лише половина й лише найгрубші рівні, плюс вирізки кожного юніта в рідних пікселях (див. `_lod_sweep`);
-## SHOT_LOD_FLEET=1 чи 2 — перша чи друга п'ятірка техніки набору на зумах 12, 16 і 20.
+## SHOT_LOD_FLEET=1 чи 2 — перша чи друга п'ятірка техніки набору на зумах 12, 16 і 20; SHOT_LOD_TRAVEL=<тип> —
+## одна гармата набору в похідному положенні на тих самих зумах.
 
 const WINDOW: Vector2i = Vector2i(1600, 900)
 const SETTLE_FRAMES: int = 60
@@ -589,6 +590,13 @@ func _lod_sweep(screen: BattleScreen, map: MapData, out: String, tag: String, se
 		spotters = [Vector2i(1, 1), Vector2i(3, 1)]
 		centre = Vector2i(2, 1)
 		views = [[12.0, Vector2i.ZERO, "z12"], [16.0, Vector2i.ZERO, "z16"], [20.0, Vector2i.ZERO, "z20"]]
+	# SHOT_LOD_TRAVEL=<тип>: одна гармата набору в похідному положенні (як на мосту), зуми 12, 16 і 20
+	var travel_type: int = int(OS.get_environment("SHOT_LOD_TRAVEL")) if OS.get_environment("SHOT_LOD_TRAVEL") != "" else -1
+	if travel_type >= 0:
+		plan = [[travel_type, Vector2i.ZERO]]
+		spotters = [Vector2i(1, 1)]
+		centre = Vector2i.ZERO
+		views = [[12.0, Vector2i.ZERO, "z12"], [16.0, Vector2i.ZERO, "z16"], [20.0, Vector2i.ZERO, "z20"]]
 	var rel: Array[Vector2i] = []
 	for e: Array in plan:
 		rel.append(e[1])
@@ -610,6 +618,20 @@ func _lod_sweep(screen: BattleScreen, map: MapData, out: String, tag: String, se
 	var rig: IsoCameraRig = screen.get_node("%CameraRig")
 	for f in SETTLE_FRAMES:
 		await get_tree().process_frame
+	if travel_type >= 0:
+		# Похідне положення ставить лише настил мосту: тут ті самі сітки підставлено в готовий вигляд.
+		for node: Node in screen.find_children("*", "UnitView", true, false):
+			var view := node as UnitView
+			if view._type_id != travel_type or view._owner != set_id:
+				continue
+			var hull := view.find_child("Hull", true, false) as MeshInstance3D
+			hull.mesh = UnitSilhouettes.travel_mesh(travel_type, set_id)
+			hull.material_override = UnitSilhouettes.model_material(travel_type, set_id, true)
+			var crew := view.find_child("Crew", true, false) as MeshInstance3D
+			if crew != null:
+				crew.mesh = UnitSilhouettes.crew_mesh(travel_type, set_id, true)
+		for f in 3:
+			await get_tree().process_frame
 	var shots: Array = []  ## [шлях, Image]
 	# `z8top`: група біля верхнього краю кадру на зумі 8 — там вона далі від камери, ніж у центрі, і менша
 	for view_at: Array in views:
