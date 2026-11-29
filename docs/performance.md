@@ -32,23 +32,32 @@ godot --path . --position 6000,0 res://tools/battle_budget.tscn -- <out_dir> --d
 
 ## Current numbers
 
-Draw calls / triangles (thousands), view centred on cell (13, 11):
+Two players with six units each. Draw calls / triangles (thousands), view centred on cell (13, 11):
 
 | map | z8 | z12 | z20 |
 | --- | --- | --- | --- |
-| crossroads | 59 / 106.4 | 64 / 105.9 | 68 / 104.6 |
-| river | 56 / 131.2 | 58 / 135.4 | 70 / 133.3 |
-| ridge | 47 / 96.0 | 50 / 96.8 | 68 / 119.9 |
+| crossroads | 61 / 107.1 | 66 / 106.5 | 74 / 113.0 |
+| river | 58 / 131.9 | 60 / 136.2 | 72 / 162.5 |
+| ridge | 49 / 96.7 | 52 / 97.4 | 70 / 132.6 |
 
-Densest views at z20, the corner of the board with the most buildings:
+Densest views: the corner with the most buildings at z20, and the cell where the units stand at z12
+and z20 (crossroads (21, 18), river (19, 20), ridge (20, 18)):
 
-| map | cell | draw calls | triangles (k) |
+| map | (20, 16) z20 | units z12 | units z20 |
 | --- | --- | --- | --- |
-| crossroads | (20, 16) | 88 | 107.5 |
-| river | (20, 16) | 77 | 132.3 |
-| ridge | (20, 16) | 71 | 95.2 |
+| crossroads | 94 / 168.3 | 91 / 188.8 | 94 / 168.3 |
+| river | 82 / 190.6 | 75 / 194.6 | 82 / 190.6 |
+| ridge | 77 / 154.6 | 76 / 175.3 | 79 / 156.0 |
 
-Every measured view is under the budget; the tightest margin is triangles on river at z12 (about 135k of 150k).
+Unit LODs take 8 to 11 thousand triangles off the views where the units stand and leave draw calls
+unchanged; most vehicle models keep the full mesh, because their levels would change how they look.
+Draw calls are under the budget everywhere; triangles are over it on most views with units in them.
+With levels on and off (`--nolods`), in alternating runs, GPU frame time on the desktop test card
+(`--gpu`, 1600 × 900) is the same within run-to-run spread: river (19, 20) z20 17.6–18.1 ms on and
+17.8–18.0 ms off, crossroads (21, 18) z20 14.8–15.0 ms both. That card is not limited by triangles in
+these views. Battle load (`SETUP` line) takes about 0.3 to 0.4 s longer with levels, which includes
+loading every unit model of the match at battle start: river 7.4–7.8 s against 7.1–7.2 s, crossroads
+6.4–6.8 s against 6.1–6.2 s.
 
 ## Main cost groups
 
@@ -74,3 +83,12 @@ Every measured view is under the budget; the tightest margin is triangles on riv
   default, so switch it off.
 - **A new layer must be measured**, with `--diag`, on the densest corner at z20, not only at the
   board centre.
+- **Units draw fewer triangles where they are small on screen.** Unit models carry coarser levels
+  (`UnitSilhouettes.LOD_LEVELS`), picked by Godot's mesh LOD from the unit's size in pixels, in the
+  shadow pass too: from a tile spanning about 91 pixels on screen, which is zoom 10 at the centre of
+  a 900-pixel-high frame; a taller screen switches later and the far rows earlier. A level keeps
+  63–84 % of the triangles: no deeper than the atlas seams, hard edges, the running gear and every
+  visible part allow, and a model whose levels would change its look keeps the full mesh (most vehicles
+  do). A new unit
+  mesh producer must pass the levels on (`_merge_arrays`), not rebuild the surface from
+  `surface_get_arrays()`, which drops them.

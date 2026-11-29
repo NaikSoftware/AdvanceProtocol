@@ -335,6 +335,7 @@ func setup(map_data: MapData, player_count: int, seed_value: int, match_service:
 	_crushed_truth.clear()
 	_crush_edges.clear()
 	_crush_marks.clear()
+	_warm_unit_models()
 	for p in _state().player_count:
 		for u: Unit in _state().units_of(p):
 			if u.unit_class() != UnitTypes.UnitClass.INFANTRY:
@@ -383,10 +384,20 @@ func resume(match_service: Node = null) -> void:
 	_weather.apply(look)
 	BattleFx.wetness = look.wetness
 	_wire_view(_state().board)
+	_warm_unit_models()
 	_gate.show_for(_match_service.state.active_player, _match_service.state.turn_number, _match_service.state)
 	_warm_board()
 	_match_service.events_ready.connect(_on_events_ready)
 	_match_service.launch_mode = MatchService.Launch.NONE
+
+
+## Моделі всіх юнітів матчу — в кеш на завантаженні бою, і нового, і продовженого: інакше чужу техніку, сховану
+## туманом, уперше вантажило б (з рівнями й похідним положенням гармати) посеред ходу, коли її помітять. Кеш
+## нічого не показує на екрані, тож туман не витікає.
+func _warm_unit_models() -> void:
+	for p in _state().player_count:
+		for u: Unit in _state().units_of(p):
+			UnitSilhouettes.warm(u.type_id, UnitSilhouettes.set_of(u.owner))
 
 
 func _wire_view(board: Board) -> void:

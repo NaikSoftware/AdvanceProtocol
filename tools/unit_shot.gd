@@ -34,6 +34,10 @@ extends Node
 ## самими моделями без смуг HP (смуга ховає ствол сусіда), і знімає на зумі 6 два кадри: тилом до камери (_f0) і носом до неї (_f4).
 ## Шостий аргумент sets ставить ті самі чотири танки для кожного з трьох гравців: рядки — набори
 ## (власники 0, 1, 2), стовпці — ролі (важкий, середній, винищувач, легкий); кадри на найближчому й найдальшому зумі, type_id ігнорується.
+## Шостий аргумент lod [set=N] знімає грубі рівні моделей набору N на зумах 8–20: кадр як у грі, лише повні сітки,
+## лише половина й лише найгрубші рівні, плюс вирізки кожного юніта в рідних пікселях (див. `_lod_sweep`);
+## SHOT_LOD_FLEET=1 чи 2 — перша чи друга п'ятірка техніки набору на зумах 12, 16 і 20; SHOT_LOD_TRAVEL=<тип> —
+## одна гармата набору в похідному положенні на тих самих зумах.
 
 const WINDOW: Vector2i = Vector2i(1600, 900)
 const SETTLE_FRAMES: int = 60
@@ -61,6 +65,9 @@ func _ready() -> void:
 		return
 	if a.size() > 5 and a[5] == "real":
 		await _real(screen, map, out, tag, int(a[6].substr(4)) if a.size() > 6 and a[6].begins_with("set=") else -1)
+		return
+	if a.size() > 5 and a[5] == "lod":
+		await _lod_sweep(screen, map, out, tag, int(a[6].substr(4)) if a.size() > 6 and a[6].begins_with("set=") else 0)
 		return
 	if a.size() > 5 and a[5] == "sets":
 		await _sets(screen, map, out, tag, a.size() > 6 and a[6] == "forest", a.size() > 6 and a[6] == "sel")
@@ -556,6 +563,121 @@ func _real(screen: BattleScreen, map: MapData, out: String, tag: String, set_id:
 		get_viewport().get_texture().get_image().save_png("%s/%s_z%d.png" % [out, tag, int(z)])
 	print("UNIT real at %s" % p)
 	get_tree().quit()
+
+
+## Грубі рівні моделей (LOD) на зумах 8, 10, 12, 16 і 20: важкий танк, польова гармата з розрахунком, стрілецьке
+## відділення й бронеавто набору N, справжніми юнітами без смуг HP. На кожному зумі три кадри: як у грі (`_lod`),
+## лише повні сітки (`_full`, поріг LOD вікна 0) і лише найгрубші рівні (`_coarse`), а з кожного ще вирізки
+## юнітів у рідних пікселях (`<tag>_<тип>_z<зум>_<вид>.png`), без збільшення. Поріг міняє лише вікно знімка,
+## не налаштування проєкту. `_lod_turn` і `_full_turn` — ті самі кадри з проїханим шляхом: різниця з `_lod` —
+## лише колеса й траки.
+func _lod_sweep(screen: BattleScreen, map: MapData, out: String, tag: String, set_id: int) -> void:
+	var m: MapData = map.duplicate(true)
+	m.take_over_path(map.resource_path)
+	var plan: Array = [[8, Vector2i(0, 0)], [9, Vector2i(2, 0)], [0, Vector2i(0, 2)], [2, Vector2i(2, 2)]]
+	# Чужі юніти ховає туман: відділення гравця 0 розвідує ґрунт, коли набір — не його.
+	var spotters: Array[Vector2i] = [Vector2i(4, 1)]
+	var centre := Vector2i(1, 1)
+	var views: Array = [[8.0, Vector2i.ZERO, "z8"], [10.0, Vector2i.ZERO, "z10"], [12.0, Vector2i.ZERO, "z12"], [16.0, Vector2i.ZERO, "z16"], [20.0, Vector2i.ZERO, "z20"], [8.0, Vector2i(4, 4), "z8top"]]
+	# SHOT_LOD_FLEET=1 чи 2: перша чи друга п'ятірка техніки набору (`FLEET_TYPES`) через клітинку, лише зуми
+	# 12, 16 і 20 (десять одразу не вміщує жодна карта)
+	var fleet: int = int(OS.get_environment("SHOT_LOD_FLEET")) if OS.get_environment("SHOT_LOD_FLEET") != "" else 0
+	if fleet > 0:
+		plan = []
+		var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(2, 0), Vector2i(4, 0), Vector2i(0, 2), Vector2i(2, 2)]
+		for i in cells.size():
+			plan.append([FLEET_TYPES[(fleet - 1) * 5 + i], cells[i]])
+		spotters = [Vector2i(1, 1), Vector2i(3, 1)]
+		centre = Vector2i(2, 1)
+		views = [[12.0, Vector2i.ZERO, "z12"], [16.0, Vector2i.ZERO, "z16"], [20.0, Vector2i.ZERO, "z20"]]
+	# SHOT_LOD_TRAVEL=<тип>: одна гармата набору в похідному положенні (як на мосту), зуми 12, 16 і 20
+	var travel_type: int = int(OS.get_environment("SHOT_LOD_TRAVEL")) if OS.get_environment("SHOT_LOD_TRAVEL") != "" else -1
+	if travel_type >= 0:
+		plan = [[travel_type, Vector2i.ZERO]]
+		spotters = [Vector2i(1, 1)]
+		centre = Vector2i.ZERO
+		views = [[12.0, Vector2i.ZERO, "z12"], [16.0, Vector2i.ZERO, "z16"], [20.0, Vector2i.ZERO, "z20"]]
+	var rel: Array[Vector2i] = []
+	for e: Array in plan:
+		rel.append(e[1])
+	if set_id != 0:
+		rel.append_array(spotters)
+	var p: Vector2i = _group_origin(m, rel, -1)
+	if p.x < 0:
+		push_error("unit_shot: нема місця під групу юнітів на цій карті")
+		get_tree().quit(1)
+		return
+	m.spawns = []
+	for e: Array in plan:
+		# у кожного набору свій напрям: світло на гранях і шви атласу лягають інакше
+		m.spawns.append({"type_id": e[0], "owner": set_id, "pos": p + (e[1] as Vector2i), "facing": 1 + 2 * set_id})
+	if set_id != 0:
+		for sp: Vector2i in spotters:
+			m.spawns.append({"type_id": 0, "owner": 0, "pos": p + sp, "facing": 0})
+	screen.setup(m, 3, 1)
+	var rig: IsoCameraRig = screen.get_node("%CameraRig")
+	for f in SETTLE_FRAMES:
+		await get_tree().process_frame
+	if travel_type >= 0:
+		# Похідне положення ставить лише настил мосту: тут ті самі сітки підставлено в готовий вигляд.
+		for node: Node in screen.find_children("*", "UnitView", true, false):
+			var view := node as UnitView
+			if view._type_id != travel_type or view._owner != set_id:
+				continue
+			var hull := view.find_child("Hull", true, false) as MeshInstance3D
+			hull.mesh = UnitSilhouettes.travel_mesh(travel_type, set_id)
+			hull.material_override = UnitSilhouettes.model_material(travel_type, set_id, true)
+			var crew := view.find_child("Crew", true, false) as MeshInstance3D
+			if crew != null:
+				crew.mesh = UnitSilhouettes.crew_mesh(travel_type, set_id, true)
+		for f in 3:
+			await get_tree().process_frame
+	var shots: Array = []  ## [шлях, Image]
+	# `z8top`: група біля верхнього краю кадру на зумі 8 — там вона далі від камери, ніж у центрі, і менша
+	for view_at: Array in views:
+		var z: float = view_at[0]
+		rig.center_on(p + centre + (view_at[1] as Vector2i))
+		rig.zoom_by(z / rig.zoom_level)
+		for f in SETTLE_FRAMES * 2:
+			await get_tree().process_frame
+		screen._hp_bars.visible = false
+		for view: Node in screen.find_children("*", "UnitView", true, false):
+			(view as UnitView)._hp_label.visible = false
+		# `_turn`: ті самі кадри на пів радіуса колеса далі — колеса й траки мусять зрушити й на грубих рівнях
+		# `_half`: поріг вікна між ключами двох рівнів — лише половина. Зум — висота кадру в площині фокуса,
+		# тож пікселів на одиницю світу там — висота кадру / зум.
+		var ppu: float = get_viewport().get_texture().get_height() / z
+		var half_t: float = 0.5 * (UnitSilhouettes.LOD_LEVELS[0].y + UnitSilhouettes.LOD_LEVELS[1].y) * ppu
+		for kind: Array in [["lod", 1.0, 0.0], ["full", 0.0, 0.0], ["coarse", 1.0e6, 0.0], ["half", half_t, 0.0], ["lod_turn", 1.0, 0.03], ["full_turn", 0.0, 0.03]]:
+			get_viewport().mesh_lod_threshold = kind[1]
+			for hull: Node in screen.find_children("Hull", "MeshInstance3D", true, false):
+				(hull as MeshInstance3D).set_instance_shader_parameter("travel", kind[2])
+			for f in 3:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var img: Image = get_viewport().get_texture().get_image()
+			shots.append(["%s/%s_%s_%s.png" % [out, tag, view_at[2], kind[0]], img])
+			var cam: Camera3D = get_viewport().get_camera_3d()
+			for node: Node in screen.find_children("*", "UnitView", true, false):
+				var view := node as UnitView
+				if view._owner != set_id:
+					continue
+				var at: Vector3 = view.global_position + Vector3(0.0, 0.12, 0.0)
+				# unproject_position — у координатах розтягнутого вікна, а кадр — у пікселях екрана
+				var scale: float = float(img.get_height()) / get_viewport().get_visible_rect().size.y
+				var px: Vector2 = cam.unproject_position(at) * scale
+				var half: int = int(0.75 * img.get_height() / (2.0 * tan(deg_to_rad(cam.fov) * 0.5) * cam.global_position.distance_to(at)))
+				var r := Rect2i(Vector2i(px) - Vector2i(half, half), Vector2i(half * 2, half * 2)).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
+				shots.append(["%s/%s_%s_%s_%s.png" % [out, tag, UnitSilhouettes.MODEL_SLUGS[view._type_id], view_at[2], kind[0]], img.get_region(r)])
+		get_viewport().mesh_lod_threshold = 1.0
+	for s: Array in shots:
+		(s[1] as Image).save_png(s[0])
+	print("UNIT lod at %s" % p)
+	get_tree().quit()
+
+
+## Уся техніка для `SHOT_LOD_FLEET`: танки (легкий, середній, важкий, винищувач), колісні, інженерна машина, гармати.
+const FLEET_TYPES: Array[int] = [7, 5, 8, 6, 3, 4, 2, 11, 9, 10]
 
 
 ## Рядок на набір, стовпець на роль: так видно, що ролі читаються однаково в кожному наборі.

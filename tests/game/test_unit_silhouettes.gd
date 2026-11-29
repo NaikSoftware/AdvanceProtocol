@@ -286,7 +286,7 @@ func test_model_squad_is_its_standing_soldiers() -> void:
 func test_model_merge_bakes_node_transform_into_vertices_and_axles() -> void:
 	var src: ArrayMesh = UnitModelFixture.vehicle(5)
 	var xfs: Array[Transform3D] = [Transform3D(Basis(), Vector3(0.0, 0.1, 0.2))]
-	var out: ArrayMesh = UnitSilhouettes._merge_model(src, xfs)
+	var out: ArrayMesh = UnitSilhouettes._merge_parts([[src, xfs]])
 	assert_almost_eq(out.get_aabb().position, src.get_aabb().position + Vector3(0.0, 0.1, 0.2), Vector3.ONE * 0.0001)
 	var c: PackedColorArray = out.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var uv2: PackedVector2Array = out.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]

@@ -122,6 +122,53 @@ func test_enemy_unit_outside_known_occupied_map_has_no_node() -> void:
 	assert_null(screen.unit_view_for(enemy_id), "нерозвіданий ворог не мусить лишати жодного сліду на дошці")
 
 
+## Модель чужої техніки, сховану туманом, вантажать на завантаженні бою, а не посеред ходу, коли її вперше
+## помітять (рівні й похідне положення гармати — десятки мілісекунд). Вузла на дошці при цьому нема.
+func test_setup_loads_the_models_of_every_unit_even_under_fog() -> void:
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	var screen: Node3D = _screen()
+	UnitSilhouettes.reset_models()
+	screen.setup(_fogged_gun_map(), 2, 1, service)
+	var cache: Array = _model_cache()
+	assert_null(screen.unit_view_for(service.state.unit_at(Vector2i(18, 18)).id), "передумова: ворог у тумані без вузла")
+	_assert_gun_warm(cache)
+
+
+## «Продовжити» вантажить ті самі моделі: збережений матч із гарматою в тумані.
+func test_resume_loads_the_models_of_every_unit_even_under_fog() -> void:
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	_screen().setup(_fogged_gun_map(), 2, 1, service)
+	UnitSilhouettes.reset_models()
+	_screen().resume(service)
+	_assert_gun_warm(_model_cache())
+
+
+func _fogged_gun_map() -> MapData:
+	var m: MapData = _map(20, 20)
+	m.spawns = [
+		{"type_id": 2, "owner": 0, "pos": Vector2i(1, 1), "facing": 0},
+		{"type_id": 10, "owner": 1, "pos": Vector2i(18, 18), "facing": 0},  # гаубиця гравця 1 (набір 1) у тумані
+	] as Array[Dictionary]
+	return m
+
+
+## Знімок кешу моделей одразу після завантаження, до будь-якого звертання тесту: запит набору чи моделі
+## сам вантажив би те, що тест перевіряє.
+func _model_cache() -> Array:
+	return [UnitSilhouettes._models.duplicate(), UnitSilhouettes._travel_models.duplicate()]
+
+
+## Набір 1 має свою гаубицю й свого бійця в присіді (assets/units/set1), тож ключі — набору 1.
+func _assert_gun_warm(cache: Array) -> void:
+	var models: Dictionary = cache[0]
+	var travel: Dictionary = cache[1]
+	assert_not_null(models.get(Vector2i(1, 10)), "модель гаубиці набору 1 уже в кеші")
+	assert_not_null(travel.get(Vector2i(1, 10)), "похідне положення гаубиці набору 1 уже в кеші")
+	assert_not_null(models.get(Vector2i(1, UnitSilhouettes.CROUCH_KEY)), "боєць розрахунку набору 1 у присіді вже в кеші")
+
+
 func test_enemy_on_seen_ground_has_a_node_even_when_not_currently_visible() -> void:
 	# Гейт — is_seen, не is_visible (§3.5): розвідка незворотна. Тут це
 	# перевіряється напряму, підмінюючи сітку видимості так, щоб тайл

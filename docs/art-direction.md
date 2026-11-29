@@ -275,7 +275,9 @@ falls back to the box placeholder, so a model may land one type at a time.
 - **Import settings** (`<slug>.glb.import`; `test_unit_silhouettes.gd` checks only the first four —
   `force_disable_compression` true, `generate_lods` false, `create_shadow_meshes` false,
   `light_baking` not 2 — the rest are set by hand):
-  `meshes/force_disable_compression=true` (compression quantises UV2), `meshes/generate_lods=false`,
+  `meshes/force_disable_compression=true` (compression quantises UV2), `meshes/generate_lods=false`
+  (import LODs rewrite the vertex data and the runtime merge would drop them; the game builds its own,
+  see **Drawing**),
   `meshes/create_shadow_meshes=false` (the game merges the mesh and drops both anyway),
   `meshes/light_baking=1` (2 regenerates UV2 and erases tracks and wheels),
   `meshes/ensure_tangents=true` for the normal map, `gltf/embedded_image_handling=1` (textures
@@ -290,6 +292,26 @@ falls back to the box placeholder, so a model may land one type at a time.
   all of them; the distance travelled is a per-node `instance uniform`, so a unit stays one draw call. They work on
   both the Mobile renderer and `gl_compatibility`. A wreck is the same mesh under the burnt
   material, sunk by `HULL_SAG`; its barrel does not droop, since the mesh is one piece.
+  `UnitSilhouettes` gives a model up to two coarser levels (LODs) when it loads it, switched in by
+  Godot's mesh LOD once a tile spans less than about 91 and 67 pixels on screen (zoom 10 and 13.5 at
+  the centre of a 900-pixel-high frame), so a unit in the middle of the screen at zoom 6–8 draws the
+  full mesh. A level is only another index set over the same vertex buffer, so the COLOR_0 masks and
+  UV2 axles that turn wheels and scroll tracks are untouched, and merged squads, gun crews and wrecks
+  carry the levels of the models they are made of. The simplification never crosses a UV seam of the
+  atlas or a hard edge (copies whose normals differ by more than 30° are not welded): a triangle with
+  corners on two islands pulls the texels between them across its face, and one folded over a bend
+  (roof to casemate side) lights up like a pillow and loses the edge. Road wheels, tracks and tyres
+  (COLOR_0 wheel and track masks), barrels and roof guns stay whole on every level. Each level takes,
+  of the simplifier's candidates that pass every check, the one nearest its target share. A candidate
+  fails if it moves an edge of the model by more than 8 cm, takes more than half the area of any
+  island from 0.064 m² (0.001 tile²) up (a strut, a trail, a shield), joins two islands, or has more
+  than 0.002 tile² of triangles whose corner normal turns further from the face than anywhere in the
+  full mesh. With no passing candidate the model keeps the full mesh: only 8 of the 36 vehicle and gun
+  files have levels (63–84 % of the triangles), the infantry figures nearly all. Every unit model of
+  the match, the gun's travel pose and the squad and crew figures included, loads with its levels at
+  battle start and on Continue, so a unit first seen mid-turn no longer loads a model or builds levels
+  then; its view still merges the squad facings, the crew mesh and the materials on first sight. Fallen
+  bodies load mid-turn and therefore get no levels.
 
 ## Props
 

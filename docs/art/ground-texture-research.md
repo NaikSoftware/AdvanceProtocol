@@ -11,7 +11,6 @@ Layout of `art-refs/`:
   - `ship_preview.jpg`: the ship picks after colour matching.
 - `refs/photos/`: reference-only photos, with `sources.txt`.
 - `tripo_tex/`, `macro_raw*/`, `macro_regen/`, `macro_pick/`: generated textures and the raw sources behind `assets/terrain/macro/`.
-- `relief/`, `review1/`, `rings/`: checkpoint frames, the owner review page and the map sketches.
 
 ## Decisions per surface
 
