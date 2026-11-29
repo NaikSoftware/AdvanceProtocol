@@ -36,27 +36,26 @@ Two players with six units each. Draw calls / triangles (thousands), view centre
 
 | map | z8 | z12 | z20 |
 | --- | --- | --- | --- |
-| crossroads | 61 / 107.1 | 66 / 106.5 | 74 / 111.5 |
-| river | 58 / 131.9 | 60 / 136.2 | 72 / 148.6 |
-| ridge | 49 / 96.7 | 52 / 97.4 | 70 / 129.6 |
+| crossroads | 61 / 107.1 | 66 / 106.5 | 74 / 112.3 |
+| river | 58 / 131.9 | 60 / 136.2 | 72 / 155.4 |
+| ridge | 49 / 96.7 | 52 / 97.4 | 70 / 131.1 |
 
 Densest views: the corner with the most buildings at z20, and the cell where the units stand at z12
 and z20 (crossroads (21, 18), river (19, 20), ridge (20, 18)):
 
 | map | (20, 16) z20 | units z12 | units z20 |
 | --- | --- | --- | --- |
-| crossroads | 94 / 132.0 | 91 / 155.3 | 94 / 132.0 |
-| river | 82 / 154.4 | 75 / 169.5 | 82 / 154.4 |
-| ridge | 77 / 118.3 | 76 / 141.8 | 79 / 119.8 |
+| crossroads | 94 / 153.7 | 91 / 169.4 | 94 / 153.7 |
+| river | 82 / 176.1 | 75 / 180.1 | 82 / 176.1 |
+| ridge | 77 / 140.1 | 76 / 156.0 | 79 / 141.5 |
 
-Unit LODs take up to 44 thousand triangles off a view with units in it (33 to 44 thousand where the
-units stand, from z12 out) and leave draw calls unchanged. GPU frame time on the desktop test card
-(`--gpu`, 1600 × 900) did not move with them: about 18.0 ms on river (19, 20) at z12 and z20 and
-15.0 ms on crossroads (21, 18) at z20, before and after, within 0.3 ms of run-to-run spread. That
-card is not limited by triangles in these views; the saving is aimed at phone GPUs, where vertex
-work and the shadow pass cost more. Draw calls are under the budget everywhere. Triangles are over it where the units stand on
-river (both zooms) and on crossroads at z12: there the units are still large enough on screen to
-keep half of their triangles.
+Unit LODs take 22 to 30 thousand triangles off the views where the units stand and leave draw calls
+unchanged. Draw calls are under the budget everywhere; triangles are over it on most views with
+units in them, because a level stops at the atlas seams. GPU frame time on the desktop test card
+(`--gpu`, 1600 × 900) does not move with unit LODs, not even with levels twice as deep: about 18.0 ms
+on river (19, 20) at z12 and z20 and 15.0 ms on crossroads (21, 18) at z20, before and after, within
+0.3 ms of run-to-run spread. That card is not limited by triangles in these views; the saving is
+aimed at phone GPUs, where vertex work and the shadow pass cost more.
 
 ## Main cost groups
 
@@ -82,9 +81,10 @@ keep half of their triangles.
   default, so switch it off.
 - **A new layer must be measured**, with `--diag`, on the densest corner at z20, not only at the
   board centre.
-- **Units draw fewer triangles where they are small on screen.** Every unit model carries two coarser
-  levels (`UnitSilhouettes.LOD_LEVELS`), picked by Godot's mesh LOD from the unit's size in pixels:
-  half the triangles once a tile spans less than about 91 pixels on screen, a quarter below about
-  67, in the shadow pass too. In a 900-pixel-high frame that is zoom 10 and zoom 13.5 at the screen
-  centre; a taller screen switches later, and units in the far rows switch earlier. A new unit mesh producer must pass the levels on (`_merge_arrays`), not rebuild the
-  surface from `surface_get_arrays()`, which drops them.
+- **Units draw fewer triangles where they are small on screen.** Unit models carry coarser levels
+  (`UnitSilhouettes.LOD_LEVELS`), picked by Godot's mesh LOD from the unit's size in pixels, in the
+  shadow pass too: from a tile spanning about 91 pixels on screen, which is zoom 10 at the centre of
+  a 900-pixel-high frame; a taller screen switches later and the far rows earlier. A level keeps
+  50–75 % of the triangles, as deep as the atlas seams allow without smearing the texture. A new unit
+  mesh producer must pass the levels on (`_merge_arrays`), not rebuild the surface from
+  `surface_get_arrays()`, which drops them.

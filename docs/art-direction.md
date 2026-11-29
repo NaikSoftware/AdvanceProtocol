@@ -292,14 +292,17 @@ falls back to the box placeholder, so a model may land one type at a time.
   all of them; the distance travelled is a per-node `instance uniform`, so a unit stays one draw call. They work on
   both the Mobile renderer and `gl_compatibility`. A wreck is the same mesh under the burnt
   material, sunk by `HULL_SAG`; its barrel does not droop, since the mesh is one piece.
-  `UnitSilhouettes` gives every model two coarser levels (LODs) when it loads it: about half and
-  about a quarter of the triangles, switched in by Godot's mesh LOD once a tile spans less than about
-  91 and 67 pixels on screen (zoom 10 and 13.5 at the centre of a 900-pixel-high frame), so a unit in
-  the middle of the screen at zoom 6–8 draws the full mesh. A level is only another index set over the same vertex
-  buffer, so the COLOR_0 masks and UV2 axles that turn wheels and scroll tracks are untouched, and merged
-  squads, gun crews and wrecks carry the levels of the models they are made of. Barrels and roof guns
-  stay whole on every level, and a level that would move any edge of the model by more than 8 cm is
-  dropped for the finer one.
+  `UnitSilhouettes` gives a model up to two coarser levels (LODs) when it loads it, switched in by
+  Godot's mesh LOD once a tile spans less than about 91 and 67 pixels on screen (zoom 10 and 13.5 at
+  the centre of a 900-pixel-high frame), so a unit in the middle of the screen at zoom 6–8 draws the
+  full mesh. A level is only another index set over the same vertex buffer, so the COLOR_0 masks and
+  UV2 axles that turn wheels and scroll tracks are untouched, and merged squads, gun crews and wrecks
+  carry the levels of the models they are made of. The simplification never crosses a UV seam of the
+  atlas: a triangle with corners on two islands pulls the texels between them across its face and
+  shows as a pale smear. Seams therefore set the depth, usually 50–75 % of the triangles, and a model
+  cut into many islands (some towed guns) keeps no level at all. Barrels and roof guns stay whole on
+  every level, and a level that would move any edge of the model by more than 8 cm is dropped for the
+  finer one.
 
 ## Props
 
