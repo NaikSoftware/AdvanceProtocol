@@ -857,6 +857,55 @@ static func _tuned_mesh(name: StringName, mesh: Mesh, fence_tops: Array = [], ba
 	return copy
 
 
+## Руїна мосту змодельована цілою, з розривом в одному місці, тож її шматок клітинки буває
+## неушкодженим настилом (бетонний міст: південний прогін) — юніт, що пішов у річку з підірваною
+## клітинкою, зникав би з цілого на вигляд мосту. `ruin_flipped()` каже, коли клітинці краще взяти
+## дзеркальний шматок із протилежного кінця руїни, повернутий на 180°: він пошкодженіший. Пошкодженість
+## шматка — скільки точок сітки 5×5 над клітинкою стоїть не там, де настил цілої моделі.
+static var _ruin_flip: Dictionary = {}
+
+
+static func ruin_flipped(broken: StringName, intact: StringName, k: int, length: int) -> bool:
+	var key: Array = [broken, k, length]
+	if not _ruin_flip.has(key):
+		var j: int = length - 1 - k
+		_ruin_flip[key] = j != k and _ruin_damage(broken, intact, j) > _ruin_damage(broken, intact, k)
+	return _ruin_flip[key]
+
+
+static func _ruin_damage(broken: StringName, intact: StringName, k: int) -> int:
+	var ruin: Variant = model(StringName("%s#%d" % [broken, k]))
+	var whole: Variant = model(StringName("%s#%d" % [intact, k]))
+	if ruin == null or whole == null:
+		return 0
+	var length: int = roundi(((model(intact) as Dictionary)["aabb"] as AABB).size.z)
+	var zc: float = -length * 0.5 + k + 0.5
+	var out: int = 0
+	for ix in range(-2, 3):
+		for iz in range(-2, 3):
+			var p := Vector2(ix * 0.15, zc + iz * 0.2)
+			if absf(_mesh_top((ruin as Dictionary)["mesh"], p) - _mesh_top((whole as Dictionary)["mesh"], p)) > 0.03:
+				out += 1
+	return out
+
+
+## Найвища (за серединою трикутника) точка сітки над p у плані XZ; -1 — над p нічого.
+static func _mesh_top(mesh: Mesh, p: Vector2) -> float:
+	var best: float = -1.0
+	for s in mesh.get_surface_count():
+		var a: Array = mesh.surface_get_arrays(s)
+		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var n: int = idx.size() if not idx.is_empty() else pos.size()
+		for t in range(0, n, 3):
+			var v0: Vector3 = pos[idx[t]] if not idx.is_empty() else pos[t]
+			var v1: Vector3 = pos[idx[t + 1]] if not idx.is_empty() else pos[t + 1]
+			var v2: Vector3 = pos[idx[t + 2]] if not idx.is_empty() else pos[t + 2]
+			if Geometry2D.point_is_inside_triangle(p, Vector2(v0.x, v0.z), Vector2(v1.x, v1.z), Vector2(v2.x, v2.z)):
+				best = maxf(best, (v0.y + v1.y + v2.y) / 3.0)
+	return best
+
+
 ## Шматок моделі мосту на одну клітинку переправи: «модель#k» — k-та клітинка вздовж локальної Z
 ## (від −L/2). Підрив буває на одній клітинці (EngineerCommand), тож кожна клітинка показує власний
 ## стан: цілий настил чи руїну. Трикутники обрізано точно по межі клітинки, з інтерполяцією всіх
@@ -7028,7 +7077,10 @@ class _Placer:
 			else:
 				for k in cells.size():
 					var one: Array[Vector2i] = [cells[k]]
-					layer._add(StringName("%s#%d" % [broken_m if broken[k] else m, k]), xform, one)
+					if broken[k] and PropLayer.ruin_flipped(broken_m, m, k, cells.size()):
+						layer._add(StringName("%s#%d" % [broken_m, cells.size() - 1 - k]), xform * Transform3D(Basis(Vector3.UP, PI)), one)
+					else:
+						layer._add(StringName("%s#%d" % [broken_m if broken[k] else m, k]), xform, one)
 
 	func _length(g: Dictionary) -> int:
 		var axis: Vector2 = g["axis"]

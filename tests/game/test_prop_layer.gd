@@ -205,6 +205,35 @@ func test_bridge_swaps_when_demolished_and_back_when_repaired() -> void:
 	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre")
 
 
+## Руїна бетонного мосту має розрив біля північного краю, і її південний шматок — цілий настил: юніт, що пішов
+## у річку з підірваним південним прогоном, зникав з цілого на вигляд мосту. Підірвана клітинка мусить
+## показувати руїну, хоч яку клітинку переправи підірвано.
+func test_every_lone_demolished_cell_shows_a_ruin() -> void:
+	for m: StringName in [&"bridge_river_centre", &"bridge_river_west", &"bridge_river_east"]:
+		var broken := StringName(String(m) + "_broken")
+		var length: int = roundi(((PropLayer.model(m) as Dictionary)["aabb"] as AABB).size.z)
+		for k in length:
+			var j: int = length - 1 - k if PropLayer.ruin_flipped(broken, m, k, length) else k
+			var damage: int = PropLayer._ruin_damage(broken, m, j)
+			gut.p("%s#%d: шматок %d, пошкоджено %d із 25" % [m, k, j, damage])
+			assert_gte(damage, 6, "%s: підірвана клітинка %d показує руїну, а не цілий настил" % [m, k])
+
+
+func test_demolished_south_span_takes_the_turned_ruin_piece() -> void:
+	var board: Board = _map("river").to_board()
+	var view: BoardView = _cached("river")
+	var cell := Vector2i(13, 11)
+	board.set_kind(cell, Terrain.Kind.BRIDGE_DESTROYED)
+	view.rebuild_tiles(board)
+	var inst: Dictionary = view.props().instances_on(cell)[0]
+	assert_eq(inst["model"], &"bridge_river_centre_broken#0", "руїна з протилежного кінця")
+	assert_almost_eq((inst["transform"] as Transform3D).basis.z.z, -1.0, 1e-4, "повернута на 180°, тож лягає на південну клітинку")
+	assert_eq(view.props().instances_on(Vector2i(13, 10))[0]["model"], &"bridge_river_centre#1", "сусідня клітинка ціла")
+	board.set_kind(cell, Terrain.Kind.BRIDGE)
+	view.rebuild_tiles(board)
+	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre")
+
+
 ## Настил збігається з дорогою: модель стоїть на deck_y мінус висота її настилу.
 ## Шматок мосту обрізано рівно по межі своєї клітинки.
 func test_bridge_segments_stay_inside_their_cell() -> void:
