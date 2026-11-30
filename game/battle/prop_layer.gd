@@ -857,13 +857,72 @@ static func _tuned_mesh(name: StringName, mesh: Mesh, fence_tops: Array = [], ba
 	return copy
 
 
+## Руїна мосту змодельована цілою, з розривом в одному місці, тож її шматок клітинки буває
+## неушкодженим настилом (бетонний міст: південний прогін). Кожна клітинка підірваної переправи мусить
+## читатись руїною: юніт, що пішов із нею в річку, інакше зникає з цілого на вигляд мосту. `ruin_flipped()`
+## каже, коли клітинці краще взяти дзеркальний шматок із протилежного кінця руїни, повернутий на 180°
+## («модель#kr»): він пошкодженіший. Пошкодженість шматка — скільки точок сітки 5×5 над клітинкою
+## стоїть не там, де настил цілої моделі; від RUIN_MIN_DAMAGE шматок уже читається руїною і лишається своїм.
+const RUIN_MIN_DAMAGE: int = 6
+static var _ruin_flip: Dictionary = {}
+
+
+static func ruin_flipped(broken: StringName, intact: StringName, k: int, length: int) -> bool:
+	var key: Array = [broken, k, length]
+	if not _ruin_flip.has(key):
+		var j: int = length - 1 - k
+		var own: int = _ruin_damage(broken, intact, k)
+		_ruin_flip[key] = j != k and own < RUIN_MIN_DAMAGE and _ruin_damage(broken, intact, j) > own
+	return _ruin_flip[key]
+
+
+static func _ruin_damage(broken: StringName, intact: StringName, k: int) -> int:
+	var ruin: Variant = model(StringName("%s#%d" % [broken, k]))
+	var whole: Variant = model(StringName("%s#%d" % [intact, k]))
+	if ruin == null or whole == null:
+		return 0
+	var length: int = roundi(((model(intact) as Dictionary)["aabb"] as AABB).size.z)
+	var zc: float = -length * 0.5 + k + 0.5
+	var pts: Array[Vector2] = []
+	for ix in range(-2, 3):
+		for iz in range(-2, 3):
+			pts.append(Vector2(ix * 0.15, zc + iz * 0.2))
+	var a: PackedFloat32Array = _mesh_tops((ruin as Dictionary)["mesh"], pts)
+	var b: PackedFloat32Array = _mesh_tops((whole as Dictionary)["mesh"], pts)
+	var out: int = 0
+	for i in pts.size():
+		if absf(a[i] - b[i]) > 0.03:
+			out += 1
+	return out
+
+
+## Найвища (за серединою трикутника) точка сітки над кожною з точок у плані XZ; -1 — над точкою нічого.
+static func _mesh_tops(mesh: Mesh, pts: Array[Vector2]) -> PackedFloat32Array:
+	var best := PackedFloat32Array()
+	best.resize(pts.size())
+	best.fill(-1.0)
+	for s in mesh.get_surface_count():
+		var a: Array = mesh.surface_get_arrays(s)
+		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var n: int = idx.size() if not idx.is_empty() else pos.size()
+		for t in range(0, n, 3):
+			var v0: Vector3 = pos[idx[t]] if not idx.is_empty() else pos[t]
+			var v1: Vector3 = pos[idx[t + 1]] if not idx.is_empty() else pos[t + 1]
+			var v2: Vector3 = pos[idx[t + 2]] if not idx.is_empty() else pos[t + 2]
+			for i in pts.size():
+				if Geometry2D.point_is_inside_triangle(pts[i], Vector2(v0.x, v0.z), Vector2(v1.x, v1.z), Vector2(v2.x, v2.z)):
+					best[i] = maxf(best[i], (v0.y + v1.y + v2.y) / 3.0)
+	return best
+
+
 ## Шматок моделі мосту на одну клітинку переправи: «модель#k» — k-та клітинка вздовж локальної Z
-## (від −L/2). Підрив буває на одній клітинці (EngineerCommand), тож кожна клітинка показує власний
-## стан: цілий настил чи руїну. Трикутники обрізано точно по межі клітинки, з інтерполяцією всіх
+## (від −L/2); «модель#kr» — той самий шматок, що ставиться повернутим на 180° (`ruin_flipped()`).
+## Трикутники обрізано точно по межі клітинки, з інтерполяцією всіх
 ## атрибутів, тож довгий настил не зникає й не вилазить у сусідню клітинку.
 static func _segment(name: StringName) -> Variant:
 	var base := StringName(String(name).get_slice("#", 0))
-	var k: int = int(String(name).get_slice("#", 1))
+	var k: int = int(String(name).get_slice("#", 1).trim_suffix("r"))
 	var whole: Variant = model(base)
 	if whole == null:
 		return null
@@ -2805,11 +2864,16 @@ static func _bridge_mesh(m: StringName, mesh: Mesh, wet_look: bool) -> Mesh:
 			w.albedo_color = src.albedo_color * Color(ASPHALT_DECK_WET, ASPHALT_DECK_WET, ASPHALT_DECK_WET, 1.0)
 		w.metallic = minf(src.metallic, 0.1)
 		var ends: Array = DECK_END_TINT.get(StringName(String(m).get_slice("#", 0).trim_suffix("_broken")), [])
+		if String(m).ends_with("r") and String(m).contains("#") and ends.size() == 2:
+			# Шматок, повернутий на 180° («модель#kr»): шейдер бере кінець за знаком z моделі, тож береги міняються.
+			ends = [ends[1], ends[0]]
 		if wet_look and not ends.is_empty() and (src.resource_name in DIRT_DECKS or src.resource_name == "bridge_asphalt"):
 			# Довжина переправи в клітинках: крила устоїв можуть виходити за кінці моделі.
 			# Півширина покриття на кінцях (там, де перехід): уламки руїни посередині її не розширюють.
 			var edge := 0.0
-			var half: float = float(roundi(mesh.get_aabb().size.z)) * 0.5
+			# Шматок клітинки («#k») лежить у координатах цілої моделі: стик із берегом — на її кінцях, не на межах шматка.
+			var whole: Variant = model(StringName(String(m).get_slice("#", 0).trim_suffix("_broken")))
+			var half: float = float(roundi(((whole as Dictionary)["aabb"] as AABB).size.z if whole != null else mesh.get_aabb().size.z)) * 0.5
 			for v: Vector3 in copy.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
 				if absf(v.z) > half - 0.3:
 					edge = maxf(edge, absf(v.x))
@@ -6978,9 +7042,10 @@ class _Placer:
 
 	## Переправа — модель на всю довжину вздовж дороги; настил — на deck_y. Мости своєї карти
 	## розкладаються на переправи за порядком уздовж X; інакше — будь-який міст тієї ж довжини. Міст
-	## кільця моделі не має: у нього нема й настилу, а правила його не бачать. Підрив буває на одній
-	## клітинці, тож змішана переправа — по шматку на клітинку, кожен у власному стані: гравець бачить,
-	## яку саме клітинку може відновити інженер. Ціла чи вся зруйнована — одна модель.
+	## кільця моделі не має: у нього нема й настилу, а правила його не бачать. Підрив і відбудова діють на
+	## всю переправу (EngineerCommand), тож вона або ціла — одна модель, або вся в руїні: одна модель
+	## руїни чи, якщо котрійсь клітинці потрібен повернутий шматок (`PropLayer.ruin_flipped()`), по шматку
+	## руїни на клітинку.
 	func _bridges() -> void:
 		if height == null:
 			return
@@ -7015,20 +7080,26 @@ class _Placer:
 			var broken_m := StringName(String(m) + "_broken")
 			if PropLayer.model(broken_m) == null:
 				broken_m = m
-			var broken: Array = cells.map(func(c: Vector2i) -> bool: return kind(c) == Terrain.Kind.BRIDGE_DESTROYED)
+			var broken: bool = cells.any(func(c: Vector2i) -> bool: return kind(c) == Terrain.Kind.BRIDGE_DESTROYED)
 			# Вісь моделі — Z; переправа вздовж X повертається на 90° (локальна +Z → світова +X).
 			var turn := Basis() if axis.x == 0.0 else Basis(Vector3.UP, PI * 0.5)
 			var centre: Vector2 = g["centre"]
 			var y: float = height.deck_y(cells[0]) - float(PropLayer.spec_of(m)["deck_top"])
 			var xform := Transform3D(turn, Vector3(centre.x, y, centre.y))
-			if not broken.has(true):
+			if not broken:
 				layer._add(m, xform, cells)
-			elif not broken.has(false):
+				continue
+			var flip: Array = range(cells.size()).map(func(k: int) -> bool:
+					return PropLayer.ruin_flipped(broken_m, m, k, cells.size()))
+			if not flip.has(true):
 				layer._add(broken_m, xform, cells)
-			else:
-				for k in cells.size():
-					var one: Array[Vector2i] = [cells[k]]
-					layer._add(StringName("%s#%d" % [broken_m if broken[k] else m, k]), xform, one)
+				continue
+			for k in cells.size():
+				var one: Array[Vector2i] = [cells[k]]
+				if flip[k]:
+					layer._add(StringName("%s#%dr" % [broken_m, cells.size() - 1 - k]), xform * Transform3D(Basis(Vector3.UP, PI)), one)
+				else:
+					layer._add(StringName("%s#%d" % [broken_m, k]), xform, one)
 
 	func _length(g: Dictionary) -> int:
 		var axis: Vector2 = g["axis"]

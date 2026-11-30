@@ -28,66 +28,114 @@ func test_clear_mine_removes_it() -> void:
 	EngineerCommand.create(e.id, EngineerCommand.Action.CLEAR_MINE, Vector2i(4, 3)).apply(state)
 	assert_null(Mines.mine_at(state, Vector2i(4, 3)))
 
-func test_demolish_bridge_reshapes_the_map() -> void:
-	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
-	var e: Unit = _engineer(Vector2i(4, 4))
-	EngineerCommand.create(e.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(4, 3)).apply(state)
-	assert_eq(state.board.kind_at(Vector2i(4, 3)), Terrain.Kind.BRIDGE_DESTROYED)
-	assert_false(state.board.penalty_at(Vector2i(4, 3)) < Terrain.IMPASSABLE)
+## Переправа (4,1)–(4,3) з'єднана по вертикалі; міст на (6,3) — окрема переправа.
+func _crossing(kind: int = Terrain.Kind.BRIDGE) -> void:
+	for y in range(1, 4):
+		state.board.set_kind(Vector2i(4, y), kind)
+	state.board.set_kind(Vector2i(6, 3), kind)
 
-## Рішення власника: міст підривається разом із ворогом, що на ньому стоїть, —
-## юніт гине, шкода зараховується власникові інженера. Свій юніт
-## на мосту — заборона: інженер не скидає своїх у річку.
-func test_demolishing_a_bridge_under_an_enemy_destroys_it() -> void:
-	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
+func _of(events: Array, cls: Variant) -> Array:
+	return events.filter(func(ev: Events.BattleEvent) -> bool: return is_instance_of(ev, cls))
+
+func _first(events: Array, cls: Variant) -> int:
+	for i in events.size():
+		if is_instance_of(events[i], cls):
+			return i
+	return -1
+
+func _last(events: Array, cls: Variant) -> int:
+	for i in range(events.size() - 1, -1, -1):
+		if is_instance_of(events[i], cls):
+			return i
+	return -1
+
+## Підривають не клітинку, а всю переправу: часткового стану мосту не буває.
+func test_demolishing_one_cell_drops_the_whole_crossing() -> void:
+	_crossing()
 	var e: Unit = _engineer(Vector2i(4, 4))
-	var enemy: Unit = state.add_unit(5, 1, Vector2i(4, 3), 0)
+	var events: Array = EngineerCommand.create(e.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(4, 3)).apply(state)
+	var cells: Array = []
+	for y in range(1, 4):
+		assert_eq(state.board.kind_at(Vector2i(4, y)), Terrain.Kind.BRIDGE_DESTROYED, "клітинка (4,%d)" % y)
+		assert_false(state.board.penalty_at(Vector2i(4, y)) < Terrain.IMPASSABLE)
+	for ev in _of(events, Events.BridgeChanged):
+		assert_true(ev.destroyed)
+		cells.append(ev.pos)
+	cells.sort()
+	assert_eq(cells, [Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 3)], "одна BridgeChanged на клітинку")
+	assert_eq(state.board.kind_at(Vector2i(6, 3)), Terrain.Kind.BRIDGE, "інша переправа ціла")
+
+## Ворог на будь-якій клітинці переправи йде в річку разом із нею: та сама низка подій,
+## що й від смертельного влучання, а всі обвали — раніше за перших загиблих.
+func test_demolishing_a_crossing_destroys_every_enemy_on_it() -> void:
+	_crossing()
+	var e: Unit = _engineer(Vector2i(4, 4))
+	var near: Unit = state.add_unit(5, 1, Vector2i(4, 3), 0)
+	var far: Unit = state.add_unit(0, 1, Vector2i(4, 1), 0)
 	var reserve: Unit = state.add_unit(5, 1, Vector2i(9, 9), 0)
-	var hp_before: int = enemy.hp
+	var hp: Dictionary = {near.id: near.hp, far.id: far.hp}
 	var cmd: EngineerCommand = EngineerCommand.create(e.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(4, 3))
-	assert_eq(cmd.validate(state), "", "ворог на мосту не заважає підриву")
+	assert_eq(cmd.validate(state), "", "ворог на переправі не заважає підриву")
 	var events: Array = cmd.apply(state)
 
-	assert_eq(state.board.kind_at(Vector2i(4, 3)), Terrain.Kind.BRIDGE_DESTROYED)
-	assert_false(enemy.is_alive(), "юніт на підірваному мосту гине")
-	var dealt: int = -1
-	var destroyed: int = -1
-	for i in events.size():
-		if events[i] is Events.DamageDealt and events[i].unit_id == enemy.id:
-			dealt = i
-			assert_eq(events[i].amount, hp_before)
-		if events[i] is Events.UnitDestroyed and events[i].unit_id == enemy.id:
-			destroyed = i
-	assert_true(dealt >= 0 and destroyed > dealt, "DamageDealt, потім UnitDestroyed — як від смертельного влучання")
+	for victim: Unit in [near, far]:
+		assert_false(victim.is_alive(), "юніт на %s гине з переправою" % victim.pos)
+		var dealt: int = -1
+		var destroyed: int = -1
+		for i in events.size():
+			if events[i] is Events.DamageDealt and events[i].unit_id == victim.id:
+				dealt = i
+				assert_eq(events[i].amount, hp[victim.id])
+			if events[i] is Events.UnitDestroyed and events[i].unit_id == victim.id:
+				destroyed = i
+		assert_true(dealt >= 0 and destroyed > dealt, "DamageDealt, потім UnitDestroyed — як від смертельного влучання")
+	assert_true(_last(events, Events.BridgeChanged) < _first(events, Events.DamageDealt), "спершу обвал усієї переправи")
+	assert_eq(_of(events, Events.WreckLeft).size(), 0, "техніка в річці уламків не лишає")
 	assert_true(reserve.is_alive() and not state.is_over(), "у гравця 1 лишився юніт — матч триває")
 
-func test_demolishing_a_bridge_under_the_last_enemy_unit_ends_the_match() -> void:
-	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
+func test_demolishing_a_crossing_under_the_last_enemy_units_ends_the_match() -> void:
+	_crossing()
 	var e: Unit = _engineer(Vector2i(4, 4))
 	state.add_unit(5, 1, Vector2i(4, 3), 0)
+	state.add_unit(0, 1, Vector2i(4, 2), 0)
 	var events: Array = EngineerCommand.create(e.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(4, 3)).apply(state)
-	assert_eq(state.winner, 0, "останній юніт гравця 1 загинув — check_elimination() завершує матч")
-	var eliminated: bool = false
-	for ev in events:
-		if ev is Events.PlayerEliminated and ev.player == 1:
-			eliminated = true
-	assert_true(eliminated, "PlayerEliminated у потоці подій")
+	assert_eq(state.winner, 0, "останні юніти гравця 1 загинули — check_elimination() завершує матч")
+	assert_eq(_of(events, Events.PlayerEliminated).size(), 1)
+	assert_eq(_of(events, Events.MatchEnded).size(), 1)
+	assert_true(_first(events, Events.PlayerEliminated) > _last(events, Events.UnitDestroyed),
+		"вибуття — після всіх загиблих")
 
-func test_demolishing_a_bridge_under_an_own_unit_is_rejected() -> void:
-	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
+## Інженер не скидає своїх у річку: свій юніт на будь-якій клітинці переправи забороняє підрив.
+func test_demolishing_a_crossing_with_an_own_unit_anywhere_on_it_is_rejected() -> void:
+	_crossing()
 	var e: Unit = _engineer(Vector2i(4, 4))
-	var own: Unit = state.add_unit(5, 0, Vector2i(4, 3), 0)
+	var own: Unit = state.add_unit(5, 0, Vector2i(4, 1), 0)
 	var cmd: EngineerCommand = EngineerCommand.create(e.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(4, 3))
-	assert_eq(cmd.validate(state), "ERR_TILE_OCCUPIED")
+	assert_eq(cmd.validate(state), "ERR_OWN_UNIT_ON_CROSSING")
 	assert_eq(state.board.kind_at(Vector2i(4, 3)), Terrain.Kind.BRIDGE, "міст цілий")
 	assert_true(own.is_alive())
 	assert_eq(e.ap, e.max_ap(), "AP не списано")
 
-func test_repair_bridge_restores_it() -> void:
-	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE_DESTROYED)
+func test_an_engineer_on_the_crossing_cannot_demolish_it_under_itself() -> void:
+	_crossing()
+	var e: Unit = _engineer(Vector2i(4, 2))
+	assert_eq(EngineerCommand.create(e.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(4, 3)).validate(state),
+		"ERR_OWN_UNIT_ON_CROSSING")
+
+## Ремонт відновлює всю переправу, інакше він сам створив би частковий міст.
+func test_repair_bridge_restores_the_whole_crossing() -> void:
+	_crossing(Terrain.Kind.BRIDGE_DESTROYED)
 	var e: Unit = _engineer(Vector2i(4, 4))
-	EngineerCommand.create(e.id, EngineerCommand.Action.REPAIR_BRIDGE, Vector2i(4, 3)).apply(state)
-	assert_eq(state.board.kind_at(Vector2i(4, 3)), Terrain.Kind.BRIDGE)
+	var events: Array = EngineerCommand.create(e.id, EngineerCommand.Action.REPAIR_BRIDGE, Vector2i(4, 3)).apply(state)
+	for y in range(1, 4):
+		assert_eq(state.board.kind_at(Vector2i(4, y)), Terrain.Kind.BRIDGE, "клітинка (4,%d)" % y)
+	var cells: Array = []
+	for ev in _of(events, Events.BridgeChanged):
+		assert_false(ev.destroyed)
+		cells.append(ev.pos)
+	cells.sort()
+	assert_eq(cells, [Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 3)], "одна BridgeChanged на клітинку")
+	assert_eq(state.board.kind_at(Vector2i(6, 3)), Terrain.Kind.BRIDGE_DESTROYED, "інша переправа так і лежить")
 
 func test_repair_heals_a_damaged_friendly_unit() -> void:
 	var e: Unit = _engineer(Vector2i(4, 4))
@@ -326,16 +374,14 @@ func test_a_mine_can_be_laid_on_frozen_marsh() -> void:
 ## Прогін іде в річку разом із міною на ньому: відремонтований міст не має
 ## повертати міну, про яку інженер, що його ремонтує, і не знає.
 func test_demolishing_a_mined_bridge_takes_the_mine_along() -> void:
-	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
+	_crossing()
 	var e: Unit = _engineer(Vector2i(4, 4))
 	Mines.place(state, Vector2i(4, 3), 1)
+	Mines.place(state, Vector2i(4, 1), 0)
 	var events: Array = EngineerCommand.create(e.id, A.DEMOLISH_BRIDGE, Vector2i(4, 3)).apply(state)
 	assert_null(Mines.mine_at(state, Vector2i(4, 3)))
-	var cleared: int = 0
-	for ev in events:
-		if ev is Events.MineCleared:
-			cleared += 1
-	assert_eq(cleared, 1)
+	assert_null(Mines.mine_at(state, Vector2i(4, 1)), "міна з дальньої клітинки переправи — теж у річці")
+	assert_eq(_of(events, Events.MineCleared).size(), 2)
 
 func test_a_mine_can_be_laid_on_a_bridge() -> void:
 	state.board.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
@@ -347,11 +393,14 @@ func test_a_mine_can_be_laid_on_a_bridge() -> void:
 ## дошці, з якої прибрано все, чого активний гравець не знає: невидимі чужі юніти й
 ## нерозкриті чужі міни. Збіг на кожному вербі й кожному сусідньому тайлі означає, що
 ## правда тут нічого не виказує: сусідній тайл лежить у ромбі огляду інженера, піхоту
-## в будинку поруч знаходить сусідство, а міну поруч — пошук на початку ходу.
+## в будинку поруч знаходить сусідство, а міну поруч — пошук на початку ходу. Підрив
+## дивиться на всю переправу, але відмовляє лише через своїх, а свої завжди відомі.
 func test_no_engineer_verb_refusal_depends_on_what_the_player_cannot_see() -> void:
 	var b: Board = Board.create(10, 10, Terrain.GroundState.DRY)
 	b.set_kind(Vector2i(5, 4), Terrain.Kind.BUILDING)
-	b.set_kind(Vector2i(4, 3), Terrain.Kind.BRIDGE)
+	# Переправа (4,0)–(4,3): відмову в підриві вирішує вся вона, а не сусідній тайл.
+	for y in 4:
+		b.set_kind(Vector2i(4, y), Terrain.Kind.BRIDGE)
 	for x in 10:
 		if x != 4:
 			b.set_kind(Vector2i(x, 3), Terrain.Kind.WATER)
@@ -361,7 +410,9 @@ func test_no_engineer_verb_refusal_depends_on_what_the_player_cannot_see() -> vo
 	var p1_inf: Unit = state.add_unit(0, 1, Vector2i(7, 4), 0)   # далі від інженера, ніж його огляд
 	var p1_eng: Unit = state.add_unit(11, 1, Vector2i(4, 7), 0)
 	var p2_car: Unit = state.add_unit(2, 2, Vector2i(0, 4), 0)
-	var p2_inf: Unit = state.add_unit(0, 2, Vector2i(4, 0), 0)   # за річкою, на мосту стане поруч
+	var p2_inf: Unit = state.add_unit(0, 2, Vector2i(4, 1), 0)   # за річкою, на мосту стане поруч
+	# Ворог на дальньому кінці переправи, поза ромбом огляду інженера (0 + 4 > 3).
+	var far_on_crossing: Unit = state.add_unit(0, 1, Vector2i(4, 0), 0)
 	# Те, чого гравець 0 справді не бачить, просто за сусідніми тайлами: без цього
 	# порівняння нижче звіряло б validate() саму з собою. Загін P2 у будинку на (6,5)
 	# лежить у ромбі огляду інженера (2 + 1 = 3), але не поруч (d² = 5), тож не знайдений;
@@ -383,6 +434,7 @@ func test_no_engineer_verb_refusal_depends_on_what_the_player_cannot_see() -> vo
 	state.pass_turn()
 	assert_eq(state.active_player, 0)
 	assert_false(state.can_see_unit(0, hidden_inf), "передумова: загін у будинку прихований")
+	assert_false(state.can_see_unit(0, far_on_crossing), "передумова: ворог на переправі невидимий")
 	assert_false(Mines.mine_at(state, Vector2i(7, 5)).known_to[0], "передумова: міна P2 невідома")
 	for d in Board.DIRS_4:
 		var p: Vector2i = e.pos + d

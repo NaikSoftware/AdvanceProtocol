@@ -192,6 +192,17 @@ class _Pass extends RefCounted:
 				return b.shown_to(viewer)
 		return false
 
+	## Клітинки, де впали видимі глядачеві юніти, окрім skip. Обвал переправи, спричинений тим, кого
+	## глядач не бачить, показано лише на цих клітинках: перша показана подія ставить кадр, і кадр на
+	## клітинці цілі виказав би, де стояв невидимий інженер чи де лежала незнайдена міна. Дошці повтору
+	## досить і однієї клітинки — переправа лягає на неї вся (BattleScreen._on_bridge_changed).
+	func _fallen_cells(events: Array[Events.BattleEvent], skip: int) -> Array[Vector2i]:
+		var out: Array[Vector2i] = []
+		for x in events:
+			if x is Events.UnitDestroyed and x.unit_id != skip and _visible(x.unit_id):
+				out.append(x.pos)
+		return out
+
 	func _mine_owner(pos: Vector2i) -> int:
 		var m: Mines.Mine = Mines.mine_at(before, pos)
 		return m.owner if m != null else -1
@@ -200,7 +211,8 @@ class _Pass extends RefCounted:
 		var out: Array[Events.BattleEvent] = []
 		var appeared: Dictionary = {}
 		var engineer: int = (c as EngineerCommand).unit_id if c is EngineerCommand else -1
-		var bridge_kept: bool = false
+		var fallen: Array[Vector2i] = _fallen_cells(events, -1)
+		var bridge_kept: bool = _visible(engineer) or not fallen.is_empty()
 		var wreck_kept: bool = false
 		for e in events:
 			var keep: bool = false
@@ -225,11 +237,10 @@ class _Pass extends RefCounted:
 				keep = _mine_owner(e.pos) == viewer or _visible(e.unit_id)
 			elif e is Events.BridgeChanged:
 				# Міст — публічна місцевість, і кінцевий стан однаково покаже обвал, тож обвал видно,
-				# коли видно інженера або загиблого з мостом. Самого інженера — лише якщо його видно:
-				# влучання відкриває стрільця (§3.3.1), а підрив мосту — не постріл.
-				keep = _visible(engineer) or events.any(func(x: Events.BattleEvent) -> bool:
-						return x is Events.UnitDestroyed and _visible(x.unit_id))
-				bridge_kept = keep
+				# коли видно інженера, а без нього — на клітинках видимих загиблих (_fallen_cells()).
+				# Самого інженера — лише якщо його видно: влучання відкриває стрільця (§3.3.1), а
+				# підрив мосту — не постріл.
+				keep = _visible(engineer) or fallen.has(e.pos)
 			elif e is Events.WreckRemoved:
 				# Уламки, що зникли з мосту разом із ним, показали б підрив, якого не видно.
 				keep = bridge_kept if e.reason == Wrecks.Reason.BRIDGE_DEMOLISHED \
@@ -273,6 +284,12 @@ class _Pass extends RefCounted:
 		var seg: Array[Vector2i] = []
 		var tail: Array[Events.BattleEvent] = []
 		var wreck_kept: Array[bool] = [false]
+		# Міна на переправі валить її всю: обвал видно, коли видно того, хто в'їхав, коли міна —
+		# глядачева (те, що влучило в його міну, видно завжди), або на клітинках тих, хто впав
+		# разом із переправою, — те саме правило, що й для підриву інженером.
+		var own_mine: bool = events.any(func(x: Events.BattleEvent) -> bool:
+				return x is Events.MineTriggered and _mine_owner(x.pos) == viewer)
+		var fallen: Array[Vector2i] = _fallen_cells(events, id)
 		for s in range(-1, path.size()):
 			if s >= 0:
 				if vis[s] and not running:
@@ -288,7 +305,7 @@ class _Pass extends RefCounted:
 					shown.erase(id)
 					running = false
 			for e: Events.BattleEvent in by_step.get(s, []):
-				var k: Events.BattleEvent = _move_event(e, id, running, s - base, wreck_kept)
+				var k: Events.BattleEvent = _move_event(e, id, running, s - base, wreck_kept, own_mine, fallen)
 				if k == null:
 					continue
 				if running and s >= base:
@@ -322,7 +339,13 @@ class _Pass extends RefCounted:
 			out[-1].push_front(events[0])
 		return out
 
-	func _move_event(e: Events.BattleEvent, id: int, v: bool, rel: int, wreck_kept: Array[bool]) -> Events.BattleEvent:
+	func _move_event(e: Events.BattleEvent, id: int, v: bool, rel: int, wreck_kept: Array[bool],
+			own_mine: bool, fallen: Array[Vector2i]) -> Events.BattleEvent:
+		if e is Events.BridgeChanged:
+			return e if v or own_mine or fallen.has(e.pos) else null
+		# Уламки, що зникли з мосту разом із ним, показали б обвал, якого не видно.
+		if e is Events.WreckRemoved and e.reason == Wrecks.Reason.BRIDGE_DEMOLISHED:
+			return e if v or own_mine or not fallen.is_empty() else null
 		if e is Events.UnitTurned:
 			return e if v else null
 		if e is Events.MoveBlocked:
@@ -338,6 +361,14 @@ class _Pass extends RefCounted:
 			return e if before.vision[viewer].is_seen(e.pos) else null
 		if e is Events.MineTriggered:
 			return e if _mine_owner(e.pos) == viewer or v else null
+		# Міна на переправі валить і тих, хто стоїть на інших її клітинках: їх показує їхня
+		# власна видимість, а не видимість того, хто в'їхав.
+		if (e is Events.DamageDealt or e is Events.UnitDestroyed) and e.unit_id != id:
+			if not _visible(e.unit_id):
+				return null
+			if e is Events.UnitDestroyed:
+				shown.erase(e.unit_id)
+			return e
 		if e is Events.DamageDealt:
 			return e if v else null
 		if e is Events.UnitDestroyed:

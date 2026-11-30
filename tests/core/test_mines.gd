@@ -201,3 +201,35 @@ func test_mine_can_kill_and_end_the_match() -> void:
 		if e is Events.MatchEnded:
 			ended = true
 	assert_true(ended)
+
+## Міна на будь-якій клітинці переправи валить усю переправу, і в річку йдуть усі, хто
+## на ній стоїть, хоч би чиї вони були (міна рве всіх).
+func _crossing_with_mine(mine_owner: int) -> void:
+	for y in range(4, 7):
+		state.board.set_kind(Vector2i(5, y), Terrain.Kind.BRIDGE)
+	Mines.place(state, Vector2i(5, 5), mine_owner)
+
+func test_a_mine_on_a_bridge_drops_the_whole_crossing_and_everyone_on_it() -> void:
+	_crossing_with_mine(0)
+	var own: Unit = state.add_unit(0, 0, Vector2i(5, 4), 0)
+	var mover: Unit = state.add_unit(5, 1, Vector2i(5, 5), 0)
+	var mate: Unit = state.add_unit(0, 1, Vector2i(5, 6), 0)
+	state.add_unit(0, 0, Vector2i(9, 9), 0)
+	state.add_unit(0, 1, Vector2i(0, 0), 0)
+	var events: Array = Mines.step_on(state, mover)
+	for y in range(4, 7):
+		assert_eq(state.board.kind_at(Vector2i(5, y)), Terrain.Kind.BRIDGE_DESTROYED, "клітинка (5,%d)" % y)
+	for u: Unit in [own, mover, mate]:
+		assert_false(u.is_alive(), "юніт на %s іде в річку з переправою" % u.pos)
+		assert_true(events.any(func(e: Events.BattleEvent) -> bool: return e is Events.UnitDestroyed and e.unit_id == u.id))
+	assert_false(_has(events, Events.WreckLeft), "техніка в річці уламків не лишає")
+	assert_false(state.is_over())
+
+## Переправа забирає останні юніти обох гравців одним обвалом: вибуття перевіряють раз, після
+## всіх загиблих, тож це нічия, а не перемога того, хто в переліку загиблих другий.
+func test_a_crossing_collapse_that_takes_the_last_units_of_both_sides_is_a_draw() -> void:
+	_crossing_with_mine(0)
+	state.add_unit(0, 0, Vector2i(5, 4), 0)
+	var mover: Unit = state.add_unit(5, 1, Vector2i(5, 5), 0)
+	Mines.step_on(state, mover)
+	assert_eq(state.winner, BattleState.DRAW)

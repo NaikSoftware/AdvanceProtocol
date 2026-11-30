@@ -224,8 +224,9 @@ mesh may sculpt three or four figures sharing a base, and it should.
 
 No gun; a verb list instead. All actions are on an **orthogonally adjacent** tile and cost
 `fire_cost` AP: lay/clear mine (never where no unit can enter; a bridge may be mined),
-repair/demolish bridge (an enemy on it dies, a mine on it goes with the span; a friendly unit on it
-forbids the demolition), repair a friendly unit. Repair is the one place where unspent AP matters.
+repair/demolish bridge, always the whole crossing, never part of it (every enemy on it dies, every
+mine on it goes with the span; a friendly unit anywhere on it, the engineer included, forbids the
+demolition), repair a friendly unit. Repair is the one place where unspent AP matters.
 
 ### 3.9 Drone strike — assault squad only → [details](docs/rules/units.md)
 
@@ -252,8 +253,8 @@ through**, not only the one it stops on. **A mine detonates under whoever drives
 owner's units included, so no unit ever stands on a mine. It goes off **on entry, not at the
 destination**, so a minefield cannot be crossed by stopping past it. **A known mine is an
 obstacle** that planning routes around: every mine of the player's own, and every enemy mine an
-engineer has found. A mine on a bridge brings the bridge down, and the unit on it is lost with the
-bridge, as with a demolition (§3.8).
+engineer has found. A mine on a bridge brings the whole crossing down, and every unit on it, whoever owns it, is lost
+with the bridge, as with a demolition (§3.8).
 
 ### 3.12 Weather, time of day, and ground state → [details](docs/rules/movement-and-terrain.md)
 
@@ -289,7 +290,7 @@ label or icon shows it anywhere in the UI: every movement zone and move preview 
 
 A destroyed vehicle leaves a wreck on its tile; infantry and a unit lost with a bridge leave none.
 **A wreck blocks vehicles only** — infantry stands on it, and fire, vision and victory ignore it.
-It burns out after 3 full rounds, a demolished bridge takes it along, and a player knows it only
+It burns out after 3 full rounds, a demolished crossing takes every wreck on it along, and a player knows it only
 on `seen` ground (§3.5): planning routes a vehicle around the wrecks its side knows of.
 
 ---

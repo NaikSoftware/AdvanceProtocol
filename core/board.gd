@@ -53,6 +53,29 @@ func neighbours4(p: Vector2i) -> Array[Vector2i]:
 			out.append(n)
 	return out
 
+## Переправа — зв'язна по чотирьох напрямках група клітинок мосту, цілих і підірваних, що
+## містить p; без мосту на p — порожньо. Підрив і ремонт діють на неї всю (§3.8): частково
+## підірваного мосту не буває. Порядок — за y, потім за x, хоч би з якої клітинки почали: від нього
+## залежить черга подій обвалу, і черга від цілі виказала б на повторі, з якого берега підривав
+## невидимий інженер.
+func crossing(p: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not _is_bridge(p):
+		return out
+	out.append(p)
+	var i: int = 0
+	while i < out.size():
+		for n in neighbours4(out[i]):
+			if _is_bridge(n) and not out.has(n):
+				out.append(n)
+		i += 1
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return out
+
+func _is_bridge(p: Vector2i) -> bool:
+	var k: int = kind_at(p)
+	return k == Terrain.Kind.BRIDGE or k == Terrain.Kind.BRIDGE_DESTROYED
+
 static func facing_towards(from: Vector2i, to: Vector2i) -> int:
 	var v: Vector2i = to - from
 	if v == Vector2i.ZERO:

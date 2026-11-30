@@ -92,7 +92,7 @@ func test_demolish_refused_with_own_unit_on_bridge() -> void:
 	var eng: Unit = _state().unit_at(eng_pos)
 	_e2e.tap(eng_pos)
 	_e2e.press(_e2e.engineer_panel().button_for(A.DEMOLISH_BRIDGE))
-	assert_eq(_toast_text(), tr("ERR_TILE_OCCUPIED"))
+	assert_eq(_toast_text(), tr("ERR_OWN_UNIT_ON_CROSSING"))
 	await _e2e.settle()
 	assert_eq(_board_view().contour_segments(BoardView.LAYER_TARGETS), [], "нічого не озброєно")
 	assert_eq(_state().board.kind_at(bridge), Terrain.Kind.BRIDGE)

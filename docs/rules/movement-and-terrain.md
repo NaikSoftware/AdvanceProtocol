@@ -196,8 +196,8 @@ destroyed squad leaves none.
   gets exactly three turns with it on the board. Counting from the start of a round instead would
   give the players who move before the killer one turn fewer. The rules forget it once it burns
   out; the scorch mark that remains is the view's.
-- **A bridge takes its wreck with it.** Demolishing a bridge removes any wreck on the span, and a
-  unit lost with the bridge leaves none — it fell into the river. A wreck does not forbid the
+- **A bridge takes its wreck with it.** Demolishing a bridge removes every wreck on the whole
+  crossing, and a unit lost with the bridge leaves none — it fell into the river. A wreck does not forbid the
   demolition: no vehicle can be standing on it.
 - **A player knows a wreck only on ground they have scouted** (`seen`, §3.5). Planning routes a
   vehicle around known wrecks, and their tiles are not legal vehicle destinations; an unknown wreck
