@@ -917,12 +917,12 @@ static func _mesh_tops(mesh: Mesh, pts: Array[Vector2]) -> PackedFloat32Array:
 
 
 ## Шматок моделі мосту на одну клітинку переправи: «модель#k» — k-та клітинка вздовж локальної Z
-## (від −L/2). Підрив буває на одній клітинці (EngineerCommand), тож кожна клітинка показує власний
+## (від −L/2); «модель#kr» — той самий шматок, що ставиться повернутим на 180° (`ruin_flipped()`). Підрив буває на одній клітинці (EngineerCommand), тож кожна клітинка показує власний
 ## стан: цілий настил чи руїну. Трикутники обрізано точно по межі клітинки, з інтерполяцією всіх
 ## атрибутів, тож довгий настил не зникає й не вилазить у сусідню клітинку.
 static func _segment(name: StringName) -> Variant:
 	var base := StringName(String(name).get_slice("#", 0))
-	var k: int = int(String(name).get_slice("#", 1))
+	var k: int = int(String(name).get_slice("#", 1).trim_suffix("r"))
 	var whole: Variant = model(base)
 	if whole == null:
 		return null
@@ -2871,7 +2871,9 @@ static func _bridge_mesh(m: StringName, mesh: Mesh, wet_look: bool) -> Mesh:
 			# Довжина переправи в клітинках: крила устоїв можуть виходити за кінці моделі.
 			# Півширина покриття на кінцях (там, де перехід): уламки руїни посередині її не розширюють.
 			var edge := 0.0
-			var half: float = float(roundi(mesh.get_aabb().size.z)) * 0.5
+			# Шматок клітинки («#k») лежить у координатах цілої моделі: стик із берегом — на її кінцях, не на межах шматка.
+			var whole: Variant = model(StringName(String(m).get_slice("#", 0).trim_suffix("_broken")))
+			var half: float = float(roundi(((whole as Dictionary)["aabb"] as AABB).size.z if whole != null else mesh.get_aabb().size.z)) * 0.5
 			for v: Vector3 in copy.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
 				if absf(v.z) > half - 0.3:
 					edge = maxf(edge, absf(v.x))
@@ -7042,7 +7044,8 @@ class _Placer:
 	## розкладаються на переправи за порядком уздовж X; інакше — будь-який міст тієї ж довжини. Міст
 	## кільця моделі не має: у нього нема й настилу, а правила його не бачать. Підрив буває на одній
 	## клітинці, тож змішана переправа — по шматку на клітинку, кожен у власному стані: гравець бачить,
-	## яку саме клітинку може відновити інженер. Ціла чи вся зруйнована — одна модель.
+	## яку саме клітинку може відновити інженер. Ціла переправа — одна модель; вся зруйнована — теж, якщо
+	## жодній клітинці не потрібен повернутий шматок руїни (`PropLayer.ruin_flipped()`).
 	func _bridges() -> void:
 		if height == null:
 			return

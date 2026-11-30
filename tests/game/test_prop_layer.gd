@@ -1211,7 +1211,14 @@ func test_turned_ruin_piece_swaps_the_bank_tints() -> void:
 		seen += 1
 		assert_eq(got.get_shader_parameter("end_lo"), Vector3(tint[1].r, tint[1].g, tint[1].b), "кінець -Z — тон берега +Z")
 		assert_eq(got.get_shader_parameter("end_hi"), Vector3(tint[0].r, tint[0].g, tint[0].b), "кінець +Z — тон берега -Z")
+		assert_almost_eq(float(got.get_shader_parameter("half_len")), 1.0, 1e-4, "стик — на кінці цілої переправи, не на межі шматка")
 	assert_gt(seen, 0, "у шматка є настил із переходом до дороги")
+
+
+## Свій шматок, що вже читається руїною, лишається своїм: повертати його нема потреби.
+func test_damaged_enough_ruin_piece_stays_unturned() -> void:
+	assert_gte(PropLayer._ruin_damage(&"bridge_river_west_broken", &"bridge_river_west", 0), PropLayer.RUIN_MIN_DAMAGE, "передумова")
+	assert_false(PropLayer.ruin_flipped(&"bridge_river_west_broken", &"bridge_river_west", 0, 2))
 
 
 ## Покриття настилу на мокрій карті йде за дорогою: ґрунтове (панельний і понтонний мости, також
