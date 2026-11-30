@@ -396,10 +396,12 @@ func test_unit_found_is_shown_at_its_step_for_the_viewer_only() -> void:
 	]
 	player.play(events)
 	var move: Tween = view._face_tween
-	# Поворот на схід (0,15 с) і перший крок (0,12 с): ходок на path[0], знахідка — на path[1].
-	move.custom_step(UnitView.FACE_TURN_DURATION + 0.12 + 0.005)
+	# Поворот на схід, тоді хід танка з розгоном (UnitView.move_pace): ходок на path[0], знахідка — на path[1].
+	var pace: Vector3 = view.move_pace()
+	var prof: PackedFloat32Array = UnitView._pace_profile(2.0, 1.0 / pace.x, pace.y, pace.z)
+	move.custom_step(UnitView.FACE_TURN_DURATION + UnitView._time_at(prof, 1.0) + 0.005)
 	assert_eq(calls, [] as Array[int], "на першому кроці ще нічого не знайдено")
-	move.custom_step(0.12)
+	move.custom_step(prof[7] - UnitView._time_at(prof, 1.0))
 	assert_eq(calls, [9] as Array[int], "з'являється на кроці знахідки, ще до кінця пакета")
 	_finish_all_processed_tweens()
 	assert_false(player.is_playing())

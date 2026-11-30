@@ -26,11 +26,6 @@ signal forest_changed
 ## Бійці впали й лягли на тайлі (Casualties.Body). Чи бачить їх той, хто перед екраном, вирішує екран.
 signal figures_fell(body: Casualties.Body)
 
-## Крок руху юніта тайл за тайлом (§1.4 — атмосфера читається, не
-## пролітає повз). Той самий порядок величини, що й FACE_TURN_DURATION у
-## UnitView.
-const _MOVE_STEP_DURATION: float = 0.12
-
 var _unit_view_lookup: Callable
 ## R19: unit_id → Unit (той самий Task 2.10 контейнер, друга грань пошуку).
 ## Дає доступ до `Unit.max_hp()` — єдиного дозволеного джерела максимуму.
@@ -291,7 +286,9 @@ func _handle_unit_moved(event: Events.UnitMoved) -> Variant:
 	var on_enter: Callable = Callable()
 	if _cell_entered.is_valid():
 		on_enter = func(from: Vector2i, to: Vector2i) -> void: _cell_entered.call(event, from, to)
-	return view.move_along(event.path, _MOVE_STEP_DURATION, event.facing, on_step, on_enter)
+	# Темп — свій у кожного юніта (UnitView.MOVE_PACE): атмосфера читається, а не пролітає повз.
+	var pace: Vector3 = view.move_pace()
+	return view.move_along(event.path, pace.x, event.facing, on_step, on_enter, pace.y, pace.z)
 
 
 func _show_found(event: Events.UnitFound) -> void:

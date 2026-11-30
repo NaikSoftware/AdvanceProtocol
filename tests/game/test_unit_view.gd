@@ -822,6 +822,74 @@ func test_move_along_with_empty_path_still_finishes_without_moving() -> void:
 	assert_eq(view.position, start_pos, "порожній шлях не мусить зрушити юніт")
 
 
+## Розгін і гальмування — на всю криву: юніт рушає повільно, посередині йде найшвидше,
+## спиняється плавно й рівно в центрі останньої клітинки, і твін закінчується.
+func test_move_along_accelerates_and_brakes_over_the_whole_path() -> void:
+	view.bind(_unit(5, 0, Vector2i(0, 0), 2))
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]
+	var tween: Tween = view.move_along(path, 0.1, -1, Callable(), Callable(), 50.0, 100.0).get_object()
+	var xs: Array[float] = [view.position.x]
+	for k in 40:
+		tween.custom_step(0.02)
+		xs.append(view.position.x)
+	for k in range(1, xs.size()):
+		assert_true(xs[k] >= xs[k - 1] - 1e-5, "юніт не відкочується назад (крок %d)" % k)
+	var first: float = xs[1] - xs[0]
+	var mid: float = xs[16] - xs[15]
+	assert_true(first < mid * 0.5, "старт повільніший за хід посередині: %f проти %f" % [first, mid])
+	assert_almost_eq(mid, 0.02 / 0.1, 1e-3, "посередині — повна швидкість, тайл за duration_per_step")
+	var last: float = xs[27] - xs[26]
+	assert_true(last > 0.0 and last < mid * 0.5, "перед кінцем гальмує, а не спиняється з повного ходу: %f" % last)
+	tween.custom_step(10.0)
+	assert_eq(view.position, IsoCameraRig.cell_to_world(Vector2i(4, 0)), "кінець — точно в центрі останньої клітинки")
+	assert_false(tween.is_running())
+
+
+## Шлях, коротший за розгін: пік нижчий, але юніт доїжджає, а час скінченний.
+func test_move_along_short_path_never_reaches_top_speed_but_arrives() -> void:
+	view.bind(_unit(5, 0, Vector2i(0, 0), 2))
+	var path: Array[Vector2i] = [Vector2i(1, 0)]
+	var prof: PackedFloat32Array = UnitView._pace_profile(1.0, 10.0, 2.0, 4.0)
+	assert_true(prof[0] < 10.0, "пік нижчий за найбільшу швидкість")
+	assert_almost_eq(prof[7], sqrt(2.0 * 1.0 * (0.5 + 0.25)), 1e-5, "час — розгін і одразу гальмування")
+	var tween: Tween = view.move_along(path, 0.1, -1, Callable(), Callable(), 2.0, 4.0).get_object()
+	tween.custom_step(prof[7] * 0.5)
+	assert_true(view.position.x > 0.0 and view.position.x < 1.0, "посеред шляху — між клітинками")
+	tween.custom_step(prof[7])
+	assert_eq(view.position, IsoCameraRig.cell_to_world(Vector2i(1, 0)))
+	assert_false(tween.is_running(), "профіль не дав NaN і твін закінчився")
+
+
+## Профіль і його обернення сходяться: відстань із часу дає той самий час.
+func test_pace_profile_time_and_distance_are_inverse() -> void:
+	# Рівний хід посередині, трикутник без нього, і миттєвий старт чи зупинка.
+	for args: Array in [[5.0, 3.0, 2.0, 5.0], [1.0, 10.0, 2.0, 4.0], [3.0, 2.0, 0.0, 4.0], [3.0, 2.0, 4.0, 0.0]]:
+		var prof: PackedFloat32Array = UnitView._pace_profile(args[0], args[1], args[2], args[3])
+		for k in 51:
+			var s: float = args[0] * k / 50.0
+			assert_almost_eq(UnitView._distance_at(prof, UnitView._time_at(prof, s)), s, 1e-4, "%s, s = %f" % [args, s])
+		assert_almost_eq(UnitView._distance_at(prof, prof[7] + 1.0), float(args[0]), 1e-6, "%s: після кінця — на місці" % [args])
+
+
+## Темп є в кожного юніта ростера, а техніка рухається в тому ж порядку, що й за правилами (§3.6):
+## легкий танк → середній → винищувач танків → важкий; гармати — найповільніші.
+func test_move_pace_covers_roster_and_follows_tank_mobility_order() -> void:
+	assert_eq(UnitView.MOVE_PACE.size(), UnitTypes.count(), "темп для кожного type_id")
+	var p: Array[Vector3] = UnitView.MOVE_PACE
+	for key in [0, 1]:
+		assert_true(p[7][key] > p[5][key] and p[5][key] > p[6][key] and p[6][key] > p[8][key], "танки впорядковані (%d)" % key)
+	for i in UnitTypes.count():
+		if i != 9 and i != 10:
+			assert_true(p[i].x > p[9].x and p[i].x > p[10].x, "гармата повільніша за юніт %d" % i)
+	view.bind(_unit(0))
+	var squad: Vector3 = view.move_pace()
+	view.bind(_unit(5))
+	var tank: Vector3 = view.move_pace()
+	assert_almost_eq(squad.x / tank.x, 30.0 / 6.0, 1e-4, "екран стискає час однаково для всіх")
+	# 30 км/год = 8,33 м/с = 1,04 тайла/с, ×8 на екрані; 1,4 м/с² = 0,175 тайла/с², ×8² на екрані.
+	assert_almost_eq(tank, Vector3(0.12, 11.2, 24.0), Vector3.ONE * 1e-4, "середній танк у тайлах і секундах екрана")
+
+
 func test_destroyed_squad_lays_all_figures_down_instead_of_shrinking() -> void:
 	view.bind(_unit(0))
 	var finished: Signal = view.play_destroyed()
