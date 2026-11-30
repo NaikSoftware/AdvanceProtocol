@@ -53,7 +53,8 @@ func _ready() -> void:
 	for f in 5:
 		await RenderingServer.frame_post_draw
 		frames.append(_crop(cam, p))
-	var tween: Tween = view.move_along(path, EventPlayer._MOVE_STEP_DURATION).get_object()
+	var pace: Vector3 = view.move_pace()
+	var tween: Tween = view.move_along(path, pace.x, -1, Callable(), Callable(), pace.y, pace.z).get_object()
 	var dt: float = 1.0 / float(a[4])
 	var t0: int = Time.get_ticks_usec()
 	var next: float = 0.0

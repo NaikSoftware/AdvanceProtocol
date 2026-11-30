@@ -86,6 +86,27 @@ const TURN_RADIUS: float = 1.0
 ## Хорд на чверть кола: ніс інтерполюється між ними, хорди лише тримають позицію на дузі.
 const _ARC_SEGMENTS: int = 8
 
+## Темп руху юніта за type_id (core/unit_types.gd): швидкість по пересіченій місцевості, км/год;
+## розгін, м/с²; гальмування, м/с². Справжні величини: відділення йде бойовим кроком, гармату
+## котить обслуга, легка техніка розганяється швидше за важку. Правил це не торкається.
+const MOVE_PACE: Array[Vector3] = [
+	Vector3(6.0, 1.5, 2.0),   # стрілецьке відділення
+	Vector3(6.0, 1.5, 2.0),   # штурмове відділення
+	Vector3(40.0, 1.8, 3.5),  # бронеавтомобіль
+	Vector3(35.0, 1.6, 3.0),  # бронетранспортер
+	Vector3(50.0, 2.2, 4.0),  # розвідувальна машина
+	Vector3(30.0, 1.4, 3.0),  # середній танк
+	Vector3(28.0, 1.3, 3.0),  # винищувач танків
+	Vector3(35.0, 1.6, 3.0),  # легкий танк
+	Vector3(25.0, 1.1, 2.5),  # важкий танк
+	Vector3(3.0, 0.5, 1.0),   # польова гармата
+	Vector3(3.0, 0.4, 0.8),   # гаубиця
+	Vector3(30.0, 1.2, 3.0),  # інженерна машина
+]
+## Наскільки рух на екрані швидший за справжній. Усі юніти стиснуті однаково, тож їхні швидкості
+## й розгони співвідносяться як у житті, а відділення не йде через тайл (8 м) п'ять секунд.
+const MOVE_TIME_SCALE: float = 8.0
+
 ## Абстрактні кольори гравців-плейсхолдерів (§2 — жодного реального прапора
 ## чи армії). Індекс — Unit.owner. Колір несе лише заливка смуги HP: юніти
 ## різняться власником за нею, корпус однаковий для всіх.
@@ -290,8 +311,13 @@ static func _put_on_unit_layer(node: Node) -> void:
 ## on_step(i) — у мить, коли юніт доїхав до path[i] (на повороті — до точки кривої,
 ## найближчої до центру клітинки): те, що core/ вирішило на цьому кроці (знахідка
 ## укриття), показується тут, а не після всього шляху. Колбек живе в цьому ж твіні.
+##
+## accel і brake — розгін і гальмування в тайлах за секунду², на всю криву, а не на кожен
+## тайл: юніт рушає й спиняється поступово, а коротким шляхом не встигає розігнатися.
+## 0 — без розгону, рівно тайл за duration_per_step від старту до кінця.
 func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: int = -1,
-		on_step: Callable = Callable(), on_enter: Callable = Callable()) -> Signal:
+		on_step: Callable = Callable(), on_enter: Callable = Callable(),
+		accel: float = 0.0, brake: float = 0.0) -> Signal:
 	# Той самий власник rotation_degrees.y, що й face(): живий твін повороту вбиваємо, а
 	# цей зберігаємо, щоб наступний face() убив уже його.
 	if _face_tween != null and _face_tween.is_valid():
@@ -389,7 +415,14 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 	for t: Vector2 in tangents:
 		predicted += wrapf(_yaw_of(t) - predicted, -180.0, 180.0)
 
-	var follow: Callable = _follow.bind(line, acc, tangents)
+	# Без розгону твін веде саму відстань рівним ходом; з розгоном — час, а відстань із нього
+	# рахує профіль. Твін-сегменти лишаються по клітинках, а розгін — один на всю криву.
+	var steady: bool = accel <= 0.0 and brake <= 0.0
+	var prof: PackedFloat32Array = _pace_profile(acc[acc.size() - 1], 1.0 / duration_per_step, accel, brake)
+	var follow: Callable = _follow.bind(line, acc, tangents) if steady else _follow_at_time.bind(prof, line, acc, tangents)
+	var key: Callable = func(s: float) -> float: return s if steady else _time_at(prof, s)
+	var span: Callable = func(a: float, b: float) -> float:
+		return duration_per_step * (b - a) if steady else _time_at(prof, b) - _time_at(prof, a)
 	var from_s: float = 0.0
 	var posed: bool = _travel_pose
 	for i in path.size():
@@ -401,15 +434,15 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 		var switch: bool = deck != posed
 		if on_enter.is_valid() or switch:
 			if enter_s > from_s:
-				tween.tween_method(follow, from_s, enter_s, duration_per_step * (enter_s - from_s))
+				tween.tween_method(follow, key.call(from_s), key.call(enter_s), span.call(from_s, enter_s))
 			if switch:
 				tween.tween_callback(_set_travel_pose.bind(deck))
 				posed = deck
 			if on_enter.is_valid():
 				tween.tween_callback(on_enter.bind(path[i - 1] if i > 0 else start_cell, path[i]))
 			from_s = enter_s
-		# Швидкість — тайл за duration_per_step: дуга коротша за ламану, і крок через неї теж.
-		tween.tween_method(follow, from_s, stations[i], duration_per_step * (stations[i] - from_s))
+		# Час іде вздовж кривої, а не по клітинках: дуга коротша за ламану, і крок через неї теж.
+		tween.tween_method(follow, key.call(from_s), key.call(stations[i]), span.call(from_s, stations[i]))
 		if on_step.is_valid():
 			tween.tween_callback(on_step.bind(i))
 		from_s = stations[i]
@@ -421,6 +454,55 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 		tween.tween_property(self, "rotation_degrees:y", predicted + end_delta, FACE_TURN_DURATION)
 		facing = final_facing
 	return tween.finished
+
+
+## Темп руху цього юніта для move_along: [секунд на тайл, розгін, гальмування] — у тайлах і секундах
+## екрана, з MOVE_PACE через MOVE_TIME_SCALE.
+func move_pace() -> Vector3:
+	var p: Vector3 = MOVE_PACE[_type_id]
+	var k: float = MOVE_TIME_SCALE / GroundSurface.METRES_PER_TILE
+	return Vector3(3.6 / (p.x * k), p.y * k * MOVE_TIME_SCALE, p.z * k * MOVE_TIME_SCALE)
+
+
+## Профіль швидкості на кривій довжини length: розгін accel до v, рівний хід, гальмування brake.
+## Коротка крива не дає вийти на v — пік нижчий, і розгін одразу переходить у гальмування.
+## [пік, 1/розгін, 1/гальмування, довжина розгону, початок гальмування, кінець розгону (с),
+## початок гальмування (с), кінець (с), довжина]. Нульовий розгін чи гальмування — миттєві.
+static func _pace_profile(length: float, v: float, accel: float, brake: float) -> PackedFloat32Array:
+	var inv_a: float = 1.0 / accel if accel > 0.0 else 0.0
+	var inv_b: float = 1.0 / brake if brake > 0.0 else 0.0
+	var vp: float = v
+	if inv_a + inv_b > 0.0:
+		vp = minf(v, sqrt(maxf(2.0 * length / (inv_a + inv_b), 1e-12)))
+	var d_a: float = 0.5 * vp * vp * inv_a
+	var d_b: float = 0.5 * vp * vp * inv_b
+	var t_a: float = vp * inv_a
+	var t_b: float = t_a + maxf(length - d_a - d_b, 0.0) / vp
+	return PackedFloat32Array([vp, inv_a, inv_b, d_a, length - d_b, t_a, t_b, t_b + vp * inv_b, length])
+
+
+## Мить, коли юніт на відстані s від старту кривої (профіль — _pace_profile).
+static func _time_at(prof: PackedFloat32Array, s: float) -> float:
+	if s < prof[3]:
+		return sqrt(maxf(2.0 * s * prof[1], 0.0))
+	if s <= prof[4]:
+		return prof[5] + (s - prof[3]) / prof[0]
+	return prof[7] - sqrt(maxf(2.0 * (prof[8] - s) * prof[2], 0.0))
+
+
+## Відстань від старту кривої в мить t — обернене до _time_at.
+static func _distance_at(prof: PackedFloat32Array, t: float) -> float:
+	if t < prof[5]:
+		return 0.5 * prof[0] * t * t / prof[5]
+	if t <= prof[6] or prof[2] == 0.0:
+		return minf(prof[3] + (t - prof[5]) * prof[0], prof[8])
+	var r: float = maxf(prof[7] - t, 0.0)
+	return clampf(prof[8] - 0.5 * prof[0] * r * r / (prof[7] - prof[6]), 0.0, prof[8])
+
+
+func _follow_at_time(t: float, prof: PackedFloat32Array, line: PackedVector2Array, acc: PackedFloat32Array,
+		tangents: PackedVector2Array) -> void:
+	_follow(_distance_at(prof, t), line, acc, tangents)
 
 
 ## Довжина шляху до першої точки кривої всередині квадрата клітинки з центром c (1 × 1 тайл).
