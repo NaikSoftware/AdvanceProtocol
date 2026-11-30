@@ -9,7 +9,8 @@ extends GutTest
 ## - повалення лісу танком (`Events.ForestBroken`, §3.2),
 ## - інженерне мінування (`LAY_MINE`), виявлення чужої міни (`Events.MineRevealed`) і
 ##   розмінування (`CLEAR_MINE`), підрив на міні (`Events.MineTriggered`),
-##   підрив мосту з ворогом (`DEMOLISH_BRIDGE`), відбудову мосту (`REPAIR_BRIDGE`)
+##   підрив цілої переправи з трьома юнітами противника на ній (`DEMOLISH_BRIDGE`),
+##   відбудову всієї переправи (`REPAIR_BRIDGE`)
 ##   та польовий ремонт техніки (`REPAIR_UNIT`, §3.8, §3.11),
 ## - огляд кілець загрози довгим натиском (`long_press` / `release`, §3.13),
 ## - безкоштовний розворот корпусу лобовою бронею (`TurnCommand`, §3.4),
@@ -490,73 +491,83 @@ func test_full_river_game_to_elimination() -> void:
 	await _move(p1_gun, Vector2i(13, 5))
 	await _pass_turn()
 
-	# === РАУНД 8: підрив мосту з танком P1 (DEMOLISH_BRIDGE) ==================
+	# === РАУНД 8: підрив переправи з трьома юнітами P1 (DEMOLISH_BRIDGE) =======
+	# Танк, штурмовики й стрільці P1 стоять на всіх трьох клітинках центральної
+	# переправи — підрив валить її всю, і всі троє йдуть у річку разом із нею.
 	assert_eq(st.turn_number, 8)
 	assert_eq(st.active_player, 0)
 
 	await _engineer(p0_eng, A.DEMOLISH_BRIDGE, Vector2i(13, 11))
-	assert_false(p1_tank.is_alive(), "танк P1 скинутий у річку підривом мосту")
-	assert_eq(st.board.kind_at(Vector2i(13, 11)), Terrain.Kind.BRIDGE_DESTROYED)
-	await _fire(p0_assault, p1_assault)
-	await _fire(p0_tank, p1_assault)
-	await _move(p0_gun, Vector2i(13, 14))
-	await _fire(p0_gun, p1_assault)
-	assert_false(p1_assault.is_alive(), "штурмовики P1 знищені на (13,10)")
+	assert_false(p1_tank.is_alive(), "танк P1 скинутий у річку підривом переправи")
+	assert_false(p1_assault.is_alive(), "штурмовики P1 скинуті в річку разом із переправою")
+	assert_false(p1_rifle.is_alive(), "стрільці P1 скинуті в річку разом із переправою")
+	for y in range(9, 12):
+		assert_eq(st.board.kind_at(Vector2i(13, y)), Terrain.Kind.BRIDGE_DESTROYED, "клітинка переправи (13,%d) підірвана" % y)
+	assert_eq(_e2e.events_of(Events.BridgeChanged).size(), 3, "одна BridgeChanged на кожну клітинку переправи")
+	# Танк звільняє вихід до мосту, гармата стає на берег: звідси (d² = 25) вона дістає (13,8).
+	await _move(p0_tank, Vector2i(12, 12))
+	await _move(p0_gun, Vector2i(13, 13))
 	await _pass_turn()
 
 	assert_eq(st.turn_number, 8)
 	assert_eq(st.active_player, 1)
 
-	await _move(p1_rifle, Vector2i(13, 10))
-	await _fire(p1_rifle, p0_eng)
+	# P1 тримає гармату поза досяжністю, а інженера — на північному кінці переправи,
+	# щоб підірвати її знову, щойно P0 відбудує.
+	await _move(p1_gun, Vector2i(13, 6))
 	await _move(p1_eng, Vector2i(13, 8))
-	await _move(p1_gun, Vector2i(13, 7))
 	await _pass_turn()
 
-	# === РАУНД 9: польовий ремонт танка (REPAIR_UNIT) та вогонь через річку ===
+	# === РАУНД 9: польовий ремонт танка (REPAIR_UNIT) та обстріл через річку ===
 	assert_eq(st.turn_number, 9)
 	assert_eq(st.active_player, 0)
 
 	var tank_hp_before_repair: int = p0_tank.hp
-	await _engineer(p0_eng, A.REPAIR_UNIT, Vector2i(13, 13))
+	await _engineer(p0_eng, A.REPAIR_UNIT, p0_tank.pos)
 	assert_gt(p0_tank.hp, tank_hp_before_repair, "інженер P0 відремонтував пошкоджений танк P0")
+	assert_eq(p0_tank.hp, 235)
 	assert_eq(_e2e.events_of(Events.UnitRepaired).size(), 1)
-	await _fire(p0_assault, p1_rifle)
-	await _fire(p0_tank, p1_rifle)
-	await _fire(p0_gun, p1_rifle)
-	assert_false(p1_rifle.is_alive(), "стрільці P1 знищені на (13,10)")
+	await _fire(p0_gun, p1_eng)
+	assert_eq(p1_eng.hp, 55, "гармата P0 накрила інженера P1 через річку")
 	await _pass_turn()
 
 	assert_eq(st.turn_number, 9)
 	assert_eq(st.active_player, 1)
 
-	await _move(p1_eng, Vector2i(13, 10))
-	await _move(p1_gun, Vector2i(13, 9))
+	# P1 довгим натиском міряє досяжність гармати P0 і лишає свою гармату поза нею.
+	await _inspect_threat(p0_gun.pos, 1)
 	await _pass_turn()
 
-	# === РАУНД 10: відбудова мосту (REPAIR_BRIDGE) та вогонь по колоні P1 =====
+	# === РАУНД 10: відбудова переправи (REPAIR_BRIDGE) ========================
 	assert_eq(st.turn_number, 10)
 	assert_eq(st.active_player, 0)
 
-	await _engineer(p0_eng, A.REPAIR_BRIDGE, Vector2i(13, 11))
-	assert_eq(st.board.kind_at(Vector2i(13, 11)), Terrain.Kind.BRIDGE)
-	await _fire(p0_assault, p1_eng)
-	await _fire(p0_tank, p1_eng)
+	# Спершу добити інженера P1, інакше він підірве відбудовану переправу знову.
 	await _fire(p0_gun, p1_eng)
-	assert_false(p1_eng.is_alive(), "інженер P1 знищений на (13,10)")
+	assert_false(p1_eng.is_alive(), "інженер P1 знищений на (13,8)")
+	await _engineer(p0_eng, A.REPAIR_BRIDGE, Vector2i(13, 11))
+	for y in range(9, 12):
+		assert_eq(st.board.kind_at(Vector2i(13, y)), Terrain.Kind.BRIDGE, "клітинка переправи (13,%d) відбудована" % y)
 	await _pass_turn()
 
 	assert_eq(st.turn_number, 10)
 	assert_eq(st.active_player, 1)
 
-	await _fire(p1_gun, p0_tank)
+	await _move(p1_gun, Vector2i(13, 7))
+	await _fire(p1_gun, p0_eng)
+	assert_eq(p0_eng.hp, 16, "гармата P1 накрила інженера P0 біля переправи")
 	await _pass_turn()
 
-	# === РАУНД 11: фінальний залп і повна перемога P0 =========================
+	# === РАУНД 11: переправа й повна перемога P0 ==============================
 	assert_eq(st.turn_number, 11)
 	assert_eq(st.active_player, 0)
 
+	# Інженер звільняє вихід, танк і гармата заходять на відбудовану переправу.
+	await _move(p0_eng, Vector2i(13, 10))
+	await _move(p0_tank, Vector2i(13, 11))
 	await _fire(p0_tank, p1_gun)
+	assert_eq(p1_gun.hp, 124)
+	await _move(p0_gun, Vector2i(13, 12))
 	await _fire(p0_gun, p1_gun)
 	assert_false(p1_gun.is_alive(), "останній юніт P1 (польова гармата) знищений")
 
@@ -571,7 +582,7 @@ func test_full_river_game_to_elimination() -> void:
 	assert_eq(_e2e.events_of(Events.MineRevealed).size(), 1, "інженер виявив ворожу міну")
 	assert_eq(_e2e.events_of(Events.MineCleared).size(), 1, "інженер розмінував міст")
 	assert_eq(_e2e.events_of(Events.MineTriggered).size(), 1, "ворожий рейдер підірвався на міні")
-	assert_eq(_e2e.events_of(Events.BridgeChanged).size(), 2, "міст підірвано і відбудовано")
+	assert_eq(_e2e.events_of(Events.BridgeChanged).size(), 6, "переправу з трьох клітинок підірвано і відбудовано")
 	assert_eq(_e2e.events_of(Events.UnitRepaired).size(), 1, "інженер відремонтував танк")
 	assert_eq(_e2e.events_of(Events.DroneLaunched).size(), 4, "обидві сторони використали всі 4 FPV-дрони")
 	assert_gt(_e2e.events_of(Events.UnitTurned).size(), 0, "відпрацьовано розвороти корпусу")

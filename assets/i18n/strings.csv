@@ -28,6 +28,7 @@ ERR_NOT_ADJACENT,Ціль не на сусідній клітинці,Target is 
 ERR_MINE_ALREADY_THERE,Тут уже є міна,A mine is already here
 ERR_MINE_CANNOT_BE_LAID_HERE,Сюди ніхто не вʼїде — міна тут марна,No unit can enter here to set off a mine
 ERR_TILE_OCCUPIED,Клітинка зайнята,Tile is occupied
+ERR_OWN_UNIT_ON_CROSSING,На переправі ваш юніт,Your unit is on the crossing
 ERR_NO_MINE_THERE,Тут немає міни,There is no mine here
 ERR_NO_BRIDGE_THERE,Тут немає мосту,There is no bridge here
 ERR_NOTHING_TO_REPAIR,Нема чого ремонтувати,Nothing to repair

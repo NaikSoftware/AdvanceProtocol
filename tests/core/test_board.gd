@@ -56,3 +56,40 @@ func test_out_of_bounds_does_not_alias_to_real_tiles() -> void:
 	# Verify the real tiles were not corrupted
 	assert_eq(b.kind_at(Vector2i(0, 1)), Terrain.Kind.FOREST)
 	assert_eq(b.kind_at(Vector2i(7, 5)), Terrain.Kind.WATER)
+
+## Переправа — зв'язна по чотирьох напрямках група клітинок мосту, цілих чи підірваних:
+## підрив і ремонт діють на неї всю.
+func _sorted(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = cells.duplicate()
+	out.sort()
+	return out
+
+func test_crossing_of_river_bridges() -> void:
+	var b: Board = (load("res://maps/river.tres") as MapData).to_board()
+	var centre: Array[Vector2i] = [Vector2i(13, 9), Vector2i(13, 10), Vector2i(13, 11)]
+	var west: Array[Vector2i] = [Vector2i(4, 10), Vector2i(4, 11)]
+	var east: Array[Vector2i] = [Vector2i(21, 10), Vector2i(21, 11)]
+	for crossing: Array[Vector2i] in [centre, west, east]:
+		for p in crossing:
+			assert_eq(_sorted(b.crossing(p)), _sorted(crossing), "переправа з %s" % p)
+
+func test_crossing_includes_destroyed_cells_and_skips_diagonals() -> void:
+	var b: Board = _board()
+	b.set_kind(Vector2i(2, 1), Terrain.Kind.BRIDGE)
+	b.set_kind(Vector2i(2, 2), Terrain.Kind.BRIDGE_DESTROYED)
+	b.set_kind(Vector2i(3, 3), Terrain.Kind.BRIDGE)  # лише по діагоналі — інша переправа
+	assert_eq(_sorted(b.crossing(Vector2i(2, 1))), [Vector2i(2, 1), Vector2i(2, 2)] as Array[Vector2i])
+	assert_eq(b.crossing(Vector2i(3, 3)), [Vector2i(3, 3)] as Array[Vector2i])
+
+## Черга клітинок не залежить від того, з якої почали: за нею йдуть події обвалу, і черга від цілі
+## виказала б на повторі, з якого берега підривав невидимий інженер.
+func test_crossing_order_does_not_depend_on_the_start_cell() -> void:
+	var centre: Array[Vector2i] = [Vector2i(13, 9), Vector2i(13, 10), Vector2i(13, 11)]
+	var board := Board.create(16, 14, Terrain.GroundState.DRY)
+	for c in centre:
+		board.set_kind(c, Terrain.Kind.BRIDGE)
+	for c in centre:
+		assert_eq(board.crossing(c), centre, "з %s" % c)
+
+func test_crossing_of_a_cell_without_a_bridge_is_empty() -> void:
+	assert_eq(_board().crossing(Vector2i(1, 1)), [] as Array[Vector2i])

@@ -2061,6 +2061,36 @@ func test_no_replay_keeps_todays_gate_flow() -> void:
 	assert_eq(camera.global_position, camera._clamp_to_bounds(IsoCameraRig.cell_to_world(service.state.units_of(1)[0].pos)))
 
 
+## Обвал, спричинений невидимим, повтор показує лише на клітинці видимого загиблого (ReplayFilter):
+## на дошку повтору від однієї BridgeChanged лягає вся переправа, а інша переправа — ні.
+func test_replay_bridge_change_lays_the_whole_crossing() -> void:
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	var m: MapData = _map(10, 3)
+	var crossing: Array[Vector2i] = [Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1)]
+	var other := Vector2i(8, 1)
+	for c: Vector2i in crossing + [other]:
+		m.tiles[c.y * m.width + c.x] = Terrain.Kind.BRIDGE
+	m.spawns = [
+		{"type_id": 5, "owner": 0, "pos": Vector2i(0, 0), "facing": 2},
+		{"type_id": 5, "owner": 1, "pos": Vector2i(9, 2), "facing": 6},
+	] as Array[Dictionary]
+	var screen: Node3D = _screen()
+	screen.setup(m, 2, 1, service)
+	var st: BattleState = service.state
+	var board_view: BoardView = screen.get_node("%BoardView")
+	screen._replay_board = Board.create(st.board.width, st.board.height, st.board.ground_state)
+	screen._replay_board.tiles = st.board.tiles.duplicate()
+	for c: Vector2i in crossing + [other]:
+		st.board.set_kind(c, Terrain.Kind.BRIDGE_DESTROYED)
+	screen._replay_state = st
+	screen._on_bridge_changed(crossing[2])
+	screen._replay_state = null
+	for c in crossing:
+		assert_eq(board_view._kind_by_cell[c], Terrain.Kind.BRIDGE_DESTROYED, "%s: уся переправа" % c)
+	assert_eq(board_view._kind_by_cell[other], Terrain.Kind.BRIDGE, "інша переправа — лише своєю подією")
+
+
 ## Міст, який непомічений інженер підірвав раніше у відрізку, лишається цілим на екрані, поки
 ## грається видимий підрив іншого мосту: стан такту несе обидва, а показ — лише свій.
 func test_hidden_bridge_change_is_not_drawn_with_a_later_visible_one() -> void:

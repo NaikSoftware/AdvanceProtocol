@@ -134,8 +134,12 @@ the event itself would point at something hidden, or because the board shows it 
 - **A move blocked by a mine never shows the block**, whoever owns the mine. A move stops before a
   mine only when the moving side has found it, so the block would tell the viewer what
   `MineRevealed` does, and that is never shown.
-- **A bridge collapse shows whenever the engineer, or a unit that falls with the bridge, is visible
-  to the viewer or is the viewer's own.** Bridges are public terrain and the end state shows the collapse anyway.
+- **A bridge collapse shows in full when the engineer or the unit that drove onto the mine is
+  visible, or the mine is the viewer's own.** Otherwise it shows only on the tiles where a unit the
+  viewer can see, or the viewer's own unit, fell with the crossing, so the replay never frames the
+  tile next to an unseen engineer or an unfound mine. Each unit lost with the crossing is shown or
+  hidden by its own visibility, and the collapse plays its tiles in a fixed order, not outward from
+  the target, so the order does not tell which bank the demolition came from. Bridges are public terrain and the end state shows the collapse anyway.
   The engineer still appears only if the viewer can see it.
 - **A wreck that falls with a demolished bridge follows the bridge.** Showing it vanish from an
   intact-looking bridge would show a demolition the viewer cannot see.
@@ -174,10 +178,12 @@ cover rule needs: a squad's earlier moves are hidden by where it ends up later.
   finds it. A mine nobody on your side has found still detonates on entry.
 - **A mine may be laid on a bridge, never where no unit can enter** — water, a destroyed bridge,
   or marsh outside frozen ground — because it could never go off there. Driving onto a mined
-  bridge brings the span down by the same path as an engineer's demolition ([units](units.md)):
-  the tile becomes a destroyed bridge, the unit on it is lost with the bridge and leaves no wreck,
-  and a wreck already on the span goes into the river. Any demolition takes a mine on the span
-  with it, so a repaired bridge is never mined.
+  bridge brings the whole crossing down by the same path as an engineer's demolition
+  ([units](units.md)): every tile of it becomes a destroyed bridge, every unit on it is lost with
+  the bridge and leaves no wreck, whoever owns it, and a wreck already on the span goes into the
+  river. Elimination is checked once, after all of them, so a collapse that leaves no player
+  standing is a draw. Any demolition takes every mine on the crossing with it, so a repaired
+  bridge is never mined.
 - **An engineer that finds a mine on its route mid-walk stops in front of it**, with the same halt
   as for an unseen unit, and pays only for the tiles it entered.
 

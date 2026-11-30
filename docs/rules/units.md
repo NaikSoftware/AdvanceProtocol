@@ -79,9 +79,14 @@ The engineer is the only unit with a verb list instead of a gun. All actions are
   cleared too.
 - **Repair or demolish a bridge** — a demolished crossing reshapes the whole map, and this is the
   single highest-impact action in the game
-  - **An enemy unit on the bridge goes down with it**: it is destroyed outright,
-    with the same events as a lethal hit. Elimination is checked at once.
-  - **A friendly unit on the bridge forbids the demolition** (`ERR_TILE_OCCUPIED`).
+  - **Both act on the whole crossing**: every bridge tile orthogonally connected to the target
+    (`Board.crossing()`). A crossing is either whole or destroyed, never partly; one
+    `BridgeChanged` is emitted per tile.
+  - **Every enemy unit on the crossing goes down with it**: each is destroyed outright,
+    with the same events as a lethal hit. Elimination is checked once, after all of them.
+  - **A friendly unit anywhere on the crossing forbids the demolition** (`ERR_OWN_UNIT_ON_CROSSING`),
+    and so does the engineer itself standing on it. Your own units are always known to you, so
+    the refusal reveals nothing about the enemy.
   - **A mine on the span goes into the river** with the bridge, so a repaired bridge is never
     mined.
   - **A wreck on the span goes into the river** with the bridge, and does not forbid the

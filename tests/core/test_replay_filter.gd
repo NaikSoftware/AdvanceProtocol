@@ -742,6 +742,177 @@ func test_bridge_beat_from_visible_engineer_focuses_the_bridge() -> void:
 	assert_eq(r.beats[0].focus, Vector2i(8, ROAD_Y), "кадр — тайл першої показаної події, міст")
 
 
+## Переправа (8,6)–(8,8) поперек дороги: підрив чи міна валять її всю.
+func _crossing(s: BattleState) -> void:
+	for y in range(6, 9):
+		s.board.set_kind(Vector2i(8, y), Terrain.Kind.BRIDGE)
+
+
+func _bridges(ev: Array[Events.BattleEvent]) -> Array:
+	var out: Array = []
+	for e in ev:
+		if e is Events.BridgeChanged:
+			out.append(e.pos)
+	out.sort()
+	return out
+
+
+## Інженера не видно, видно одного з тих, хто впав із переправою: обвал показано на його клітинці —
+## кадр на клітинці цілі виказав би, де стояв інженер; загибель невидимого юніта на іншій клітинці не показано.
+func test_crossing_collapse_under_one_visible_unit_shows_only_the_victims_cell() -> void:
+	var s: BattleState = _state(3)
+	_anchor(s)
+	s.add_unit(5, 2, Vector2i(23, 13), 0)
+	_crossing(s)
+	var seen_car: Unit = s.add_unit(2, 2, Vector2i(8, 8), 0)
+	var fog_car: Unit = s.add_unit(2, 2, Vector2i(8, 6), 0)
+	var eng: Unit = s.add_unit(11, 1, Vector2i(9, ROAD_Y), 6)
+	_open(s, [Vector2i(8, 7), Vector2i(8, 8)] as Array[Vector2i])
+	_play(s, EngineerCommand.create(eng.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(8, ROAD_Y)))
+	_end(s)
+	_end(s)
+	var r: ReplayFilter.Result = _build()
+	assert_not_null(r)
+	var ev: Array[Events.BattleEvent] = _all(r)
+	assert_eq(_bridges(ev), [Vector2i(8, 8)], "обвал — лише на клітинці видимого загиблого")
+	assert_eq(r.beats[0].focus, Vector2i(8, 8), "кадр — на загиблому, не на клітинці цілі")
+	assert_true(_of(ev, seen_car.id).any(func(e: Events.BattleEvent) -> bool: return e is Events.UnitDestroyed))
+	assert_eq(_of(ev, fog_car.id).size(), 0, "загибель у тумані не показано")
+	assert_eq(_of(ev, eng.id).size(), 0)
+
+
+func test_crossing_demolished_by_a_visible_engineer_shows_every_cell() -> void:
+	var s: BattleState = _state()
+	_anchor(s)
+	_crossing(s)
+	var eng: Unit = s.add_unit(11, 1, Vector2i(9, ROAD_Y), 6)
+	_open(s, _cols(0, W - 1))
+	_play(s, EngineerCommand.create(eng.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(8, ROAD_Y)))
+	_end(s)
+	var r: ReplayFilter.Result = _build()
+	assert_not_null(r)
+	assert_eq(_bridges(_all(r)), [Vector2i(8, 6), Vector2i(8, 7), Vector2i(8, 8)])
+
+
+func test_crossing_collapse_with_nothing_visible_is_not_shown() -> void:
+	var s: BattleState = _state(3)
+	_anchor(s)
+	s.add_unit(5, 2, Vector2i(23, 13), 0)
+	_crossing(s)
+	s.add_unit(2, 2, Vector2i(8, 8), 0)
+	s.add_unit(2, 2, Vector2i(8, 6), 0)
+	var eng: Unit = s.add_unit(11, 1, Vector2i(9, ROAD_Y), 6)
+	_open(s, _cols(0, 5))
+	_play(s, EngineerCommand.create(eng.id, EngineerCommand.Action.DEMOLISH_BRIDGE, Vector2i(8, ROAD_Y)))
+	_end(s)
+	_end(s)
+	assert_null(_build(), "ні обвалу, ні загиблих")
+
+
+## Міна на переправі під невидимим чужим юнітом: свій юніт глядача на іншій клітинці
+## переправи гине на його очах, хоч того, хто в'їхав, і не видно.
+func test_mine_collapse_shows_the_viewers_own_unit_lost_on_the_crossing() -> void:
+	var s: BattleState = _state()
+	_anchor(s)
+	_crossing(s)
+	Mines.place(s, Vector2i(8, ROAD_Y), 0)
+	s.wrecks.append(Wrecks.Wreck.new(Vector2i(8, 8), 2, 1, 99, 0))
+	var own: Unit = s.add_unit(0, 0, Vector2i(8, 6), 0)
+	var car: Unit = s.add_unit(2, 1, Vector2i(12, ROAD_Y), 6)
+	s.add_unit(5, 1, Vector2i(23, 13), 0)
+	_open(s, [Vector2i(8, 6)] as Array[Vector2i])
+	_play(s, MoveCommand.create(car.id, Vector2i(8, ROAD_Y)))
+	_end(s)
+	assert_false(own.is_alive(), "передумова: свій загін упав із переправою")
+	var r: ReplayFilter.Result = _build()
+	assert_not_null(r)
+	var ev: Array[Events.BattleEvent] = _all(r)
+	assert_true(_of(ev, own.id).any(func(e: Events.BattleEvent) -> bool: return e is Events.UnitDestroyed),
+		"загибель свого юніта видно завжди")
+	assert_eq(_of(ev, car.id).filter(func(e: Events.BattleEvent) -> bool: return not e is Events.MineTriggered).size(), 0,
+		"того, хто в'їхав, не видно: лише вибух своєї міни")
+	assert_eq(_bridges(ev), [Vector2i(8, 6), Vector2i(8, 7), Vector2i(8, 8)], "обвал переправи видно разом зі своєю втратою")
+	assert_true(_has(ev, Events.WreckRemoved), "уламки на переправі йдуть у річку разом із нею на очах у глядача")
+
+
+## Міна на переправі під видимим чужим юнітом: загибель невидимого третього на іншій
+## клітинці переправи не показано — подія про нього виказала б, де він стояв.
+func test_mine_collapse_under_a_visible_mover_hides_an_unseen_victim() -> void:
+	var s: BattleState = _state(3)
+	_anchor(s)
+	s.add_unit(5, 2, Vector2i(23, 13), 0)
+	_crossing(s)
+	Mines.place(s, Vector2i(8, ROAD_Y), 0)
+	var fog_car: Unit = s.add_unit(2, 2, Vector2i(8, 8), 0)
+	var car: Unit = s.add_unit(2, 1, Vector2i(12, ROAD_Y), 6)
+	s.add_unit(5, 1, Vector2i(23, 0), 0)
+	var seen: Array[Vector2i] = []
+	for x in range(8, 13):
+		seen.append(Vector2i(x, ROAD_Y))
+	_open(s, seen)
+	_play(s, MoveCommand.create(car.id, Vector2i(8, ROAD_Y)))
+	_end(s)
+	_end(s)
+	assert_false(fog_car.is_alive(), "передумова: третій упав із переправою")
+	var r: ReplayFilter.Result = _build()
+	assert_not_null(r)
+	var ev: Array[Events.BattleEvent] = _all(r)
+	assert_true(_of(ev, car.id).any(func(e: Events.BattleEvent) -> bool: return e is Events.UnitDestroyed))
+	assert_eq(_of(ev, fog_car.id).size(), 0, "невидимий третій не показаний")
+	assert_eq(_bridges(ev), [Vector2i(8, 6), Vector2i(8, 7), Vector2i(8, 8)], "обвал під видимим юнітом видно")
+
+
+## Невидимий чужий юніт наїжджає на чужу глядачеві міну, а свій загін глядача падає з переправою:
+## обвал показано лише на клітинці загону, і кадр не виказує, де лежала міна й хто на неї в'їхав.
+func test_mine_collapse_under_an_unseen_mover_is_shown_only_on_the_viewers_cell() -> void:
+	var s: BattleState = _state(3)
+	_anchor(s)
+	s.add_unit(5, 2, Vector2i(23, 13), 0)
+	_crossing(s)
+	Mines.place(s, Vector2i(8, ROAD_Y), 2)
+	var own: Unit = s.add_unit(0, 0, Vector2i(8, 6), 0)
+	var car: Unit = s.add_unit(2, 1, Vector2i(12, ROAD_Y), 6)
+	s.add_unit(5, 1, Vector2i(23, 0), 0)
+	_open(s, [Vector2i(8, 6)] as Array[Vector2i])
+	_play(s, MoveCommand.create(car.id, Vector2i(8, ROAD_Y)))
+	_end(s)
+	_end(s)
+	assert_false(own.is_alive(), "передумова: свій загін упав із переправою")
+	var r: ReplayFilter.Result = _build()
+	assert_not_null(r)
+	if r == null:
+		return
+	var ev: Array[Events.BattleEvent] = _all(r)
+	assert_eq(_bridges(ev), [Vector2i(8, 6)])
+	assert_eq(r.beats[0].focus, Vector2i(8, 6), "кадр — на своєму загоні")
+	assert_false(_has(ev, Events.MineTriggered), "чужа міна під невидимим юнітом не показана")
+	assert_eq(_of(ev, car.id).size(), 0)
+
+
+## Невидимий юніт, чужа глядачеві міна, ніхто видимий не впав: обвалу немає в повторі, і уламки на
+## розвіданій клітинці переправи не зникають — це виказало б обвал, якого глядач не бачив.
+func test_mine_collapse_nobody_sees_is_not_shown() -> void:
+	var s: BattleState = _state(3)
+	_anchor(s)
+	s.add_unit(5, 2, Vector2i(23, 13), 0)
+	_crossing(s)
+	Mines.place(s, Vector2i(8, ROAD_Y), 2)
+	s.wrecks.append(Wrecks.Wreck.new(Vector2i(8, 8), 2, 0, 99, 0))
+	var car: Unit = s.add_unit(2, 1, Vector2i(12, ROAD_Y), 6)
+	s.add_unit(5, 1, Vector2i(23, 0), 0)
+	_open(s, [Vector2i(8, 8)] as Array[Vector2i])
+	_play(s, MoveCommand.create(car.id, Vector2i(8, ROAD_Y)))
+	_end(s)
+	_end(s)
+	assert_false(car.is_alive(), "передумова: переправа впала")
+	var r: ReplayFilter.Result = _build()
+	var ev: Array[Events.BattleEvent] = []
+	if r != null:
+		ev = _all(r)
+	assert_eq(_bridges(ev), [], "обвалу не видно")
+	assert_false(_has(ev, Events.WreckRemoved), "уламки не зникають з цілого на вигляд мосту")
+
+
 func test_eliminated_viewer_gets_no_replay() -> void:
 	var s: BattleState = _state(3)
 	var mine: Unit = s.add_unit(2, 0, Vector2i(5, ROAD_Y), 2)

@@ -128,8 +128,11 @@ func apply(state: BattleState) -> Array[Events.BattleEvent]:
 		trail.append_array(blast)
 		# Смерть на міні гасить власний огляд юніта, тож перерахунок потрібен ще раз —
 		# і лише на цій гілці: нових тайлів він не відкриває, отже й подій не додає,
-		# але visible мертвого юніта мусить згаснути.
-		if not u.is_alive():
+		# але visible мертвого юніта мусить згаснути. Міна на переправі валить і чужих,
+		# що стоять на ній, — тоді гасне й їхній огляд (BattleState.refresh_vision_all()).
+		if blast.any(func(x: Events.BattleEvent) -> bool: return x is Events.UnitDestroyed and x.unit_id != u.id):
+			trail.append_array(state.refresh_vision_all())
+		elif not u.is_alive():
 			trail.append_array(state.refresh_vision(u.owner))
 		# Стоїть ПІСЛЯ перерахунку туману: розкрита міна завжди лежить на тайлі, який
 		# гравець бачить, і потік подій має говорити те саме, що й кінцевий стан.

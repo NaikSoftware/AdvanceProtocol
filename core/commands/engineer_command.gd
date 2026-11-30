@@ -26,27 +26,40 @@ static func repair_bounds(engineer: Unit, target: Unit) -> Vector2i:
 
 static func demolish_bridge(state: BattleState, pos: Vector2i) -> Array[Events.BattleEvent]:
 	## Один шлях підриву мосту для інженера й для міни на мосту (§3.8, §3.11): вигляд
-	## програє ту саму низку подій, хоч би що міст підірвало.
+	## програє ту саму низку подій, хоч би що міст підірвало. Падає вся переправа з pos:
+	## частково підірваного мосту не буває.
 	var out: Array[Events.BattleEvent] = []
-	state.board.set_kind(pos, Terrain.Kind.BRIDGE_DESTROYED)
-	out.append(Events.BridgeChanged.new(pos, true))
-	# Міна на прогоні йде в річку разом із ним: інакше ремонт мосту повернув би міну,
-	# якої інженер, що ремонтує, може й не знати. Міна, що сама підірвала міст, уже
-	# знята в Mines.step_on(), тож тут їй нема чого чистити.
-	out.append_array(Mines.clear(state, pos))
-	# Уламки на прогоні падають у річку разом із ним (§3.14). Підрив вони не
-	# забороняють: техніки на них немає, а піхоту на мосту й так можна скинути.
-	out.append_array(Wrecks.remove(state, pos, Wrecks.Reason.BRIDGE_DEMOLISHED))
-	# Тіла бійців на прогоні (Casualties) теж ідуть у річку: лежати їм більше нема на чому.
-	Casualties.remove_at(state, pos)
-	# Юніт на мосту падає разом із ним: та сама низка подій, що й від смертельного
+	var cells: Array[Vector2i] = []
+	for p in state.board.crossing(pos):
+		# Уже підірвана клітинка не змінюється, і BridgeChanged про неї був би брехнею.
+		if state.board.kind_at(p) == Terrain.Kind.BRIDGE:
+			state.board.set_kind(p, Terrain.Kind.BRIDGE_DESTROYED)
+			out.append(Events.BridgeChanged.new(p, true))
+			cells.append(p)
+	var victims: Array[Unit] = []
+	for p in cells:
+		# Міна на прогоні йде в річку разом із ним: інакше ремонт мосту повернув би міну,
+		# якої інженер, що ремонтує, може й не знати. Міна, що сама підірвала міст, уже
+		# знята в Mines.step_on(), тож тут їй нема чого чистити.
+		out.append_array(Mines.clear(state, p))
+		# Уламки на прогоні падають у річку разом із ним (§3.14). Підрив вони не
+		# забороняють: техніки на них немає, а піхоту на мосту й так можна скинути.
+		out.append_array(Wrecks.remove(state, p, Wrecks.Reason.BRIDGE_DEMOLISHED))
+		# Тіла бійців на прогоні (Casualties) теж ідуть у річку: лежати їм більше нема на чому.
+		Casualties.remove_at(state, p)
+		var u: Unit = state.unit_at(p)
+		if u != null:
+			victims.append(u)
+	# Юніт на переправі падає разом із нею: та сама низка подій, що й від смертельного
 	# влучання, крім уламків — техніка в річці їх не лишає, тож Wrecks.leave() тут
 	# немає. Тіл піхоти (Casualties) теж немає: вона в річці.
-	var victim: Unit = state.unit_at(pos)
-	if victim != null:
+	for victim in victims:
 		out.append(Events.DamageDealt.new(victim.id, victim.hp, 0))
 		victim.hp = 0
 		out.append(Events.UnitDestroyed.new(victim.id, victim.pos))
+	# Вибуття — раз, після всіх загиблих: обвал, що забрав останніх обох боків, — нічия,
+	# а не перемога того, хто в переліку загиблих другий.
+	if not victims.is_empty():
 		out.append_array(state.check_elimination())
 	return out
 
@@ -112,11 +125,13 @@ func validate(state: BattleState) -> String:
 		Action.DEMOLISH_BRIDGE:
 			if state.board.kind_at(target_pos) != Terrain.Kind.BRIDGE:
 				return "ERR_NO_BRIDGE_THERE"
-			# Рішення власника: ворога на мосту можна скинути разом із мостом, свого — ні.
-			# Сусідній тайл завжди в ромбі огляду інженера, тож відмова нічого не виказує.
-			var on_bridge: Unit = state.unit_at(target_pos)
-			if on_bridge != null and on_bridge.owner == e.owner:
-				return "ERR_TILE_OCCUPIED"
+			# Ворога можна скинути разом із переправою, свого — ні, хоч би на якій її клітинці
+			# він стояв, і самого інженера теж. Відмову дає лише свій юніт, а свої гравцеві
+			# завжди відомі, тож відмова нічого не виказує про противника.
+			for p in state.board.crossing(target_pos):
+				var on_bridge: Unit = state.unit_at(p)
+				if on_bridge != null and on_bridge.owner == e.owner:
+					return "ERR_OWN_UNIT_ON_CROSSING"
 		Action.REPAIR_BRIDGE:
 			if state.board.kind_at(target_pos) != Terrain.Kind.BRIDGE_DESTROYED:
 				return "ERR_NOTHING_TO_REPAIR"
@@ -149,8 +164,11 @@ func apply(state: BattleState) -> Array[Events.BattleEvent]:
 				out.append_array(demolish_bridge(state, target_pos))
 		Action.REPAIR_BRIDGE:
 			if state.board.kind_at(target_pos) == Terrain.Kind.BRIDGE_DESTROYED:
-				state.board.set_kind(target_pos, Terrain.Kind.BRIDGE)
-				out.append(Events.BridgeChanged.new(target_pos, false))
+				# Відбудовують усю переправу, інакше ремонт сам лишив би частковий міст.
+				for p in state.board.crossing(target_pos):
+					if state.board.kind_at(p) == Terrain.Kind.BRIDGE_DESTROYED:
+						state.board.set_kind(p, Terrain.Kind.BRIDGE)
+						out.append(Events.BridgeChanged.new(p, false))
 		Action.REPAIR_UNIT:
 			# assert(validate()) вище гарантує ціль у debug-збірці; у релізі, де
 			# assert вирізано, unit_at() досі може повернути null. Мовчазний
@@ -166,7 +184,7 @@ func apply(state: BattleState) -> Array[Events.BattleEvent]:
 	e.exhaust()
 	out.append(Events.ApChanged.new(unit_id, 0))
 	# BattleState.refresh_vision_all()'s doc: лише смерть чужого юніта здатна
-	# змінити чужу видимість. Убити може тільки підрив мосту з ворогом на ньому —
+	# змінити чужу видимість. Убити може тільки підрив переправи з ворогами на ній —
 	# тоді прохід по всіх гравцях; решта дій HP не віднімає, і досить оновити
 	# видимість власника юніта, що діяв.
 	var killed: bool = out.any(func(ev: Events.BattleEvent) -> bool: return ev is Events.UnitDestroyed)

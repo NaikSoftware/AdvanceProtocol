@@ -182,33 +182,37 @@ func test_nothing_small_on_a_unit_centre(p = use_parameters(MAPS)) -> void:
 	assert_gt(checked, 0, "%s: дрібні пропси є" % p)
 
 
+## Підрив і відбудова діють на всю переправу, тож переправа або ціла, або вся в руїні. Руїна мосту
+## змодельована з розривом в одному місці, і її південний прогін — цілий настил, тож південна клітинка
+## бере повернутий шматок із протилежного кінця руїни.
 func test_bridge_swaps_when_demolished_and_back_when_repaired() -> void:
 	var board: Board = _map("river").to_board()
 	# Спільний вигляд Річки перебудовується двічі: зруйнувати й полагодити міст.
 	# Наприкінці він має бути таким самим, як до тесту, бо на ньому йдуть інші тести Річки.
 	var view: BoardView = _cached("river")
-	var cell := Vector2i(13, 10)
-	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre")
+	var crossing: Array[Vector2i] = [Vector2i(13, 9), Vector2i(13, 10), Vector2i(13, 11)]
+	assert_eq(view.props().instances_on(crossing[1])[0]["model"], &"bridge_river_centre")
 	assert_eq(view.props().instances_on(Vector2i(4, 10))[0]["model"], &"bridge_river_west")
 	assert_eq(view.props().instances_on(Vector2i(21, 10))[0]["model"], &"bridge_river_east")
-	board.set_kind(cell, Terrain.Kind.BRIDGE_DESTROYED)
+	for c in crossing:
+		board.set_kind(c, Terrain.Kind.BRIDGE_DESTROYED)
 	view.rebuild_tiles(board)
-	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre_broken#1", "підірвана клітинка — руїна")
-	assert_eq(view.props().instances_on(Vector2i(13, 9))[0]["model"], &"bridge_river_centre#0",
-			"сусідня клітинка тієї ж переправи лишається цілою: її не треба відновлювати")
-	assert_eq(view.props().instances_on(Vector2i(13, 11))[0]["model"], &"bridge_river_centre#2")
+	var want: Array[StringName] = [&"bridge_river_centre_broken#0", &"bridge_river_centre_broken#1", &"bridge_river_centre_broken#0r"]
+	for k in crossing.size():
+		var on: Array[Dictionary] = view.props().instances_on(crossing[k])
+		assert_eq(on.size(), 1, "%s: рівно один шматок" % crossing[k])
+		assert_eq(on[0]["model"], want[k], "%s: шматок руїни" % crossing[k])
+		assert_true(_piece_in_cell(on[0], crossing[k]), "%s: шматок у своїй клітинці" % crossing[k])
 	assert_eq(view.props().instances_on(Vector2i(4, 10))[0]["model"], &"bridge_river_west", "інша переправа ціла")
-	for c: Vector2i in [Vector2i(13, 9), Vector2i(13, 10), Vector2i(13, 11)]:
-		assert_eq(view.props().instances_on(c).size(), 1, "%s: рівно один шматок" % c)
-	board.set_kind(cell, Terrain.Kind.BRIDGE)
+	for c in crossing:
+		board.set_kind(c, Terrain.Kind.BRIDGE)
 	view.rebuild_tiles(board)
-	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre")
+	assert_eq(view.props().instances_on(crossing[1])[0]["model"], &"bridge_river_centre")
 
 
-## Руїна мосту змодельована з розривом в одному місці, і її шматок клітинки буває цілим настилом (бетонний
-## міст: південний прогін). Підірвана клітинка мусить показувати руїну, хоч яку клітинку переправи підірвано:
-## юніт, що пішов із нею в річку, інакше зникає з цілого на вигляд мосту.
-func test_every_demolished_cell_shows_a_ruin() -> void:
+## Кожна клітинка підірваної переправи показує руїну, а не цілий настил: юніт, що пішов із мостом
+## у річку, інакше зникає з цілого на вигляд мосту.
+func test_every_cell_of_a_demolished_crossing_shows_a_ruin() -> void:
 	for m: StringName in [&"bridge_river_centre", &"bridge_river_west", &"bridge_river_east"]:
 		var broken := StringName(String(m) + "_broken")
 		var length: int = roundi(((PropLayer.model(m) as Dictionary)["aabb"] as AABB).size.z)
@@ -216,7 +220,7 @@ func test_every_demolished_cell_shows_a_ruin() -> void:
 			var j: int = length - 1 - k if PropLayer.ruin_flipped(broken, m, k, length) else k
 			var damage: int = PropLayer._ruin_damage(broken, m, j)
 			gut.p("%s#%d: шматок %d, пошкоджено %d із 25" % [m, k, j, damage])
-			assert_gte(damage, PropLayer.RUIN_MIN_DAMAGE, "%s: підірвана клітинка %d показує руїну, а не цілий настил" % [m, k])
+			assert_gte(damage, PropLayer.RUIN_MIN_DAMAGE, "%s: клітинка %d показує руїну, а не цілий настил" % [m, k])
 
 
 ## Шматок лежить у своїй клітинці: середина його світового AABB — у межах клітинки.
@@ -226,43 +230,20 @@ func _piece_in_cell(inst: Dictionary, cell: Vector2i) -> bool:
 	return absf(c.x - cell.x) < 0.5 and absf(c.z - cell.y) < 0.5
 
 
-func test_demolished_south_span_takes_the_turned_ruin_piece() -> void:
-	var board: Board = _map("river").to_board()
-	var view: BoardView = _cached("river")
-	var cell := Vector2i(13, 11)
-	board.set_kind(cell, Terrain.Kind.BRIDGE_DESTROYED)
-	view.rebuild_tiles(board)
-	var inst: Dictionary = view.props().instances_on(cell)[0]
-	assert_eq(inst["model"], &"bridge_river_centre_broken#0r", "руїна з протилежного кінця")
-	assert_true(_piece_in_cell(inst, cell), "повернута на 180°, тож лягає на південну клітинку")
-	assert_eq(view.props().instances_on(Vector2i(13, 10))[0]["model"], &"bridge_river_centre#1", "сусідня клітинка ціла")
-	# Уся переправа підірвана: ціла руїна мала б південний прогін цілим, тож і тут — шматки.
-	for c: Vector2i in [Vector2i(13, 9), Vector2i(13, 10)]:
-		board.set_kind(c, Terrain.Kind.BRIDGE_DESTROYED)
-	view.rebuild_tiles(board)
-	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre_broken#0r", "уся переправа підірвана")
-	assert_eq(view.props().instances_on(Vector2i(13, 9))[0]["model"], &"bridge_river_centre_broken#0")
-	for c: Vector2i in [Vector2i(13, 9), Vector2i(13, 10), Vector2i(13, 11)]:
-		assert_eq(view.props().instances_on(c).size(), 1, "%s: рівно один шматок" % c)
-		assert_true(_piece_in_cell(view.props().instances_on(c)[0], c), "%s: шматок у своїй клітинці" % c)
-		board.set_kind(c, Terrain.Kind.BRIDGE)
-	view.rebuild_tiles(board)
-	assert_eq(view.props().instances_on(cell)[0]["model"], &"bridge_river_centre")
-
-
 ## Переправа вздовж X: повернутий шматок руїни лягає на свою клітинку й тут.
 func test_turned_ruin_piece_lands_on_its_cell_along_x() -> void:
-	var board := Board.create(6, 5, Terrain.GroundState.DRY)
-	for x in 6:
+	var board := Board.create(7, 5, Terrain.GroundState.DRY)
+	for x in 7:
 		for y in [1, 2, 3]:
 			board.set_kind(Vector2i(x, y), Terrain.Kind.WATER)
 	board.set_kind(Vector2i(1, 2), Terrain.Kind.ROAD)
-	board.set_kind(Vector2i(2, 2), Terrain.Kind.BRIDGE)
-	board.set_kind(Vector2i(3, 2), Terrain.Kind.BRIDGE_DESTROYED)
-	board.set_kind(Vector2i(4, 2), Terrain.Kind.ROAD)
+	var crossing: Array[Vector2i] = [Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2)]
+	for c in crossing:
+		board.set_kind(c, Terrain.Kind.BRIDGE_DESTROYED)
+	board.set_kind(Vector2i(5, 2), Terrain.Kind.ROAD)
 	var view: BoardView = _view(null, board)
 	var turned: int = 0
-	for c: Vector2i in [Vector2i(2, 2), Vector2i(3, 2)]:
+	for c in crossing:
 		var on: Array[Dictionary] = view.props().instances_on(c)
 		assert_eq(on.size(), 1, "%s: рівно один шматок" % c)
 		if on.is_empty():
@@ -270,7 +251,7 @@ func test_turned_ruin_piece_lands_on_its_cell_along_x() -> void:
 		assert_true(_piece_in_cell(on[0], c), "%s: %s у своїй клітинці" % [c, on[0]["model"]])
 		if String(on[0]["model"]).ends_with("r"):
 			turned += 1
-	assert_eq(turned, 1, "переправа в 2 клітинки бере тут повернутий шматок руїни")
+	assert_eq(turned, 1, "переправа в 3 клітинки бере тут повернутий шматок руїни")
 
 
 ## Настил збігається з дорогою: модель стоїть на deck_y мінус висота її настилу.
@@ -1199,8 +1180,8 @@ func test_wet_map_darkens_bridges() -> void:
 
 ## Шматок руїни, повернутий на 180° («#kr»): шейдер бере кінець за знаком z моделі, тож тони берегів міняються місцями.
 func test_turned_ruin_piece_swaps_the_bank_tints() -> void:
-	var tint: Array = PropLayer.DECK_END_TINT[&"bridge_river_east"]
-	var m := &"bridge_river_east_broken#0r"
+	var tint: Array = PropLayer.DECK_END_TINT[&"bridge_river_centre"]
+	var m := &"bridge_river_centre_broken#0r"
 	var src: Mesh = PropLayer.model(m)["mesh"]
 	var mesh: Mesh = PropLayer._bridge_mesh(m, src, true)
 	var seen: int = 0
@@ -1211,7 +1192,7 @@ func test_turned_ruin_piece_swaps_the_bank_tints() -> void:
 		seen += 1
 		assert_eq(got.get_shader_parameter("end_lo"), Vector3(tint[1].r, tint[1].g, tint[1].b), "кінець -Z — тон берега +Z")
 		assert_eq(got.get_shader_parameter("end_hi"), Vector3(tint[0].r, tint[0].g, tint[0].b), "кінець +Z — тон берега -Z")
-		assert_almost_eq(float(got.get_shader_parameter("half_len")), 1.0, 1e-4, "стик — на кінці цілої переправи, не на межі шматка")
+		assert_almost_eq(float(got.get_shader_parameter("half_len")), 1.5, 1e-4, "стик — на кінці цілої переправи, не на межі шматка")
 	assert_gt(seen, 0, "у шматка є настил із переходом до дороги")
 
 

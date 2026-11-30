@@ -1115,13 +1115,16 @@ func _sync_replay_views(on_screen: Dictionary) -> void:
 	_board_view.set_reveal_cells(_shown_cells)
 
 
-## Міст змінився. На повторі на копію дошки лягає лише ця клітинка (§3.5): стан такту вже несе й
-## мости, які непомічений інженер змінив раніше, і повна перемальовка показала б їх завчасно.
+## Міст змінився. На повторі на копію дошки лягає лише ця переправа (§3.5): стан такту вже несе й
+## мости, які непомічений інженер змінив раніше, і повна перемальовка показала б їх завчасно. Переправа
+## змінюється вся одразу (EngineerCommand), тож уся й лягає: її інші BridgeChanged уже нічого не змінять,
+## і дошка не перебудовується по клітинці через частковий міст.
 func _on_bridge_changed(pos: Vector2i) -> void:
 	if _replay_state == null:
 		_show_tiles(_state().board)
 		return
-	_replay_board.set_kind(pos, _state().board.kind_at(pos))
+	for c in _replay_board.crossing(pos):
+		_replay_board.set_kind(c, _state().board.kind_at(pos))
 	_show_tiles(_replay_board)
 
 
