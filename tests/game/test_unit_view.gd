@@ -2048,9 +2048,7 @@ func test_gun_crew_keeps_walking_through_the_bridge_pose_change() -> void:
 	UnitSilhouettes.reset_models()
 	_bridge_relief()
 	view.bind(_unit(9, 0, Vector2i(11, 6)))
-	if not UnitSilhouettes.can_walk(0):
-		pass_test("бійці набору 0 ще без ключів ходи")
-		return
+	assert_true(UnitSilhouettes.can_walk(0), "передумова: боєць набору 0 має ключі ходи")
 	var path: Array[Vector2i] = [Vector2i(11, 7), Vector2i(11, 8), Vector2i(11, 9)]
 	var tween: Tween = view.move_along(path, 1.0).get_object()
 	tween.custom_step(1.5)

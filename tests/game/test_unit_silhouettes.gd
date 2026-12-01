@@ -815,3 +815,17 @@ func test_model_material_takes_the_walk_stride_from_the_view() -> void:
 	UnitSilhouettes.use_models({0: UnitModelFixture.walker(), 5: UnitModelFixture.vehicle(5)})
 	assert_almost_eq(float(UnitSilhouettes.model_material(0).get_shader_parameter("walk_stride")), UnitView.WALK_STRIDE, 1e-6)
 	assert_almost_eq(UnitView.WALK_STRIDE, 0.8, 1e-6)
+
+
+## Справжні бійці, що ходять (простий і з трубою, усі набори), завантажуються з ключами ходи на кожну вершину:
+## якби імпорт загубив морф-цілі, хода тихо вимкнулась би скрізь.
+func test_shipped_walking_soldiers_load_with_walk_keys() -> void:
+	UnitSilhouettes.reset_models()
+	for set_id in UnitSilhouettes.SET_COUNT:
+		assert_true(UnitSilhouettes.can_walk(set_id), "набір %d" % set_id)
+		for type_id: int in [0, 1]:
+			var m: ArrayMesh = UnitSilhouettes._own_model(type_id, set_id)
+			var verts: int = (m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var keys: PackedVector3Array = m.get_meta(UnitSilhouettes.WALK_META, PackedVector3Array())
+			assert_eq(keys.size(), verts * UnitSilhouettes.WALK_SHAPES.size(), "тип %d набору %d: чотири ключі на вершину" % [type_id, set_id])
+			assert_false(UnitSilhouettes.walks(m), "тип %d набору %d: сітка спокою без каналів ходи" % [type_id, set_id])
