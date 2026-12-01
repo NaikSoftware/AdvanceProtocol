@@ -185,42 +185,48 @@ falls back to the box placeholder, so a model may land one type at a time.
   swinging through (knee bent, foot lifted), `walk2` right heel strike, `walk3` the mirror of
   `walk1`. A target holds POSITION deltas only, in the figure's model space (1.8 m = 0.225, front
   −Z, X to the figure's right); the normals stay the rest ones. Only the legs bend, at hip, knee
-  and ankle, from textbook gait angles (hip +25° to −10°, knee 5° at heel strike to 60° in the
-  swing). Torso, arms, rifle and tube move only with one vertical shift of the whole figure per
-  key, the pelvis following the legs: at most 2 cm down at heel strike, where a heel may stay up
-  to 4 cm off the ground, and up to 3.4 cm up where the rest stance stands lower than a walking
-  leg. One gait cycle covers a stride (the feet's fore-and-aft gap at both heel strikes) of
-  0.1805 units in set 0, 0.1919 in set 1 and 0.1806 in set 2. The rest mesh is the standing figure
-  byte for byte: `tools/blender/units/walk.py` appends the targets to the exported GLB (`figure.py`
-  runs it after its export), and `walk.py --check <unit>` compares the base primitive, material
-  and atlas with a git ref (`main` by default). The crouch, the kneel and the fallen carry no
-  targets. Godot 4.7 imports a target as a blend shape whose array holds absolute positions
-  (base plus delta), aligned to the imported surface's own vertex order, which is not the GLB's: the delta
-  of vertex `i` is the blend shape's `ARRAY_VERTEX[i]` minus the surface's.
+  and ankle, from textbook gait angles: hip +25° to −10° (× 0.85 in sets 0 and 1, whose legs
+  would otherwise drop the figure more than 5 cm at heel strike), knee 5° at heel strike and 60° in
+  the swing. Every key stands on the ground: at heel strike the striking heel and the trailing toe
+  are both down (the trailing knee bends until they are), at mid-stance the stance foot, and the
+  swing foot is lifted 9–14 cm. The pelvis follows the legs, so torso, arms, hands, rifle and tube
+  move only with one vertical shift of the whole figure per key, at most 5 cm: down 2.6–4.8 cm at
+  heel strike, within about 1 cm of the rest height at mid-stance. Hands and pouches fused to a
+  thigh stay with the body. One gait cycle covers a stride (the feet's fore-and-aft gap at both heel
+  strikes) of 0.166 units in set 0, 0.173 in set 1 and 0.175 in set 2. The rest mesh is the
+  standing figure byte for byte: `tools/blender/units/walk.py` appends the targets to the exported
+  GLB (`figure.py` runs it after its export). `walk.py --check <unit>` compares the base
+  primitive, material and atlas with the GLBs of the commit before the walk came in, and checks
+  ground contact, alternating legs, the lifted swing foot and the rigid upper body; `--selftest`
+  shows each of those rules failing on keys broken the way it guards against. The crouch, the
+  kneel and the fallen carry no targets. Godot 4.7 imports a target as a blend shape whose array
+  holds absolute positions (base plus delta), aligned to the imported surface's own vertex order,
+  which is not the GLB's: the delta of vertex `i` is the blend shape's `ARRAY_VERTEX[i]` minus
+  the surface's.
 - **Walking at runtime.** A set whose plain soldier has no `walk0`–`walk3` targets does not walk at
   all (its crouchers stay crouched). There is no skeleton and no extra draw call. On load
   `UnitSilhouettes` finds the targets by name and keeps their deltas with the mesh (delta = key −
-  base, read from Godot's own arrays as the walk cycle above says); a key whose vertex count
-  differs from the base is an error. A squad's or gun crew's walking mesh carries each vertex's
-  four keys in `CUSTOM0`–`CUSTOM2` (RGBA float, 4 × xyz in a row: key 0 = `CUSTOM0.xyz`,
-  key 1 = `CUSTOM0.w` + `CUSTOM1.xy`, key 2 = `CUSTOM1.zw` + `CUSTOM2.x`, key 3 = `CUSTOM2.yzw`),
-  turned with the figure like its normals, and the slot's phase offset in `CUSTOM3.r`. The
-  offsets are `UnitSilhouettes.WALK_PHASE` (0, 0.625, 0.25, 0.875; crews take the first two), so
-  any two slots are at least a quarter step apart and no one walks in step or in mirror step.
-  `unit_model.gdshader` blends the keys cyclically (Catmull-Rom) at phase
-  `travel / walk_stride + offset` and adds them times the `walk` instance uniform.
-  `walk_stride` is `UnitView.WALK_STRIDE`, the travel per full cycle: 0.8 tile. That is about 2.1
-  cycles (4 steps) a second at squad pace, a brisk walk, and about 1 cycle a second for a gun crew.
-  The cycle without foot skating is 0.18–0.19 tile, about 9 cycles a second at `MOVE_TIME_SCALE`,
-  which flickers, so the feet skate; at 0.5 the legs patter at nearly 7 steps a second. `walk` is the share of cruise
-  speed, following the move's acceleration and braking. It is set only on a walking unit's node
-  inside `move_along`, and it is exactly 0 when the move ends; replays use `move_along`, so they
-  walk too. While walking, every figure stands: the crouched slots and the crew's kneeler take the
-  plain soldier. Every figure faces the move with no per-slot turn. When the move ends the unit is back on the very
-  same rest mesh, which has no walk channels. Vehicles and rest meshes carry no walk channels and
-  never get `walk`. The shader reads `CUSTOM` only inside `if (walk > 0.0)`, so on either renderer
-  nothing reads a missing attribute. A rest frame is pixel-identical to the shader without walking
-  on Mobile and `gl_compatibility`.
+  base, read from Godot's own arrays as the walk cycle above says); a key whose vertex count differs
+  from the base is an error. A squad's or gun crew's walking mesh carries each vertex's four keys in
+  `CUSTOM0`–`CUSTOM2` (RGBA float, 4 × xyz in a row: key 0 = `CUSTOM0.xyz`, key 1 = `CUSTOM0.w` +
+  `CUSTOM1.xy`, key 2 = `CUSTOM1.zw` + `CUSTOM2.x`, key 3 = `CUSTOM2.yzw`), turned with the figure
+  like its normals, and the slot's phase offset in `CUSTOM3.r`. The offsets are
+  `UnitSilhouettes.WALK_PHASE` (0, 0.625, 0.25, 0.875; crews take the first two), so any two slots
+  are at least a quarter step apart and no one walks in step or in mirror step.
+  `unit_model.gdshader` blends the keys cyclically (Catmull-Rom) at phase `travel / walk_stride +
+  offset` and adds them times the `walk` instance uniform. `walk_stride` is `UnitView.WALK_STRIDE`,
+  the travel per full cycle: 0.8 tile. That is about 2.1 cycles (4 steps) a second at squad pace, a
+  brisk walk, and about 1 cycle a second for a gun crew. The cycle without foot skating is 0.17–0.18
+  tile, about 10 cycles a second at `MOVE_TIME_SCALE`, which flickers, so the feet skate; at 0.5 the
+  legs patter at nearly 7 steps a second. `walk` is the share of cruise speed, following the move's
+  acceleration and braking. It is set only on a walking unit's node inside `move_along`, and it is
+  exactly 0 when the move ends; replays use `move_along`, so they walk too. While walking, every
+  figure stands: the crouched slots and the crew's kneeler take the plain soldier. Every figure
+  faces the move with no per-slot turn. When the move ends the unit is back on the very same rest
+  mesh, which has no walk channels. Vehicles and rest meshes carry no walk channels and never get
+  `walk`. The shader reads `CUSTOM` only inside `if (walk > 0.0)`, so on either renderer nothing
+  reads a missing attribute. A rest frame is pixel-identical to the shader without walking on Mobile
+  and `gl_compatibility`.
 - **Soldier tones.** Slot 0's cloth is plain olive, uniform and helmet (153, 147, 93), plate
   carrier (118, 113, 61), up-facing cloth at 0.7 (no hot helmets and shoulders), roughness 0.95
   and a weak specular (0.2), gloves, boots and rifle dark: a middle-value olive that renders at
