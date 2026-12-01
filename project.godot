@@ -20,6 +20,7 @@ run/low_processor_mode=true
 SettingsService="*res://game/autoload/settings_service.gd"
 MatchService="*res://game/autoload/match_service.gd"
 SceneRouter="*res://game/autoload/scene_router.gd"
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
@@ -28,6 +29,10 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation="landscape"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 [input_devices]
 
