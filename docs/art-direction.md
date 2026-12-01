@@ -185,18 +185,24 @@ falls back to the box placeholder, so a model may land one type at a time.
   swinging through (knee bent, foot lifted), `walk2` right heel strike, `walk3` the mirror of
   `walk1`. A target holds POSITION deltas only, in the figure's model space (1.8 m = 0.225, front
   −Z, X to the figure's right); the normals stay the rest ones. Only the legs bend, at hip, knee
-  and ankle, from textbook gait angles (hip +25° to −10°, knee 5° at heel strike to 60° in the
-  swing). Torso, arms, rifle and tube move only with one vertical shift of the whole figure per
-  key, the pelvis following the legs: at most 2 cm down at heel strike, where a heel may stay up
-  to 4 cm off the ground, and up to 3.4 cm up where the rest stance stands lower than a walking
-  leg. One gait cycle covers a stride (the feet's fore-and-aft gap at both heel strikes) of
-  0.1805 units in set 0, 0.1919 in set 1 and 0.1806 in set 2. The rest mesh is the standing figure
-  byte for byte: `tools/blender/units/walk.py` appends the targets to the exported GLB (`figure.py`
-  runs it after its export), and `walk.py --check <unit>` compares the base primitive, material
-  and atlas with a git ref (`main` by default). The crouch, the kneel and the fallen carry no
-  targets. Godot 4.7 imports a target as a blend shape whose array holds absolute positions
-  (base plus delta), aligned to the imported surface's own vertex order, which is not the GLB's: the delta
-  of vertex `i` is the blend shape's `ARRAY_VERTEX[i]` minus the surface's.
+  and ankle, from textbook gait angles: hip +25° to −10° (× 0.85 in sets 0 and 1, whose legs
+  would otherwise drop the figure more than 5 cm at heel strike), knee 5° at heel strike and 60° in
+  the swing. Every key stands on the ground: at heel strike the striking heel and the trailing toe
+  are both down (the trailing knee bends until they are), at mid-stance the stance foot, and the
+  swing foot is lifted 9–14 cm. The pelvis follows the legs, so torso, arms, hands, rifle and tube
+  move only with one vertical shift of the whole figure per key, at most 5 cm: down 2.6–4.8 cm at
+  heel strike, within about 1 cm of the rest height at mid-stance. Hands and pouches fused to a
+  thigh stay with the body. One gait cycle covers a stride (the feet's fore-and-aft gap at both heel
+  strikes) of 0.166 units in set 0, 0.173 in set 1 and 0.175 in set 2. The rest mesh is the
+  standing figure byte for byte: `tools/blender/units/walk.py` appends the targets to the exported
+  GLB (`figure.py` runs it after its export). `walk.py --check <unit>` compares the base
+  primitive, material and atlas with the GLBs of the commit before the walk came in, and checks
+  ground contact, alternating legs, the lifted swing foot and the rigid upper body; `--selftest`
+  shows each of those rules failing on keys broken the way it guards against. The crouch, the
+  kneel and the fallen carry no targets. Godot 4.7 imports a target as a blend shape whose array
+  holds absolute positions (base plus delta), aligned to the imported surface's own vertex order,
+  which is not the GLB's: the delta of vertex `i` is the blend shape's `ARRAY_VERTEX[i]` minus
+  the surface's.
 - **Soldier tones.** Slot 0's cloth is plain olive, uniform and helmet (153, 147, 93), plate
   carrier (118, 113, 61), up-facing cloth at 0.7 (no hot helmets and shoulders), roughness 0.95
   and a weak specular (0.2), gloves, boots and rifle dark: a middle-value olive that renders at
