@@ -31,7 +31,7 @@ own result before anyone else does.
 <sources_in_order>
 1. **CC0 scans and materials** — ambientCG, Poly Haven, other CC0 libraries. Licence checked and
    recorded with the URL. Modify freely: recolour, re-scale to real size, combine, mask.
-2. **Baking in Blender** (`-b` only): AO, curvature and edge masks from the mesh, procedural
+2. **Baking in Blender** (`-b --factory-startup` only): AO, curvature and edge masks from the mesh, procedural
    weathering driven by those masks, high-to-low detail onto the shipped low-poly mesh.
 3. **agy image generation** for bitmaps no CC0 source has (`agy --model`, one image per call; see
    memory on permissions and model choice). Every output is vetted by eye; prompts state real

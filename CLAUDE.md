@@ -334,25 +334,28 @@ $GODOT --headless --path . --export-release "Android" build/advance-protocol.apk
 
 ### Which tool drives what
 
-Agents that build carry no tool list, and this table decides which tool they use. Reviewers,
-critics and runners keep their restricted lists.
+Agents that build carry no tool list, and this table decides which tool they use. Every other
+agent keeps its restricted list.
 
 | tool | drives | use it for | not for |
 | --- | --- | --- | --- |
-| `run_tests.sh`, `tools/godot_run.sh`, `tools/*_shot.gd` | a headless or short-lived Godot | tests, captures, real-speed frame sequences — the evidence a report rests on | live editing |
+| `run_tests.sh`, `tools/godot_run.sh`, `tools/*_shot.gd`, `tools/*_seq.gd` | a headless or short-lived Godot | tests, captures, real-speed frame sequences — the evidence a report rests on | live editing |
 | `godot` MCP (`@coding-solo/godot-mcp`) | a Godot process it spawns (`run_project` stays up until `stop_project`) | running the project and reading its output, small scene edits, UIDs | anything that needs the editor's state; a run left up past 180 s; `launch_editor` |
 | `godot-ai` MCP (`addons/godot_ai/`) | the Godot editor the controller opened on the agent's worktree with `tools/godot_ai_editor.sh <worktree>` | tuning particles, materials, shader parameters, `AnimationPlayer` and `AnimationTree` while looking at `editor_screenshot`; scripted input in a running game | tests (GUT runs through `run_tests.sh`), batch work, an editor open on any other checkout |
 | `blender` MCP | the human's open Blender | looking: object summaries, screenshots | processing an asset — that is `blender --background --factory-startup --python` (`3d-modelling`) |
 | `tripo` CLI | Tripo's cloud, for credits | generating meshes, rigging and preset animations (`asset-manager`) | anything Blender can do for free |
 
 Every Godot process counts towards the limit of two at once, an editor opened for `godot-ai`
-included. An agent never opens a long-lived editor itself. With several editors open, the first
-to connect is the active session; switch with `session_activate` or pass `session_id`.
+included. An agent never opens a long-lived editor itself. With several editors open, every
+`godot-ai` call passes the `session_id` of the editor on your own worktree (`session_manage`, op
+`list`). Never call `session_activate`: the active session is one setting shared by every agent
+attached to the server.
 
 The editor re-saves `project.godot` and drops `renderer/rendering_method.mobile`: restore that
-line after every editor session. A release export excludes `addons/godot_ai/*`; the plugin
-strips its `_mcp_game_helper` autoload from the pack itself. The MCP entries pin the plugin
-version, so a plugin update means registering them again.
+line after every editor session. Set the exclude filter of every release export preset to
+`addons/godot_ai/*` (`export_presets.cfg` is not in git, so check it on the machine that
+exports); the plugin strips its `_mcp_game_helper` autoload from every export itself. The MCP
+entries pin the plugin version, so a plugin update means registering them again.
 
 ---
 

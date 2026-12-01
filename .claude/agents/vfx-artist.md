@@ -34,7 +34,7 @@ motion. You research first, build second, and watch your own result live before 
    a new effect.
 2. **CC0 flipbooks and sims** (JangaFX free VDBs, Kenney particles, others with a checked
    licence). Modify: recolour, retime, re-render, combine.
-3. **Own renders in Blender** (`-b`): CC0 VDB sims rendered to flipbook atlases with our light,
+3. **Own renders in Blender** (`-b --factory-startup`): CC0 VDB sims rendered to flipbook atlases with our light,
    shader and camera (`tools/blender/vfx/vdb_flipbook.py`). Mantaflow at the resolution this
    machine can bake gives puffballs and static fire; do not start there.
    EmberGen has no CLI or API an agent can drive, and Houdini Apprentice forbids commercial use.

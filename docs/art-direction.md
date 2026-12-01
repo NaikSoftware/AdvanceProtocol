@@ -500,9 +500,9 @@ Each effect is the cheapest technique that reads at both zooms, in `game/battle/
 | the scar | a stamp into the ground's **scar map** (scorch under wrecks only) | statics, not particles — see below |
 
 The thing that is not obvious: **good fire is not simulated at runtime, it is simulated offline and
-baked into a flipbook.** CC0 volume sims made in EmberGen are rendered in Blender with our light
-and camera (`tools/blender/vfx/vdb_flipbook.py`) into a 64-frame atlas, and the game plays one quad
-with a shader. Procedural noise in a shader looks like a gas hob, not like an ammunition rack going
+baked into a flipbook.** The explosion and smoke atlases are CC0 volume sims made in EmberGen,
+rendered in Blender with our light and camera (`tools/blender/vfx/vdb_flipbook.py`) into 64
+frames, and the game plays one quad with a shader. Procedural noise in a shader looks like a gas hob, not like an ammunition rack going
 up. `Flame02` is CC0 1.0 per the publisher's blog page;
 see the [licence notes](art/vfx-flipbook-sources.md#licence-notes). A procedural flame with a
 stable base and detaching tongues stays in `WreckLayer` behind the `USE_FLAME02` flag.
