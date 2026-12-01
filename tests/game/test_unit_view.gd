@@ -2041,6 +2041,7 @@ func test_a_walking_unit_whose_mesh_has_no_walk_channels_gets_no_amplitude() -> 
 	var tween: Tween = view.move_along(path, 0.1).get_object()
 	var crossed: int = 0
 	var last_built: int = view._built_face
+	var walked: bool = false
 	while tween.is_running():
 		tween.custom_step(1.0 / 60.0)
 		view._process(1.0 / 60.0)
@@ -2048,10 +2049,12 @@ func test_a_walking_unit_whose_mesh_has_no_walk_channels_gets_no_amplitude() -> 
 			crossed += 1
 			last_built = view._built_face
 		if view._walking:
+			walked = true
 			assert_false(UnitSilhouettes.walks(hull.mesh), "передумова: сітка без каналів ходи")
 			assert_eq(_walk_amp(hull), 0.0)
 			assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0)
 	assert_gte(crossed, 2, "передумова: поворот перетнув сходинки")
+	assert_true(walked, "передумова: юніт справді йшов")
 
 
 ## Перемотка повтору (WALK_FADE_TO і швидше): амплітуда й так нуль, тож відділення лишається на сітці спокою, а не
