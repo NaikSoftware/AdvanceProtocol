@@ -202,8 +202,8 @@ static func build(type_id: int, set_id: int = 0) -> Node3D:
 ## Той самий силует, але корпус, башта, ствол, ходова й фігури відділення — один меш `Hull` з
 ## кольорами у вершинах (однаковими для всіх власників):
 ## один виклик малювання й один у тіні замість трьох-п'яти на юніт (§8). `standing` — скільки
-## фігур стоїть; `drones` — скільки з них несе трубу дрона.
-static func build_merged(type_id: int, standing: int = -1, set_id: int = 0, drones: int = 0, layout: int = 0, travel: bool = false) -> Node3D:
+## фігур стоїть; `drones` — скільки з них несе трубу дрона; `walk` — розрахунок гармати йде (`crew_mesh`).
+static func build_merged(type_id: int, standing: int = -1, set_id: int = 0, drones: int = 0, layout: int = 0, travel: bool = false, walk: bool = false) -> Node3D:
 	var hull := MeshInstance3D.new()
 	hull.name = "Hull"
 	# `travel`: гармата на мосту — у похідному положенні (станини зведені), якщо модель такого вигляду є
@@ -219,7 +219,7 @@ static func build_merged(type_id: int, standing: int = -1, set_id: int = 0, dron
 			hull.material_override = _merged_mat()
 	var out := Node3D.new()
 	out.add_child(hull)
-	var crew_m: ArrayMesh = crew_mesh(type_id, set_id, travel)
+	var crew_m: ArrayMesh = crew_mesh(type_id, set_id, travel, walk)
 	if crew_m != null:
 		# Розрахунок — окремий вузол зі своїм матеріалом: атлас бійця не дістати з атласу гармати. Це один виклик
 		# малювання зверху на гармату, а не на бійця.
@@ -245,24 +245,26 @@ static func _merged_mat() -> StandardMaterial3D:
 ## Труб дрона на відділенні стільки, скільки дронів лишилось (§3.9, число публічне), і несуть їх
 ## перші стоячі місця — вони падають останніми; решта — простий боєць (`PLAIN_FIGURE`). Модель із
 ## трубою має той самий атлас, що й простий боєць, тож обидва малює її матеріал одним викликом.
-## Ключ кешу злитих мешів (merged_mesh): набір, тип, стоячі, труби, розкладка, напрям.
-static func _merged_key(type_id: int, standing: int, set_id: int, drones: int, layout: int, face: int) -> String:
+## Ключ кешу злитих мешів (merged_mesh): набір, тип, стоячі, труби, розкладка, напрям, хода.
+static func _merged_key(type_id: int, standing: int, set_id: int, drones: int, layout: int, face: int, walk: bool = false) -> String:
 	var has_figures: bool = (spec(type_id, set_id).extras as Array).has(&"figures")
 	var up: int = _FIGURE_SLOTS.size() if standing < 0 else clampi(standing, 0, _FIGURE_SLOTS.size())
 	var model: ArrayMesh = model_mesh(type_id, set_id)
 	var plain: ArrayMesh = model_mesh(PLAIN_FIGURE, set_id) if model != null else null
 	var tubes: int = clampi(drones, 0, up) if plain != null and plain != model else 0
-	return "%d:%d:%s:%d:%d:%d:%d" % [_resolved_set(type_id, set_id), type_id, "model" if model != null else "box", up if has_figures else 0, tubes, layout, face if has_figures else 0]
+	return "%d:%d:%s:%d:%d:%d:%d:%s" % [_resolved_set(type_id, set_id), type_id, "model" if model != null else "box", up if has_figures else 0, tubes, layout, face if has_figures else 0, walk and has_figures and unit_walks(type_id, set_id)]
 
 
 ## Чи меш уже злитий (кеш merged_mesh): тоді виклик нічого не будує.
-static func merged_cached(type_id: int, standing: int, set_id: int, drones: int, layout: int, face: int) -> bool:
-	return _merged_meshes.has(_merged_key(type_id, standing, set_id, drones, layout, face))
+static func merged_cached(type_id: int, standing: int, set_id: int, drones: int, layout: int, face: int, walk: bool = false) -> bool:
+	return _merged_meshes.has(_merged_key(type_id, standing, set_id, drones, layout, face, walk))
 
 
 ## `face` — напрям відділення (0–7): меш будується у світових осях (вузол відділення повертають назад), і в
-## неї вписаний поворот самих фігур.
-static func merged_mesh(type_id: int, standing: int = -1, set_id: int = 0, drones: int = 0, layout: int = 0, face: int = 0) -> ArrayMesh:
+## неї вписаний поворот самих фігур. `walk` — сітка ходи: усі стоять (пригнуті місця беруть простого бійця),
+## дивляться в бік руху без сталого повороту місця і несуть ключі ходи з фазою свого місця (`WALK_PHASE`).
+## Боєць без ключів ходи не йде: тоді й запит ходи віддає сітку спокою.
+static func merged_mesh(type_id: int, standing: int = -1, set_id: int = 0, drones: int = 0, layout: int = 0, face: int = 0, walk: bool = false) -> ArrayMesh:
 	var has_figures: bool = (spec(type_id, set_id).extras as Array).has(&"figures")
 	var up: int = _FIGURE_SLOTS.size() if standing < 0 else clampi(standing, 0, _FIGURE_SLOTS.size())
 	var model: ArrayMesh = model_mesh(type_id, set_id)
@@ -270,7 +272,8 @@ static func merged_mesh(type_id: int, standing: int = -1, set_id: int = 0, drone
 		return model
 	var plain: ArrayMesh = model_mesh(PLAIN_FIGURE, set_id) if model != null else null
 	var tubes: int = clampi(drones, 0, up) if plain != null and plain != model else 0
-	var key: String = _merged_key(type_id, standing, set_id, drones, layout, face)
+	walk = walk and has_figures and unit_walks(type_id, set_id)
+	var key: String = _merged_key(type_id, standing, set_id, drones, layout, face, walk)
 	if _merged_meshes.has(key):
 		return _merged_meshes[key]
 	if model != null:
@@ -279,16 +282,20 @@ static func merged_mesh(type_id: int, standing: int = -1, set_id: int = 0, drone
 		var with_tube: Array[Transform3D] = []
 		var bare: Array[Transform3D] = []
 		var crouched: Array[Transform3D] = []
+		var tube_phase: Array[float] = []
+		var bare_phase: Array[float] = []
 		for i in up:
-			var xf: Transform3D = model_figure_transform(i, layout, deg_to_rad(UnitView._degrees_for_facing(face)))
+			var xf: Transform3D = model_figure_transform(i, layout, deg_to_rad(UnitView._degrees_for_facing(face)), not walk)
 			if i < tubes:
 				with_tube.append(xf)
-			elif crouch != null and CROUCH_SLOTS.has(i):
+				tube_phase.append(WALK_PHASE[i])
+			elif crouch != null and CROUCH_SLOTS.has(i) and not walk:
 				crouched.append(xf)
 			else:
 				bare.append(xf)
+				bare_phase.append(WALK_PHASE[i])
 		# Без жодного стоячого — порожній меш: вузол знищеного відділення нічого не малює.
-		_merged_meshes[key] = _merge_parts([[model, with_tube], [bare_mesh, bare], [crouch, crouched]]) if up > 0 else ArrayMesh.new()
+		_merged_meshes[key] = _merge_parts([[model, with_tube, tube_phase], [bare_mesh, bare, bare_phase], [crouch, crouched]], walk) if up > 0 else ArrayMesh.new()
 		return _merged_meshes[key]
 	var root := build(type_id, set_id)
 	var pieces: Array[Array] = []  ## [масиви меша, перетворення, колір]
@@ -342,27 +349,30 @@ static func _crew_box() -> BoxMesh:
 ## Двоє бійців розрахунку гармати одним мешем (рядок `crew`): справжній боєць набору (`PLAIN_FIGURE`, ступні на землі,
 ## 1,8 м, без масштабування), поки є його модель, інакше коробка-фігура. Другий боєць — у присіді (як заряджаючий), коли
 ## набір його має: стоячі з гвинтівками разом читались двома стрілками. Меш має атлас бійця, тож малюється його
-## матеріалом. Кеш — за гарматою й розв'язаним набором бійця: набір без власного бійця бере набір 0.
-static func crew_mesh(type_id: int, set_id: int = 0, travel: bool = false) -> ArrayMesh:
+## матеріалом. Кеш — за гарматою й розв'язаним набором бійця: набір без власного бійця бере набір 0. `walk` — гармата
+## їде: обидва стоять, дивляться вперед, як вона, і несуть ключі ходи (як у `merged_mesh`).
+static func crew_mesh(type_id: int, set_id: int = 0, travel: bool = false, walk: bool = false) -> ArrayMesh:
 	var crew: Array = crew_rows(type_id, set_id, travel)
 	if crew.is_empty():
 		return null
-	var key := "crew:%d:%d:%d:%s:%s" % [_resolved_set(type_id, set_id), type_id, _resolved_set(PLAIN_FIGURE, set_id), has_model(PLAIN_FIGURE, set_id), travel]
+	walk = walk and unit_walks(type_id, set_id)
+	var key := "crew:%d:%d:%d:%s:%s:%s" % [_resolved_set(type_id, set_id), type_id, _resolved_set(PLAIN_FIGURE, set_id), has_model(PLAIN_FIGURE, set_id), travel, walk]
 	if _merged_meshes.has(key):
 		return _merged_meshes[key]
 	var soldier: ArrayMesh = model_mesh(PLAIN_FIGURE, set_id)
 	var xfs: Array[Transform3D] = []
 	for c: Vector3 in crew:
-		xfs.append(_crew_transform(c, 0.0 if soldier != null else FIGURE_SIZE.y * 0.5))
+		xfs.append(_crew_transform(Vector3(c.x, c.y, 0.0) if walk else c, 0.0 if soldier != null else FIGURE_SIZE.y * 0.5))
 	var parts: Array = []
 	if soldier == null:
 		parts.append([_crew_box(), xfs])
 	else:
-		var kneel: ArrayMesh = crouch_mesh(set_id)
+		var kneel: ArrayMesh = null if walk else crouch_mesh(set_id)
 		for i in xfs.size():
 			var one: Array[Transform3D] = [xfs[i]]
-			parts.append([kneel if i == 1 and kneel != null else soldier, one])
-	var built: Array = _merge_arrays(parts)
+			var phase: Array[float] = [WALK_PHASE[i]]
+			parts.append([kneel if i == 1 and kneel != null else soldier, one, phase])
+	var built: Array = _merge_arrays(parts, walk)
 	var a: Array = built[0]
 	# Маски колеса й гусениці та вісь UV2 — для техніки: боєць їх не має й крутитись не мусить.
 	var n: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
@@ -439,10 +449,11 @@ static func figure_transform(i: int, standing: bool, layout: int = 0) -> Transfo
 
 
 ## Стоячий боєць-модель на місці `i` розкладки `layout` (ступні моделі на y = 0) у тій самій системі;
-## `face_yaw` — напрям відділення: місце в світі стале, повертається лише фігура.
-static func model_figure_transform(i: int, layout: int = 0, face_yaw: float = 0.0) -> Transform3D:
+## `face_yaw` — напрям відділення: місце в світі стале, повертається лише фігура. Без `slot_yaw` боєць дивиться
+## точно в напрям відділення: у ході сталий поворот місця дав би ходу боком.
+static func model_figure_transform(i: int, layout: int = 0, face_yaw: float = 0.0, slot_yaw: bool = true) -> Transform3D:
 	var s: Vector3 = _slot(layout, i)
-	return Transform3D(Basis(Vector3.UP, s.z + face_yaw), Vector3(s.x, 0.05, s.y))
+	return Transform3D(Basis(Vector3.UP, (s.z if slot_yaw else 0.0) + face_yaw), Vector3(s.x, 0.05, s.y))
 
 
 ## Розкладки місць — у світі, не в системі відділення: камера не обертається, тож місця розставлені вздовж
@@ -702,6 +713,11 @@ static func warm(type_id: int, set_id: int) -> void:
 	if (spec(type_id, set_id).extras as Array).has(&"figures") or spec(type_id, set_id).has("crew"):
 		model_mesh(PLAIN_FIGURE, set_id)
 		crouch_mesh(set_id)
+	# Розрахунок у ході — для обох положень гармати: інакше перший хід зливав би його посеред кадру. Сітки ходи
+	# відділень залежать від розкладки й гріються з виглядом (UnitView._warm_faces).
+	if spec(type_id, set_id).has("crew"):
+		crew_mesh(type_id, set_id, false, true)
+		crew_mesh(type_id, set_id, true, true)
 
 
 ## Для тестів: лише ці меші, решта — коробки, хай що лежить на диску. Ключ — тип (набір 0)
@@ -753,6 +769,12 @@ static func _load_model(path: String, lods: bool = true) -> ArrayMesh:
 			built[1] = _lod_cache[path]
 		out = _surface_mesh(built)
 		out.surface_set_material(0, mi.get_active_material(0))
+		# Ключі ходи (морф-цілі `walk0..3`) — у мету, повернуті вузлом, як вершини: сітка спокою лишається без каналів
+		# ходи, а злиття сіток ходи бере їх звідти, не перечитуючи морф-цілей.
+		if mi.mesh is ArrayMesh and not _walk_shape_ids(mi.mesh as ArrayMesh).is_empty():
+			var keys: PackedVector3Array = _walk_keys(mi.mesh, (mi.mesh.surface_get_arrays(0) as Array)[Mesh.ARRAY_VERTEX])
+			if not keys.is_empty():
+				out.set_meta(WALK_META, Transform3D(xf.basis, Vector3.ZERO) * keys)
 	root.free()
 	return out
 
@@ -779,7 +801,7 @@ static var _lod_cache: Dictionary = {}
 static func _surface_mesh(built: Array) -> ArrayMesh:
 	var lods: Dictionary = built[1]
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, built[0], [], lods)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, built[0], [], lods, _WALK_FORMAT if (built[0] as Array)[Mesh.ARRAY_CUSTOM0] != null else 0)
 	if not lods.is_empty():
 		mesh.set_meta(LOD_META, lods)
 	return mesh
@@ -1101,13 +1123,15 @@ static func _pick_twin(points: PackedVector3Array, twins: Array[Array], nrm: Pac
 ## Копії мешів в одну поверхню з усіма атрибутами: дотичні й UV2 потрібні карті нормалей, гусеницям і
 ## колесам. `parts` — пари [меш, Array[Transform3D]]. Так відділення збирає в одну
 ## поверхню бійців із трубою й без неї (їхні GLB мають один атлас, тож і матеріал один).
-static func _merge_parts(parts: Array) -> ArrayMesh:
-	return _surface_mesh(_merge_arrays(parts))
+static func _merge_parts(parts: Array, walk: bool = false) -> ArrayMesh:
+	return _surface_mesh(_merge_arrays(parts, walk))
 
 
 ## Масиви злитої поверхні й її рівні: рівень злиття — рівні копій, зсунуті на їхнє місце в буфері. Частина
-## без такого рівня бере свій найгрубший, а без жодного — повні індекси.
-static func _merge_arrays(parts: Array) -> Array:
+## без такого рівня бере свій найгрубший, а без жодного — повні індекси. З `walk` поверхня несе ключі ходи
+## (`_walk_keys`), повернуті з копією, як нормалі, і фазу копії — третій елемент частини, Array[float] поряд із
+## перетвореннями (без нього 0); копія без ключів стоїть (нулі). Без жодних ключів каналів ходи нема зовсім.
+static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var t := PackedFloat32Array()
@@ -1115,6 +1139,9 @@ static func _merge_arrays(parts: Array) -> Array:
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
 	var idx := PackedInt32Array()
+	var wk := PackedVector3Array()  ## 4 ключі на вершину
+	var wp := PackedFloat32Array()  ## фаза на вершину
+	var any_keys: bool = false
 	var copies: Array = []  ## [індекси джерела, його рівні, зсув копії в буфері]
 	var tangents: bool = true
 	for part: Array in parts:
@@ -1130,8 +1157,21 @@ static func _merge_arrays(parts: Array) -> Array:
 		var su2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
 		var si: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(count))
 		tangents = tangents and st.size() == count * 4
-		for xf: Transform3D in part[1] as Array[Transform3D]:
+		var keys: PackedVector3Array = _walk_keys(part[0] as Mesh, sv) if walk else PackedVector3Array()
+		any_keys = any_keys or not keys.is_empty()
+		var phases: Array = part[2] if part.size() > 2 else []
+		for copy in (part[1] as Array).size():
+			var xf: Transform3D = part[1][copy]
 			var base: int = v.size()
+			if walk:
+				# Зсув — вектор, як нормаль: повертається з копією без перенесення й без нормалізації, усім масивом разом.
+				var turned := PackedVector3Array()
+				turned.resize(count * WALK_SHAPES.size())
+				wk.append_array(Transform3D(xf.basis, Vector3.ZERO) * keys if not keys.is_empty() else turned)
+				var phase := PackedFloat32Array()
+				phase.resize(count)
+				phase.fill(phases[copy] if copy < phases.size() else 0.0)
+				wp.append_array(phase)
 			for i in count:
 				v.append(xf * sv[i])
 				n.append((xf.basis * sn[i]).normalized())
@@ -1177,7 +1217,88 @@ static func _merge_arrays(parts: Array) -> Array:
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
+	if any_keys:
+		# 12 чисел вершини лягають у CUSTOM0..2 по чотири підряд, фаза — у CUSTOM3 (формат `_WALK_FORMAT`). Картинка
+		# 3 × N пікселів RGBAF лежить у пам'яті рівно як ці 12 чисел на рядок, тож стовпець c — це канал c, і вирізає
+		# його рушій: цикл по вершинах у GDScript утричі здорожчив би злиття сітки ходи.
+		var img := Image.create_from_data(3, v.size(), false, Image.FORMAT_RGBAF, wk.to_byte_array())
+		for ch in 3:
+			arrays[Mesh.ARRAY_CUSTOM0 + ch] = img.get_region(Rect2i(ch, 0, 1, v.size())).get_data().to_float32_array()
+		arrays[Mesh.ARRAY_CUSTOM3] = wp
 	return [arrays, levels]
+
+
+## Хода бійців (docs/art-direction.md, «Unit models»): GLB бійця, що ходить, несе морф-цілі `walk0..3` — чотири
+## ключі одного циклу ходи (два кроки), зсуви ніг в одиницях моделі. Скелета нема: злиті сітки ходи несуть ключі
+## кожної вершини в CUSTOM0..2 і фазу місця в CUSTOM3, а шейдер змішує їх за пройденим шляхом (unit_model.gdshader).
+const WALK_SHAPES: Array[StringName] = [&"walk0", &"walk1", &"walk2", &"walk3"]
+## Зсув фази циклу кожного місця (і бійця розрахунку): за модулем пів циклу (крок) місця розходяться щонайменше на
+## чверть кроку, тож ніхто не йде в ногу, ні в дзеркальну ногу з сусідом.
+const WALK_PHASE: Array[float] = [0.0, 0.625, 0.25, 0.875]
+## Ключ мети завантаженої моделі бійця з ключами ходи (PackedVector3Array, як `_walk_keys`).
+const WALK_META: StringName = &"unit_walk_keys"
+const _WALK_FORMAT: int = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) \
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) \
+		| (Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
+
+
+## Сітка несе канали ходи (злита сітка ходи відділення чи розрахунку).
+static func walks(mesh: Mesh) -> bool:
+	return mesh is ArrayMesh and mesh.get_surface_count() > 0 and ((mesh as ArrayMesh).surface_get_format(0) & Mesh.ARRAY_FORMAT_CUSTOM0) != 0
+
+
+## Простий боєць набору має ключі ходи: без них ніхто з набору не йде (решта стоїть, як раніше).
+static func can_walk(set_id: int) -> bool:
+	var m: ArrayMesh = model_mesh(PLAIN_FIGURE, set_id)
+	return m != null and (m.has_meta(WALK_META) or not _walk_shape_ids(m).is_empty())
+
+
+## Юніт іде ногами: відділення з моделлю чи гармата з розрахунком, коли боєць набору має ключі ходи.
+static func unit_walks(type_id: int, set_id: int) -> bool:
+	var s: Dictionary = spec(type_id, set_id)
+	var men: bool = ((s.extras as Array).has(&"figures") and model_mesh(type_id, set_id) != null) or s.has("crew")
+	return men and can_walk(set_id)
+
+
+## Номери морф-цілей `walk0..3` за іменем (порядок імпорту не гарантований); бракує хоч одної — порожньо.
+static func _walk_shape_ids(m: ArrayMesh) -> Array[int]:
+	var out: Array[int] = []
+	for shape: StringName in WALK_SHAPES:
+		for b in m.get_blend_shape_count():
+			if m.get_blend_shape_name(b) == shape:
+				out.append(b)
+				break
+	if out.size() != WALK_SHAPES.size():
+		out.clear()
+	return out
+
+
+## Зсуви чотирьох ключів кожної вершини (вершина за вершиною, ключ за ключем) або порожньо. Завантажена модель
+## бійця несе їх у меті `WALK_META`; сира сітка (імпорт GLB, тести) — у морф-цілях. NORMALIZED (так їх віддає
+## імпорт glTF) зберігає ключ абсолютною позицією, RELATIVE — самим зсувом.
+static func _walk_keys(mesh: Mesh, base: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if not mesh is ArrayMesh:
+		return out
+	if mesh.has_meta(WALK_META):
+		return mesh.get_meta(WALK_META)
+	var m := mesh as ArrayMesh
+	var n: int = WALK_SHAPES.size()
+	var ids: Array[int] = _walk_shape_ids(m)
+	if ids.is_empty():
+		return out
+	var shapes: Array = m.surface_get_blend_shape_arrays(0)
+	var absolute: bool = m.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	out.resize(base.size() * n)
+	for k in n:
+		var p: PackedVector3Array = (shapes[ids[k]] as Array)[Mesh.ARRAY_VERTEX]
+		if p.size() != base.size():
+			push_error("UnitSilhouettes: ключ ходи %s має %d вершин, а сітка — %d" % [WALK_SHAPES[k], p.size(), base.size()])
+			return PackedVector3Array()
+		for i in base.size():
+			out[i * n + k] = p[i] - base[i] if absolute else p[i]
+	return out
 
 
 ## Відблиск тканини бійця: зі звичайних 0,5 шолом і плечі під сонцем горіли білими цятками.
@@ -1192,6 +1313,7 @@ static func model_material(type_id: int, set_id: int = 0, travel: bool = false) 
 	var m := ShaderMaterial.new()
 	m.shader = _MODEL_SHADER
 	m.set_shader_parameter("wheel_radius", float(spec(type_id, set_id).get("wheel", 0.06)))
+	m.set_shader_parameter("walk_stride", UnitView.WALK_STRIDE)
 	var src := (travel_mesh(type_id, set_id) if travel else model_mesh(type_id, set_id)).surface_get_material(0) as BaseMaterial3D
 	if src != null:
 		m.set_shader_parameter("albedo_tex", src.albedo_texture)

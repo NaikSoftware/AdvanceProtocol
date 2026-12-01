@@ -56,3 +56,39 @@ static func soldier() -> ArrayMesh:
 ## Штурмовик із трубою дрона: той самий боєць, вищий на трубу (верх 2,4 м = 0,3 одиниці).
 static func tube_soldier() -> ArrayMesh:
 	return mesh(Vector3(UnitSilhouettes.FIGURE_SIZE.x, 0.3, UnitSilhouettes.FIGURE_SIZE.z))
+
+
+## Зсуви ключів ходи `walk0..3` для вершин нижньої половини (ноги): у кожного ключа свій, без симетрії
+## осей, тож переплутаний порядок ключів чи поворот не пройдуть непоміченими.
+const WALK_KEYS: Array[Vector3] = [Vector3(0.010, 0.0, -0.020), Vector3(-0.004, 0.003, 0.0), Vector3(0.0, -0.002, 0.015), Vector3(0.006, 0.001, 0.007)]
+
+
+## Боєць із морф-цілями ходи, як їх віддає імпорт GLB: режим NORMALIZED, ключі — абсолютні позиції.
+## `relative` — режим RELATIVE, ключі — самі зсуви. Верхня половина (тулуб) не рухається.
+static func walker(size: Vector3 = UnitSilhouettes.FIGURE_SIZE, relative: bool = false) -> ArrayMesh:
+	var base: ArrayMesh = mesh(size)
+	var a: Array = base.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_RELATIVE if relative else Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var shapes: Array = []
+	for k in WALK_KEYS.size():
+		out.add_blend_shape(StringName("walk%d" % k))
+		var sv := PackedVector3Array()
+		for p: Vector3 in v:
+			var d: Vector3 = leg_delta(p, size, k)
+			sv.append(d if relative else p + d)
+		var s: Array = []
+		s.resize(Mesh.ARRAY_MAX)
+		s[Mesh.ARRAY_VERTEX] = sv
+		s[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
+		s[Mesh.ARRAY_TANGENT] = a[Mesh.ARRAY_TANGENT]
+		shapes.append(s)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, shapes)
+	out.surface_set_material(0, base.surface_get_material(0))
+	return out
+
+
+## Зсув ключа `k` у вершині `p` бійця `walker()`: лише ноги (нижня половина).
+static func leg_delta(p: Vector3, size: Vector3, k: int) -> Vector3:
+	return WALK_KEYS[k] if p.y < size.y * 0.5 else Vector3.ZERO

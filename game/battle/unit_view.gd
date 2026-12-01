@@ -106,6 +106,10 @@ const MOVE_PACE: Array[Vector3] = [
 ## Наскільки рух на екрані швидший за справжній. Усі юніти стиснуті однаково, тож їхні швидкості
 ## й розгони співвідносяться як у житті, а відділення не йде через тайл (8 м) п'ять секунд.
 const MOVE_TIME_SCALE: float = 8.0
+## Шлях (одиниці світу, тайли) на повний цикл ходи бійця — два кроки. Справжній крок ~0,75 м дав би з
+## MOVE_TIME_SCALE ~9 циклів за секунду, тобто мерехтіння: крок на екрані довший, і на марші відділення
+## (~1,7 тайла/с) робить ~2,5 цикли за секунду — швидка хода, ступні трохи ковзають.
+const WALK_STRIDE: float = 0.65
 
 ## Абстрактні кольори гравців-плейсхолдерів (§2 — жодного реального прапора
 ## чи армії). Індекс — Unit.owner. Колір несе лише заливка смуги HP: юніти
@@ -176,6 +180,10 @@ var _travel: float = 0.0
 ## Шлях за id юніта: дошка перебудовує вузли після кожної дії, і новий вузол інакше повертав би
 ## колеса в нульове положення одразу після руху.
 static var _travel_by_unit: Dictionary = {}
+## Бійці відділення чи розрахунку йдуть (сітка ходи, UnitSilhouettes.unit_walks): лише всередині move_along.
+var _walking: bool = false
+## Амплітуда ходи — частка маршової швидкості: ноги сходяться на розгоні й гальмуванні, у спокої рівно 0.
+var _walk_amp: float = 0.0
 var _unit_id: int = -1
 var _type_id: int = 0
 var _owner: int = 0
@@ -262,7 +270,9 @@ func bind(unit: Unit) -> void:
 	set_drones(unit.drones_left)
 	# Лише коли меші цього складу (стоячі, труби, розкладка) ще не злиті, і кадром пізніше: перебудова
 	# виглядів іде після кожного пакета, і злиття восьми сіток просто в мить падіння бійця — зайвий ривок.
-	if _has_figures() and not UnitSilhouettes.merged_cached(_type_id, _standing, _set_id(), _drones_left, _layout, posmod(_built_face + 4, 8)):
+	var far: int = posmod(_built_face + 4, 8)
+	if _has_figures() and not (UnitSilhouettes.merged_cached(_type_id, _standing, _set_id(), _drones_left, _layout, far)
+			and UnitSilhouettes.merged_cached(_type_id, _standing, _set_id(), _drones_left, _layout, far, true)):
 		_warm_scheduled += 1
 		_warm_faces.call_deferred()
 	# Свіжий (чи перебудований) вузол не є ціллю жодного прев'ю: прев'ю живе в
@@ -329,6 +339,7 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 		# Твін без жодного кроку міг би ніколи не подати finished.
 		tween.tween_interval(0.0)
 		return tween.finished
+	_set_walking(true)
 
 	var start_cell: Vector2i = IsoCameraRig.world_to_cell(position)
 	var pts: Array[Vector2] = [Vector2(position.x, position.z)]
@@ -419,7 +430,7 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 	# рахує профіль. Твін-сегменти лишаються по клітинках, а розгін — один на всю криву.
 	var steady: bool = accel <= 0.0 and brake <= 0.0
 	var prof: PackedFloat32Array = _pace_profile(acc[acc.size() - 1], 1.0 / duration_per_step, accel, brake)
-	var follow: Callable = _follow.bind(line, acc, tangents) if steady else _follow_at_time.bind(prof, line, acc, tangents)
+	var follow: Callable = _follow.bind(line, acc, tangents) if steady else _follow_at_time.bind(prof, 1.0 / duration_per_step, line, acc, tangents)
 	var key: Callable = func(s: float) -> float: return s if steady else _time_at(prof, s)
 	var span: Callable = func(a: float, b: float) -> float:
 		return duration_per_step * (b - a) if steady else _time_at(prof, b) - _time_at(prof, a)
@@ -446,6 +457,8 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 		if on_step.is_valid():
 			tween.tween_callback(on_step.bind(i))
 		from_s = stations[i]
+	# Дійшли — стоять: поворот на місці в кінці бійці роблять уже в позі спокою.
+	tween.tween_callback(_set_walking.bind(false))
 
 	var before_last: Vector2i = path[path.size() - 2] if path.size() > 1 else start_cell
 	facing = Board.facing_towards(before_last, path[path.size() - 1])
@@ -500,9 +513,19 @@ static func _distance_at(prof: PackedFloat32Array, t: float) -> float:
 	return clampf(prof[8] - 0.5 * prof[0] * r * r / (prof[7] - prof[6]), 0.0, prof[8])
 
 
-func _follow_at_time(t: float, prof: PackedFloat32Array, line: PackedVector2Array, acc: PackedFloat32Array,
+## Швидкість у мить t (профіль — _pace_profile): похідна _distance_at.
+static func _speed_at(prof: PackedFloat32Array, t: float) -> float:
+	if t < prof[5]:
+		return prof[0] * t / prof[5]
+	if t <= prof[6] or prof[2] == 0.0:
+		return prof[0]
+	return prof[0] * maxf(prof[7] - t, 0.0) / (prof[7] - prof[6])
+
+
+## `cruise` — маршова швидкість (тайлів за секунду): амплітуда ходи — частка від неї.
+func _follow_at_time(t: float, prof: PackedFloat32Array, cruise: float, line: PackedVector2Array, acc: PackedFloat32Array,
 		tangents: PackedVector2Array) -> void:
-	_follow(_distance_at(prof, t), line, acc, tangents)
+	_follow(_distance_at(prof, t), line, acc, tangents, clampf(_speed_at(prof, t) / cruise, 0.0, 1.0))
 
 
 ## Довжина шляху до першої точки кривої всередині квадрата клітинки з центром c (1 × 1 тайл).
@@ -553,19 +576,23 @@ static func _yaw_of(d: Vector2) -> float:
 
 
 ## Точка кривої на відстані s від старту: XZ — з кривої, висота й нахил — з рельєфу під
-## юнітом (а не пряма між центрами клітинок, що протикала б горб).
-func _follow(s: float, line: PackedVector2Array, acc: PackedFloat32Array, tangents: PackedVector2Array) -> void:
+## юнітом (а не пряма між центрами клітинок, що протикала б горб). `walk` — амплітуда ходи бійців.
+func _follow(s: float, line: PackedVector2Array, acc: PackedFloat32Array, tangents: PackedVector2Array, walk: float = 1.0) -> void:
 	var last: int = line.size() - 1
 	var i: int = clampi(acc.bsearch(s), 1, last)
 	var t: float = clampf((s - acc[i - 1]) / (acc[i] - acc[i - 1]), 0.0, 1.0)
 	var p: Vector2 = line[last] if s >= acc[last] else line[i - 1].lerp(line[i], t)
 	var d: Vector2 = tangents[i - 1].lerp(tangents[i], t)
 	rotation_degrees.y += wrapf(_yaw_of(d) - rotation_degrees.y, -180.0, 180.0)
-	if _has_model:
+	if _has_model or _walking:
 		# Лише в плані: висота рельєфу під юнітом не є шляхом коліс.
 		_travel += Vector2(p.x - position.x, p.y - position.z).length()
 		_travel_by_unit[_unit_id] = _travel
-		(_silhouette.get_node("Hull") as GeometryInstance3D).set_instance_shader_parameter("travel", _travel)
+		if _has_model:
+			(_silhouette.get_node("Hull") as GeometryInstance3D).set_instance_shader_parameter("travel", _travel)
+	if _walking:
+		_walk_amp = walk
+		_apply_walk()
 	_pose(Vector3(p.x, 0.0, p.y))
 
 
@@ -667,6 +694,8 @@ func face(direction: int) -> void:
 	# твін вбиваємо, інакше обидва тягнутимуть той самий rotation_degrees.y.
 	if _face_tween != null and _face_tween.is_valid():
 		_face_tween.kill()
+	# Убитий твін ходу вже не поставить бійців у спокій сам.
+	_set_walking(false)
 	_face_tween = create_tween()
 	_face_tween.tween_property(self, "rotation_degrees:y", current + delta, FACE_TURN_DURATION)
 	set_process(true)
@@ -680,6 +709,7 @@ func _set_facing_instant(direction: int) -> void:
 	assert(direction >= 0 and direction < 8, "напрямок поза межами 8 фейсингів: %d" % direction)
 	if _face_tween != null and _face_tween.is_valid():
 		_face_tween.kill()
+	_set_walking(false)
 	facing = direction
 	rotation_degrees.y = _degrees_for_facing(direction)
 
@@ -805,7 +835,7 @@ func _set_standing(count: int) -> void:
 	_layout = UnitSilhouettes.pick_layout(_unit_id)
 	_built_face = posmod(roundi(rad_to_deg(rotation.y) / 45.0), 8)
 	var hull := _silhouette.get_node("Hull") as MeshInstance3D
-	hull.mesh = UnitSilhouettes.merged_mesh(_type_id, count, _set_id(), _drones_left, _layout, _face_index_of(_built_face))
+	hull.mesh = UnitSilhouettes.merged_mesh(_type_id, count, _set_id(), _drones_left, _layout, _face_index_of(_built_face), _walking)
 	_hold_slots()
 
 
@@ -816,6 +846,7 @@ func _warm_faces() -> void:
 		return
 	for f in 8:
 		UnitSilhouettes.merged_mesh(_type_id, _standing, _set_id(), _drones_left, _layout, f)
+		UnitSilhouettes.merged_mesh(_type_id, _standing, _set_id(), _drones_left, _layout, f, true)
 
 
 ## Бійці місць `from .. to - 1` перекидаються навзнак довкола ступень за FALL_TIP_SEC; тіло на землі з'являється
@@ -902,6 +933,31 @@ func _travel_pose_at(cell: Vector2i) -> bool:
 	return th != null and th.is_deck(cell) and UnitSilhouettes.travel_mesh(_type_id, UnitSilhouettes.set_of(_owner)) != null
 
 
+## Вмикає й вимикає ходу бійців: сітка ходи на час руху (пригнуті встають, дивляться в бік руху), а наприкінці —
+## та сама сітка спокою й амплітуда рівно 0. Юніт без бійців чи боєць без ключів ходи лишається як є.
+func _set_walking(on: bool) -> void:
+	on = on and UnitSilhouettes.unit_walks(_type_id, _set_id())
+	if on == _walking:
+		return
+	_walking = on
+	_walk_amp = 0.0
+	if _has_figures():
+		_set_standing(_standing)
+	var crew := _silhouette.get_node_or_null("Crew") as MeshInstance3D
+	if crew != null:
+		crew.mesh = UnitSilhouettes.crew_mesh(_type_id, _set_id(), _travel_pose, on)
+	_apply_walk()
+
+
+## Вузол, чиї бійці йдуть: відділення — тіло, гармата — розрахунок; шлях і амплітуда — на ньому.
+func _apply_walk() -> void:
+	var node := (_silhouette.get_node("Hull") if _has_figures() else _silhouette.get_node_or_null("Crew")) as GeometryInstance3D
+	if node == null:
+		return
+	node.set_instance_shader_parameter("travel", _travel)
+	node.set_instance_shader_parameter("walk", _walk_amp)
+
+
 ## Міняє положення гармати (меш і розрахунок) на місці: викликається на межі тайла під час руху.
 func _set_travel_pose(on: bool) -> void:
 	if on == _travel_pose:
@@ -920,7 +976,7 @@ func _build_silhouette(type_id: int, owner: int) -> void:
 		child.free()
 
 	_owner = owner
-	var built := UnitSilhouettes.build_merged(type_id, -1, UnitSilhouettes.set_of(owner), 0, 0, _travel_pose)
+	var built := UnitSilhouettes.build_merged(type_id, -1, UnitSilhouettes.set_of(owner), 0, 0, _travel_pose, _walking)
 	for part in built.get_children():
 		built.remove_child(part)
 		_silhouette.add_child(part)
@@ -932,6 +988,9 @@ func _build_silhouette(type_id: int, owner: int) -> void:
 	_has_model = UnitSilhouettes.has_model(type_id, _set_id())
 	if _has_model:
 		hull.set_instance_shader_parameter("travel", _travel)
+	if _walking:
+		# Гармата міняє положення посеред ходу: новий розрахунок іде далі з тієї самої фази й амплітуди.
+		_apply_walk()
 	_hull_size = hull_size
 	_contact_on = contacts != null and WeatherRig.unit_contact > 0.0
 

@@ -175,6 +175,33 @@ falls back to the box placeholder, so a model may land one type at a time.
   body avoids lying where it would read as a smudge behind standing soldiers seen from the
   camera: its centre right behind one of them, or both its head and feet behind them; next to
   water that is a preference, not a rule.
+- **Walking.** A soldier who walks (`rifle_soldier` and `assault_soldier` of every set) carries four
+  glTF morph targets named `walk0`–`walk3`: four keys evenly spaced over one gait cycle (two
+  steps), legs only, deltas in figure-local model units. The rest mesh is unchanged, and a set
+  whose plain soldier has no such targets does not walk at all (its crouchers stay crouched). There
+  is no skeleton and no extra draw call. On load `UnitSilhouettes` finds the targets by name and
+  keeps their deltas with the mesh (delta = key − base, since Godot imports glTF morph targets in
+  the NORMALIZED mode as absolute positions); a key whose vertex count differs from the base is an
+  error. A squad's or gun crew's walking mesh carries each
+  vertex's four keys in `CUSTOM0`–`CUSTOM2` (RGBA float, 4 × xyz in a row: key 0 = `CUSTOM0.xyz`,
+  key 1 = `CUSTOM0.w` + `CUSTOM1.xy`, key 2 = `CUSTOM1.zw` + `CUSTOM2.x`, key 3 = `CUSTOM2.yzw`),
+  turned with the figure like its normals, and the slot's phase offset in `CUSTOM3.r`. The
+  offsets are `UnitSilhouettes.WALK_PHASE` (0, 0.625, 0.25, 0.875; crews take the first two), so
+  any two slots are at least a quarter step apart and no one walks in step or in mirror step.
+  `unit_model.gdshader` blends the keys cyclically (Catmull-Rom) at phase
+  `travel / walk_stride + offset` and adds them times the `walk` instance uniform.
+  `walk_stride` is `UnitView.WALK_STRIDE`, the travel per full cycle: 0.65 tile, about 2.5 cycles
+  a second at squad pace. A real 0.75 m stride would be about 9 cycles a second at
+  `MOVE_TIME_SCALE`, which flickers, so the feet skate a little. `walk` is the share of cruise
+  speed, following the move's acceleration and braking. It is set only on a walking unit's node
+  inside `move_along`, and it is exactly 0 when the move ends; replays use `move_along`, so they
+  walk too. While walking,
+  every figure stands: the crouched slots and the crew's kneeler take the plain soldier. Every
+  figure faces the move with no per-slot turn. When the move ends the unit is back on the very
+  same rest mesh, which has no walk channels. Vehicles and rest meshes carry no walk channels and
+  never get `walk`. The shader reads `CUSTOM` only inside `if (walk > 0.0)`, so on either renderer
+  nothing reads a missing attribute. A rest frame is pixel-identical to the shader without walking
+  on Mobile and `gl_compatibility`.
 - **Contact under soldiers.** Each standing soldier has his own contact shadow, a 0.9 m quad
   (about 0.6 m of visible core) under his feet at a fixed opacity of 0.39 under overcast and 0.65
   of that under sun, where he also casts a real shadow: the ground under him drops 5–10 L*, never
