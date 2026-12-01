@@ -2036,13 +2036,39 @@ func test_a_walking_unit_whose_mesh_has_no_walk_channels_gets_no_amplitude() -> 
 	view.set_drones(2)
 	assert_eq(view.standing_figures(), 2, "передумова: двоє стоять, обидва з трубами")
 	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	# Схід, тоді південь: на повороті кут вузла перетинає сходинки, і решта кута теж не сміє дістатись сітці без каналів.
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 2)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	var crossed: int = 0
+	var last_built: int = view._built_face
+	while tween.is_running():
+		tween.custom_step(1.0 / 60.0)
+		view._process(1.0 / 60.0)
+		if view._built_face != last_built:
+			crossed += 1
+			last_built = view._built_face
+		if view._walking:
+			assert_false(UnitSilhouettes.walks(hull.mesh), "передумова: сітка без каналів ходи")
+			assert_eq(_walk_amp(hull), 0.0)
+			assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0)
+	assert_gte(crossed, 2, "передумова: поворот перетнув сходинки")
+
+
+## Перемотка повтору (WALK_FADE_TO і швидше): амплітуда й так нуль, тож відділення лишається на сітці спокою, а не
+## підводить пригнутих на кілька кадрів.
+func test_fast_forward_keeps_the_rest_mesh() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = hull.mesh
+	Engine.time_scale = UnitView.WALK_FADE_TO
 	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
 	var tween: Tween = view.move_along(path, 0.1).get_object()
 	tween.custom_step(0.05)
-	assert_true(view._walking, "передумова: юніт іде")
-	assert_false(UnitSilhouettes.walks(hull.mesh), "передумова: сітка без каналів ходи")
-	assert_eq(_walk_amp(hull), 0.0)
+	assert_false(view._walking)
+	assert_same(hull.mesh, rest, "сітка спокою, пригнуті не встають")
 	tween.custom_step(10.0)
+	assert_same(hull.mesh, rest)
+	Engine.time_scale = 1.0
 
 
 ## Розрахунок гармати йде разом із гарматою: сітка ходи на вузлі Crew, амплітуда й шлях — на ньому ж; після — спокій.
@@ -2172,7 +2198,7 @@ func test_replay_speedup_keeps_the_real_time_cadence_and_fades_the_walk() -> voi
 	_walking_squad()
 	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
 	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]
-	var cases: Array = [[1.0, 1.0], [2.5, 1.0], [5.25, 0.5], [20.0, 0.0]]
+	var cases: Array = [[1.0, 1.0], [2.5, 1.0], [5.25, 0.5], [7.0, 1.0 / 5.5]]
 	for c: Array in cases:
 		Engine.time_scale = c[0]
 		var tween: Tween = view.move_along(path, 0.1).get_object()
@@ -2182,6 +2208,13 @@ func test_replay_speedup_keeps_the_real_time_cadence_and_fades_the_walk() -> voi
 		tween.custom_step(10.0)
 		view.bind(_unit(0, 0, Vector2i(0, 0), 2))
 		hull = view.get_node("Silhouette/Hull") as MeshInstance3D
+	# Перемотка тапом (20×): хода не вмикається зовсім, ніг не видно.
+	Engine.time_scale = BattleScreen.REPLAY_FAST_FORWARD
+	var fast: Tween = view.move_along(path, 0.1).get_object()
+	fast.custom_step(0.05)
+	assert_false(view._walking, "20×: без ходи")
+	assert_eq(_walk_amp(hull), 0.0, "20×: амплітуда")
+	fast.custom_step(10.0)
 	Engine.time_scale = 1.0
 
 

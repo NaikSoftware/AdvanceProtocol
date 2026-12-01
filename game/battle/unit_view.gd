@@ -960,7 +960,8 @@ func _travel_pose_at(cell: Vector2i) -> bool:
 ## Вмикає й вимикає ходу бійців: сітка ходи на час руху (пригнуті встають, дивляться в бік руху), а наприкінці —
 ## та сама сітка спокою й амплітуда рівно 0. Юніт без бійців чи боєць без ключів ходи лишається як є.
 func _set_walking(on: bool) -> void:
-	on = on and UnitSilhouettes.unit_walks(_type_id, _set_id())
+	# На перемотці (WALK_FADE_TO і швидше) амплітуда й так нуль: сітка ходи лише підняла б пригнутих на кілька кадрів.
+	on = on and Engine.time_scale < WALK_FADE_TO and UnitSilhouettes.unit_walks(_type_id, _set_id())
 	if on == _walking:
 		return
 	_walking = on

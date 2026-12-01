@@ -65,7 +65,8 @@ void vertex() {
 				+ (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t);
 		// shortcut: нормалі ніг лишаються з пози спокою; варто нести й ключі нормалей, якщо на зумі 6 ноги світитимуть не так.
 		VERTEX += walk * d;
-		// Поворот довкола Y, як Basis(Vector3.UP, кут): (x, z) → (x cos + z sin, −x sin + z cos).
+		// Поворот довкола Y, як Basis(Vector3.UP, кут): (x, z) → (x cos + z sin, −x sin + z cos). mat2 у GLSL
+		// задається стовпцями: перший стовпець — (cos, −sin); транспонована матриця повернула б бійців у інший бік.
 		float c = cos(walk_turn);
 		float s = sin(walk_turn);
 		mat2 turn = mat2(vec2(c, -s), vec2(s, c));

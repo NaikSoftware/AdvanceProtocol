@@ -842,9 +842,9 @@ func test_slots_never_fall_into_step_within_the_longest_squad_move() -> void:
 	assert_ne(UnitSilhouettes.WALK_CADENCE[0], UnitSilhouettes.WALK_CADENCE[1], "темпи різні")
 
 
-## Рамка сітки ходи росте на найдовший зсув ключа з запасом на вихід кривої: інакше ступню в кроці відсікало б біля
-## краю кадру й у тіні.
-func test_walking_mesh_bounds_grow_by_the_longest_key() -> void:
+## Рамка сітки ходи росте на найдовший зсув ключа з виходом кривої за нього (1,25) і на хорду довороту на 22,5° довкола
+## точки бійця: інакше ступню в кроці чи бійця на повороті відсікало б біля краю кадру й у тіні.
+func test_walking_mesh_bounds_grow_by_the_longest_key_and_the_turn() -> void:
 	UnitSilhouettes.use_models({0: UnitModelFixture.walker()})
 	var m: ArrayMesh = UnitSilhouettes.merged_mesh(0, 4, 0, 0, 1, 0, true)
 	var v: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -854,9 +854,10 @@ func test_walking_mesh_bounds_grow_by_the_longest_key() -> void:
 	var reach: float = 0.0
 	for k: Vector3 in UnitModelFixture.WALK_KEYS:
 		reach = maxf(reach, k.length())
-	# Catmull-Rom виходить за ключі до 1/8 — рамка з цим запасом.
-	assert_almost_eq(m.custom_aabb.position, box.grow(reach * 1.125).position, Vector3.ONE * 1e-6)
-	assert_almost_eq(m.custom_aabb.size, box.grow(reach * 1.125).size, Vector3.ONE * 1e-6)
+	var radius: float = Vector2(UnitSilhouettes.FIGURE_SIZE.x, UnitSilhouettes.FIGURE_SIZE.z).length() * 0.5
+	var grow: float = 1.25 * reach + 2.0 * sin(PI / 16.0) * (radius + 1.25 * reach)
+	assert_almost_eq(m.custom_aabb.position, box.grow(grow).position, Vector3.ONE * 1e-6)
+	assert_almost_eq(m.custom_aabb.size, box.grow(grow).size, Vector3.ONE * 1e-6)
 	assert_eq(UnitSilhouettes.merged_mesh(0, 4).custom_aabb, AABB(), "сітка спокою — без власної рамки")
 
 

@@ -1204,7 +1204,7 @@ func _walk(screen: BattleScreen, map: MapData, out: String, tag: String) -> void
 ## вздовж дороги). SHOT_STRIDE підміняє крок ходи (UnitView.walk_stride); SHOT_FACING — напрям юніта на старті (0–7,
 ## типово в бік першого кроку: інший дає розворот на місці перед рухом); SHOT_TIME_SCALE — Engine.time_scale на час
 ## руху (повтор 2.5, перемотка тапом 20). У CSV ще й кут бійця першого місця на екрані: `yaw_step` — лише сходинка
-## 45° сітки (так бійці поверталися до `walk_turn`), `yaw` — зі шейдерною рештою кута. Чужий набір розвідує
+## 45° сітки (сітка спокою повертається лише так), `yaw` — зі шейдерною рештою кута. Чужий набір розвідує
 ## відділення гравця 0.
 func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, type_id: int, set_id: int) -> void:
 	var m: MapData = map.duplicate(true)
