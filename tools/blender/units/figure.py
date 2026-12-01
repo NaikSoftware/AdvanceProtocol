@@ -33,6 +33,8 @@ says where the lit side is.
 `rifle_pose` {r_m, axis, at_m}: carry the rifle across the chest (a split-off, turned copy of its
 faces); `camo` {cell_px, threshold, depth, seed}: dark patches on the cloth; `crown_ring` [scale,
 rise_m]: an inset ring raised on the head plate; `ao_gain`: strength of the baked occlusion.
+`walk` {hip_m, knee_m, crotch_m, split_x_m}: the plain figure and the tube variants get the walk cycle's morph
+targets (walk.py).
 `--crude` skips the bake and paints the whole figure the uniform tone: the farthest-zoom shape test.
 
 Steps: import, yaw, scale to 1.8 m = 0.225 units with the body (not the rifle) centred on the origin and the soles on
@@ -715,6 +717,13 @@ for unit, path in outs.items():
     check(mt.get("metallicFactor", 1.0) == 0.0, "%s metallic 0" % unit)
     print("FIG wrote", path, "tris", ntri, "verts", pa["count"], "bytes", len(data),
           "xz", [round(pa["min"][0], 4), round(pa["max"][0], 4), round(pa["min"][2], 4), round(pa["max"][2], 4)])
+
+# ---- walk cycle: morph targets spliced into the walking files (walk.py) ---------------------------------------------
+if "walk" in fig:
+    sys.path.insert(0, HERE)
+    import walk
+    for unit in [name] + [u for u, v in fig.get("variants", {}).items() if "tube" in v]:
+        print("FIG walk", unit, walk.add(outs[unit], fig["walk"]))
 
 # ---- previews: straight down (image up = front), from the front, and the battle camera ---------------------------
 sc = bpy.context.scene
