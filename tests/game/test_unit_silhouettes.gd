@@ -814,4 +814,4 @@ func test_loaded_model_turns_its_walk_morph_targets_into_walk_channels() -> void
 func test_model_material_takes_the_walk_stride_from_the_view() -> void:
 	UnitSilhouettes.use_models({0: UnitModelFixture.walker(), 5: UnitModelFixture.vehicle(5)})
 	assert_almost_eq(float(UnitSilhouettes.model_material(0).get_shader_parameter("walk_stride")), UnitView.WALK_STRIDE, 1e-6)
-	assert_almost_eq(UnitView.WALK_STRIDE, 0.65, 1e-6)
+	assert_almost_eq(UnitView.WALK_STRIDE, 0.8, 1e-6)

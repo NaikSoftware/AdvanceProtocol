@@ -81,6 +81,9 @@ func _ready() -> void:
 	if a.size() > 5 and a[5] == "walk":
 		await _walk(screen, map, out, tag)
 		return
+	if a.size() > 5 and a[5] == "walkseq":
+		await _walk_seq(screen, map, out, tag, type_id, int(a[6].substr(4)) if a.size() > 6 and a[6].begins_with("set=") else 0)
+		return
 	if a.size() > 5 and a[5] == "squads_forest":
 		await _squads_forest(screen, map, out, tag)
 		return
@@ -1188,6 +1191,58 @@ func _walk(screen: BattleScreen, map: MapData, out: String, tag: String) -> void
 	if mid != null:
 		mid.save_png("%s/%s_walk_mid.png" % [out, tag])
 	print("UNIT walk at %s" % c)
+	get_tree().quit()
+
+
+## Шостий аргумент walkseq [set=N]: юніт type_id набору N (власник N) іде на схід три тайли, тоді назад, темпом гри
+## (move_pace, з розгоном і гальмуванням), а кадри йдуть у пам'ять кожен намальований кадр, на кожному зумі SHOT_ZOOMS
+## (типово 8 і 20) — по проходу на зум. Пишуться в кінці: `<tag>_z<зум>_<номер>_<мс від старту>.png`. Чужий набір
+## розвідує відділення гравця 0 за два тайли на південь.
+func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, type_id: int, set_id: int) -> void:
+	var m: MapData = map.duplicate(true)
+	m.take_over_path(map.resource_path)
+	var need: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(1, 2)]
+	var c: Vector2i = _field_near_centre(m, false, need)
+	m.spawns = [{"type_id": type_id, "owner": set_id, "pos": c, "facing": 2}]
+	if set_id != 0:
+		m.spawns.append({"type_id": 0, "owner": 0, "pos": c + Vector2i(1, 2), "facing": 0})
+	screen.setup(m, 3, 1)
+	var view: UnitView = screen._unit_views[MatchService.state.unit_at(c).id]
+	# SHOT_STRIDE — інший крок ходи для порівняння (матеріал бійця спільний, тож і розрахунку теж).
+	if OS.get_environment("SHOT_STRIDE") != "":
+		UnitSilhouettes.model_material(UnitSilhouettes.PLAIN_FIGURE, set_id).set_shader_parameter("walk_stride", float(OS.get_environment("SHOT_STRIDE")))
+		UnitSilhouettes.model_material(type_id, set_id).set_shader_parameter("walk_stride", float(OS.get_environment("SHOT_STRIDE")))
+	var rig: IsoCameraRig = screen.get_node("%CameraRig")
+	rig.center_on(c + Vector2i(2, 0))
+	var zooms: Array[float] = [8.0, 20.0]
+	if OS.get_environment("SHOT_ZOOMS") != "":
+		zooms = []
+		for s: String in OS.get_environment("SHOT_ZOOMS").split(","):
+			zooms.append(float(s))
+	var shots: Array = []  ## [зум, мс, Image]
+	var pace: Vector3 = view.move_pace()
+	var there: Array[Vector2i] = [c + Vector2i(1, 0), c + Vector2i(2, 0), c + Vector2i(3, 0)]
+	var back: Array[Vector2i] = [c + Vector2i(2, 0), c + Vector2i(1, 0), c]
+	for k in zooms.size():
+		rig.zoom_by(zooms[k] / rig.zoom_level)
+		for f in SETTLE_FRAMES:
+			await get_tree().process_frame
+		# Вирізка довкола юніта в кожному кадрі: повний кадр пишеться ~1 с, а сотня вирізок — за секунди.
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		# unproject_position — у координатах розтягнутого вікна, а кадр — у пікселях екрана (розмір текстури тут не той)
+		var scale: float = float(get_viewport().get_texture().get_image().get_height()) / get_viewport().get_visible_rect().size.y
+		var size: Vector2i = Vector2i(320, 220) if zooms[k] < 12.0 else Vector2i(160, 110)
+		var t0: int = Time.get_ticks_msec()
+		var tw: Tween = view.move_along(there if k % 2 == 0 else back, pace.x, -1, Callable(), Callable(), pace.y, pace.z).get_object()
+		while tw.is_running() and Time.get_ticks_msec() - t0 < 10000:
+			await RenderingServer.frame_post_draw
+			var at: Vector2i = Vector2i(cam.unproject_position(view.global_position + Vector3(0.0, 0.1, 0.0)) * scale)
+			var img: Image = get_viewport().get_texture().get_image()
+			shots.append([int(zooms[k]), Time.get_ticks_msec() - t0, img.get_region(Rect2i(at - size / 2, size).intersection(Rect2i(Vector2i.ZERO, img.get_size())))])
+	for i in shots.size():
+		var s: Array = shots[i]
+		(s[2] as Image).save_png("%s/%s_z%d_%03d_%04d.png" % [out, tag, s[0], i, s[1]])
+	print("UNIT walkseq at %s, %d frames, pace %s" % [c, shots.size(), pace])
 	get_tree().quit()
 
 

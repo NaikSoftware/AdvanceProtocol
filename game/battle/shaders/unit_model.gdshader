@@ -31,7 +31,7 @@ const float TREAD_STRIP = 0.0625;
 
 instance uniform float travel = 0.0;
 // Шлях на повний цикл ходи — UnitView.WALK_STRIDE (ставить UnitSilhouettes.model_material).
-uniform float walk_stride = 0.65;
+uniform float walk_stride = 0.8;
 // Амплітуда ходи: частка маршової швидкості, лише на вузлі бійців у русі. Нуль (техніка, спокій) — гілка
 // не виконується й CUSTOM не читається зовсім: сітка без цих каналів не мусить читати в них нулі на жодному рендері.
 instance uniform float walk = 0.0;
