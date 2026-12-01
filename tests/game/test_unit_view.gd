@@ -1962,6 +1962,9 @@ func test_a_unit_without_a_travel_model_keeps_its_mesh_on_a_bridge() -> void:
 	assert_same(_hull_mesh(), before)
 
 
+const FACE_TURN_HALF: float = UnitView.FACE_TURN_DURATION * 0.5
+
+
 func _walk_amp(node: GeometryInstance3D) -> float:
 	var a: Variant = node.get_instance_shader_parameter("walk")
 	return 0.0 if a == null else float(a)
@@ -2095,7 +2098,7 @@ func test_interrupted_move_returns_the_squad_to_rest() -> void:
 
 
 ## Прогрів будує вісім сіток спокою одразу, а сітки ходи ставить у чергу й будує по одній за кадр, поточний напрям
-## першим: шістнадцять в одному кадрі подвоювали ривок після кожної втрати.
+## першим: шістнадцять сіток в одному кадрі — удвічі довший кадр після кожної втрати.
 func test_walking_meshes_are_warmed_one_per_frame_current_face_first() -> void:
 	_walking_squad()
 	var face: int = view._face_index_of(view._built_face)
@@ -2180,3 +2183,46 @@ func test_replay_speedup_keeps_the_real_time_cadence_and_fades_the_walk() -> voi
 		view.bind(_unit(0, 0, Vector2i(0, 0), 2))
 		hull = view.get_node("Silhouette/Hull") as MeshInstance3D
 	Engine.time_scale = 1.0
+
+
+## Згасання ходи починається саме там, куди повтор прискорює гру: інакше швидший повтор тихо гасив би ноги.
+func test_walk_fade_starts_at_the_replay_speed() -> void:
+	assert_eq(UnitView.WALK_FADE_FROM, BattleScreen.REPLAY_SPEED)
+	assert_gt(UnitView.WALK_FADE_TO, BattleScreen.REPLAY_SPEED)
+	assert_lt(UnitView.WALK_FADE_TO, BattleScreen.REPLAY_FAST_FORWARD, "перемотка тапом — без ніг")
+
+
+## Кут бійця на екрані — кут вузла відділення: вузол меша (повернутий назад на кут вузла) + сходинка 45°, для якої
+## зібрана сітка, + решта кута `walk_turn` із шейдера.
+func _figure_yaw(hull: MeshInstance3D) -> float:
+	var built: float = deg_to_rad(UnitView._degrees_for_facing(view._face_index_of(view._built_face)))
+	return hull.global_rotation.y + built + float(hull.get_instance_shader_parameter("walk_turn"))
+
+
+## Сітка ходи повертає бійців плавно: на розвороті перед рухом і на повороті маршруту кут бійця щокадру дорівнює куту
+## вузла, без сходинок по 45°, а решта кута ніколи не перевищує пів сходинки. Поза ходою — нуль.
+func test_walking_figures_turn_smoothly_between_facing_steps() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	# Розворот на 180° перед рухом на захід, потім поворот на південь.
+	var path: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(-1, 2)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	var frames: int = 0
+	var crossed: int = 0
+	var last_built: int = view._built_face
+	while tween.is_running() and frames < 400:
+		tween.custom_step(1.0 / 60.0)
+		view._process(1.0 / 60.0)
+		frames += 1
+		if view._built_face != last_built:
+			crossed += 1
+			last_built = view._built_face
+		if view._walking:
+			assert_almost_eq(wrapf(_figure_yaw(hull) - view.global_rotation.y, -PI, PI), 0.0, 1e-4, "кадр %d: кут бійця — кут вузла" % frames)
+			assert_lte(absf(float(hull.get_instance_shader_parameter("walk_turn"))), PI / 8.0 + 1e-4, "кадр %d: решта кута — до пів сходинки" % frames)
+	assert_gte(crossed, 4, "передумова: розворот і поворот перетнули кілька сходинок")
+	assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0, "після руху — нуль")
+	view.face(2)
+	view._face_tween.custom_step(FACE_TURN_HALF)
+	view._process(0.0)
+	assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0, "поворот у спокої сітці спокою кута не додає")

@@ -8,7 +8,8 @@
 // CUSTOM0..2 (лише сітки бійців у ході, UnitSilhouettes._merge_arrays): чотири ключі одного циклу ходи
 // (два кроки) — зсуви вершини в одиницях сітки, 4 × xyz поспіль: ключ 0 — CUSTOM0.xyz, 1 — CUSTOM0.w і
 // CUSTOM1.xy, 2 — CUSTOM1.zw і CUSTOM2.x, 3 — CUSTOM2.yzw. CUSTOM3: x — зсув фази місця (частка циклу), y — його
-// темп (множник циклу, щоб четверо не йшли стройовим кроком).
+// темп (множник циклу, щоб четверо не йшли стройовим кроком), zw — точка бійця на землі (x, z сітки), довкола якої
+// `walk_turn` довертає його до справжнього кута вузла.
 shader_type spatial;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -37,6 +38,8 @@ instance uniform float walk_cycle = 0.0;
 // ходи; нуль (техніка, спокій) — гілка не виконується й CUSTOM не читається: сітка без цих каналів не мусить читати
 // в них нулі на жодному рендері.
 instance uniform float walk = 0.0;
+// Решта кута вузла понад сходинку 45°, для якої зібрана сітка ходи (рад; UnitView._hold_slots). Нуль поза ходою.
+instance uniform float walk_turn = 0.0;
 
 void vertex() {
 	if (COLOR.b > 0.5) {
@@ -48,7 +51,7 @@ void vertex() {
 		TANGENT.yz = r * TANGENT.yz;
 		BINORMAL.yz = r * BINORMAL.yz;
 	}
-	if (walk > 0.0) {
+	if (walk > 0.0 || walk_turn != 0.0) {
 		// Ключі по колу через Catmull-Rom: поза плавно перетікає й на стику циклу, без зламу швидкості ноги.
 		vec3 k[4] = vec3[4](CUSTOM0.xyz, vec3(CUSTOM0.w, CUSTOM1.xy), vec3(CUSTOM1.zw, CUSTOM2.x), CUSTOM2.yzw);
 		float u = fract(walk_cycle * CUSTOM3.y + CUSTOM3.x) * 4.0;
@@ -62,6 +65,14 @@ void vertex() {
 				+ (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t);
 		// shortcut: нормалі ніг лишаються з пози спокою; варто нести й ключі нормалей, якщо на зумі 6 ноги світитимуть не так.
 		VERTEX += walk * d;
+		// Поворот довкола Y, як Basis(Vector3.UP, кут): (x, z) → (x cos + z sin, −x sin + z cos).
+		float c = cos(walk_turn);
+		float s = sin(walk_turn);
+		mat2 turn = mat2(vec2(c, -s), vec2(s, c));
+		VERTEX.xz = CUSTOM3.zw + turn * (VERTEX.xz - CUSTOM3.zw);
+		NORMAL.xz = turn * NORMAL.xz;
+		TANGENT.xz = turn * TANGENT.xz;
+		BINORMAL.xz = turn * BINORMAL.xz;
 	}
 }
 

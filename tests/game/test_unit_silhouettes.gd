@@ -651,8 +651,8 @@ func _field_crew_clears_howitzer_spades(set_id: int) -> void:
 	assert_gte(gap, 0.0375 - 0.0005, "розрахунок польової гармати набору %d не ближче 0,3 м до станин гаубиці" % set_id)
 
 
-## Ключі ходи вершини `i` злитої сітки з каналів CUSTOM0..2 (4 × xyz поспіль) і її місце в циклі (зсув фази, темп)
-## з CUSTOM3.
+## Ключі ходи вершини `i` злитої сітки з каналів CUSTOM0..2 (4 × xyz поспіль), її місце в циклі (зсув фази, темп) і
+## точка повороту бійця (x, z) з CUSTOM3.
 func _walk_of(m: ArrayMesh, i: int) -> Array:
 	var a: Array = m.surface_get_arrays(0)
 	var f := PackedFloat32Array()
@@ -662,7 +662,7 @@ func _walk_of(m: ArrayMesh, i: int) -> Array:
 	for k in 4:
 		keys.append(Vector3(f[k * 3], f[k * 3 + 1], f[k * 3 + 2]))
 	var slot: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM3]
-	return [keys, Vector2(slot[i * 2], slot[i * 2 + 1])]
+	return [keys, Vector2(slot[i * 4], slot[i * 4 + 1]), Vector2(slot[i * 4 + 2], slot[i * 4 + 3])]
 
 
 func _assert_keys(got: Array[Vector3], want: Array[Vector3], msg: String) -> void:
@@ -694,6 +694,7 @@ func test_walking_squad_mesh_carries_the_keys_turned_with_each_figure() -> void:
 				var got: Array = _walk_of(m, i)
 				_assert_keys(got[0], want, "напрям %d, місце %d, вершина %d" % [face, slot, j])
 				assert_eq(got[1], Vector2(UnitSilhouettes.WALK_PHASE[slot], UnitSilhouettes.WALK_CADENCE[slot]), "місце %d у циклі" % slot)
+				assert_eq(got[2], Vector2(s.x, s.y), "точка повороту місця %d — його місце на землі" % slot)
 	assert_eq(UnitSilhouettes.WALK_PHASE, [0.0, 0.625, 0.25, 0.875] as Array[float])
 	# Жодні двоє не в ногу й не в дзеркальну ногу: різниця фаз за модулем пів циклу (крок) — щонайменше чверть кроку.
 	for a in 4:
@@ -773,7 +774,11 @@ func test_walking_gun_crew_stands_faces_forward_and_is_out_of_step() -> void:
 					want.append(UnitModelFixture.leg_delta(src[j], UnitSilhouettes.FIGURE_SIZE, k))
 				var got: Array = _walk_of(m, fig * per + j)
 				_assert_keys(got[0], want, "боєць %d" % fig)
-				assert_eq(got[1], UnitSilhouettes.walk_slot(fig))
+				assert_eq(got[1], UnitSilhouettes.walk_slot(UnitSilhouettes.CREW_WALK_SLOTS[fig]))
+				assert_eq(got[2], Vector2(c.x, c.y), "точка повороту бійця %d" % fig)
+		# Двоє поруч не в ногу: фази на чверть циклу одна від одної (за модулем кроку — найдальше від обох збігів).
+		var gap: float = fposmod(UnitSilhouettes.walk_slot(UnitSilhouettes.CREW_WALK_SLOTS[1]).x - UnitSilhouettes.walk_slot(UnitSilhouettes.CREW_WALK_SLOTS[0]).x, 0.5)
+		assert_almost_eq(gap, 0.25, 1e-6, "розрахунок: фази на чверть циклу")
 		# Колір і UV2 бійця — як у розрахунку на місці: шейдер не крутить його як колесо.
 		var a: Array = m.surface_get_arrays(0)
 		for col: Color in a[Mesh.ARRAY_COLOR] as PackedColorArray:
@@ -826,14 +831,19 @@ func test_slots_never_fall_into_step_within_the_longest_squad_move() -> void:
 				var d: float = (pa.x + c * pa.y) - (pb.x + c * pb.y)
 				in_step = minf(in_step, minf(fposmod(d, 1.0), 1.0 - fposmod(d, 1.0)))
 				mirror = minf(mirror, minf(fposmod(d, 0.5), 0.5 - fposmod(d, 0.5)))
-	assert_gte(in_step, 0.08, "жодні двоє не сходяться в ногу ближче ніж на 0,08 циклу")
-	assert_gte(mirror, 0.04, "і в дзеркальну ногу — ближче ніж на 0,04")
+	assert_almost_eq(in_step, 0.100, 1e-3, "жодні двоє не сходяться в ногу ближче ніж на 0,100 циклу")
+	assert_almost_eq(mirror, 0.050, 1e-3, "і в дзеркальну ногу — ближче ніж на 0,050")
+	# Візерунок фаз справді пливе: перше й останнє місця за хід розходяться щонайменше на 0,2 циклу.
+	var drift: float = cycles * absf(UnitSilhouettes.walk_slot(0).y - UnitSilhouettes.walk_slot(3).y)
+	assert_gte(drift, 0.2, "місця 0 і 3 за %.2f циклу розходяться на %.3f" % [cycles, drift])
+	assert_eq(UnitView.WALK_STRIDE, 0.8, "крок ходи — 0,8 тайла на цикл")
 	for i in 4:
 		assert_between(UnitSilhouettes.WALK_CADENCE[i], 0.96, 1.04, "темп місця %d — у межах ±4 %%" % i)
 	assert_ne(UnitSilhouettes.WALK_CADENCE[0], UnitSilhouettes.WALK_CADENCE[1], "темпи різні")
 
 
-## Рамка сітки ходи росте на найдовший зсув ключа: інакше ступню в кроці відсікало б біля краю кадру й у тіні.
+## Рамка сітки ходи росте на найдовший зсув ключа з запасом на вихід кривої: інакше ступню в кроці відсікало б біля
+## краю кадру й у тіні.
 func test_walking_mesh_bounds_grow_by_the_longest_key() -> void:
 	UnitSilhouettes.use_models({0: UnitModelFixture.walker()})
 	var m: ArrayMesh = UnitSilhouettes.merged_mesh(0, 4, 0, 0, 1, 0, true)
@@ -844,8 +854,9 @@ func test_walking_mesh_bounds_grow_by_the_longest_key() -> void:
 	var reach: float = 0.0
 	for k: Vector3 in UnitModelFixture.WALK_KEYS:
 		reach = maxf(reach, k.length())
-	assert_almost_eq(m.custom_aabb.position, box.grow(reach).position, Vector3.ONE * 1e-6)
-	assert_almost_eq(m.custom_aabb.size, box.grow(reach).size, Vector3.ONE * 1e-6)
+	# Catmull-Rom виходить за ключі до 1/8 — рамка з цим запасом.
+	assert_almost_eq(m.custom_aabb.position, box.grow(reach * 1.125).position, Vector3.ONE * 1e-6)
+	assert_almost_eq(m.custom_aabb.size, box.grow(reach * 1.125).size, Vector3.ONE * 1e-6)
 	assert_eq(UnitSilhouettes.merged_mesh(0, 4).custom_aabb, AABB(), "сітка спокою — без власної рамки")
 
 

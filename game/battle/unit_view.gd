@@ -596,15 +596,13 @@ func _follow(s: float, line: PackedVector2Array, acc: PackedFloat32Array, tangen
 	var p: Vector2 = line[last] if s >= acc[last] else line[i - 1].lerp(line[i], t)
 	var d: Vector2 = tangents[i - 1].lerp(tangents[i], t)
 	rotation_degrees.y += wrapf(_yaw_of(d) - rotation_degrees.y, -180.0, 180.0)
-	if _has_model or _walking:
-		# Лише в плані: висота рельєфу під юнітом не є шляхом коліс.
-		_travel += Vector2(p.x - position.x, p.y - position.z).length()
+	# Лише в плані: висота рельєфу під юнітом не є шляхом ні коліс, ні ніг.
+	var step: float = Vector2(p.x - position.x, p.y - position.z).length()
+	if _has_model:
+		_travel += step
 		_travel_by_unit[_unit_id] = _travel
-		if _has_model:
-			(_silhouette.get_node("Hull") as GeometryInstance3D).set_instance_shader_parameter("travel", _travel)
+		(_silhouette.get_node("Hull") as GeometryInstance3D).set_instance_shader_parameter("travel", _travel)
 	if _walking:
-		# Лише в плані, як і шлях коліс.
-		var step: float = Vector2(p.x - position.x, p.y - position.z).length()
 		var speedup: float = maxf(Engine.time_scale, 1.0)
 		_walk_cycle += step / (walk_stride * speedup)
 		_walk_amp = walk * clampf((WALK_FADE_TO - speedup) / (WALK_FADE_TO - WALK_FADE_FROM), 0.0, 1.0)
@@ -626,10 +624,17 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 
-## Місця бійців стоять у світі, а не повертаються з відділенням: вузол меша крутиться назад на кут вузла.
+## Місця бійців стоять у світі, а не повертаються з відділенням: вузол меша крутиться назад на кут вузла. Меш
+## повертає бійців лише сходинками по 45° (кеш за напрямом), тож сітці ходи шейдер довертає кожного бійця довкола
+## його точки на землі на решту кута (`walk_turn`): на повороті маршруту й на розвороті перед рухом бійці
+## повертаються плавно, а ноги не перескакують на межі сходинки. Сітка спокою так і повертається сходинками.
 func _hold_slots() -> void:
-	if _has_figures():
-		(_silhouette.get_node("Hull") as Node3D).rotation.y = -rotation.y
+	if not _has_figures():
+		return
+	var hull := _silhouette.get_node("Hull") as MeshInstance3D
+	hull.rotation.y = -rotation.y
+	var built: float = deg_to_rad(_degrees_for_facing(_face_index_of(_built_face)))
+	hull.set_instance_shader_parameter("walk_turn", wrapf(rotation.y - built, -PI, PI) if _walking and UnitSilhouettes.walks(hull.mesh) else 0.0)
 
 
 ## Індекс напряму (0–7) з кута вузла в градусах, кратних 45°, — той самий, що в UnitView._degrees_for_facing.
@@ -862,7 +867,7 @@ func _warm_faces() -> void:
 		return
 	for f in 8:
 		UnitSilhouettes.merged_mesh(_type_id, _standing, _set_id(), _drones_left, _layout, f)
-	# Сітки ходи — по одній за кадр, поточний напрям першим: усі шістнадцять в одному кадрі подвоювали ривок
+	# Сітки ходи — по одній за кадр, поточний напрям першим: шістнадцять сіток в одному кадрі — удвічі довший кадр
 	# після кожної втрати й пуску дрона.
 	for k: int in [0, 1, 7, 2, 6, 3, 5, 4]:
 		UnitSilhouettes.queue_walk_warm(_type_id, _standing, _set_id(), _drones_left, _layout, _face_index_of(posmod(_built_face + k, 8)))

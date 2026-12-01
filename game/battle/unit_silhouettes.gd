@@ -370,7 +370,7 @@ static func crew_mesh(type_id: int, set_id: int = 0, travel: bool = false, walk:
 		var kneel: ArrayMesh = null if walk else crouch_mesh(set_id)
 		for i in xfs.size():
 			var one: Array[Transform3D] = [xfs[i]]
-			var phase: Array[Vector2] = [walk_slot(i)]
+			var phase: Array[Vector2] = [walk_slot(CREW_WALK_SLOTS[i])]
 			parts.append([kneel if i == 1 and kneel != null else soldier, one, phase])
 	var built: Array = _merge_arrays(parts, walk)
 	var a: Array = built[0]
@@ -833,8 +833,9 @@ static func _surface_mesh(built: Array) -> ArrayMesh:
 	var walking: bool = (built[0] as Array)[Mesh.ARRAY_CUSTOM0] != null
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, built[0], [], lods, _WALK_FORMAT if walking else 0)
 	if walking:
-		# Рамка сітки — з пози спокою: крок виносить ступню за неї, і її відсікало б біля краю кадру й у тіні.
-		mesh.custom_aabb = mesh.get_aabb().grow(built[2])
+		# Рамка сітки — з пози спокою: крок виносить ступню за неї, і її відсікало б біля краю кадру й у тіні. Catmull-Rom
+		# виходить за ключі щонайбільше на 1/8.
+		mesh.custom_aabb = mesh.get_aabb().grow(built[2] * WALK_OVERSHOOT)
 	if not lods.is_empty():
 		mesh.set_meta(LOD_META, lods)
 	return mesh
@@ -1162,9 +1163,10 @@ static func _merge_parts(parts: Array, walk: bool = false) -> ArrayMesh:
 
 ## Масиви злитої поверхні й її рівні: рівень злиття — рівні копій, зсунуті на їхнє місце в буфері. Частина
 ## без такого рівня бере свій найгрубший, а без жодного — повні індекси. З `walk` поверхня несе ключі ходи
-## (`_walk_keys`), повернуті з копією, як нормалі, і місце копії в циклі (`walk_slot`) — третій елемент частини,
-## Array[Vector2] поряд із перетвореннями (без нього — нуль і 1); копія без ключів стоїть (нулі). Без жодних ключів
-## каналів ходи нема зовсім. Тоді третій елемент результату — найдовший зсув ключа: на стільки росте рамка сітки.
+## (`_walk_keys`), повернуті з копією, як нормалі, місце копії в циклі (`walk_slot`) — третій елемент частини,
+## Array[Vector2] поряд із перетвореннями (без нього — нуль і 1), — і точку на землі, довкола якої шейдер доводить
+## бійця до справжнього кута вузла (початок копії); копія без ключів стоїть (нулі). Без жодних ключів каналів ходи нема
+## зовсім. Тоді третій елемент результату — найдовший зсув ключа: на стільки росте рамка сітки.
 static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
@@ -1174,7 +1176,7 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	var uv2 := PackedVector2Array()
 	var idx := PackedInt32Array()
 	var wk := PackedVector3Array()  ## 4 ключі на вершину
-	var wp := PackedVector2Array()  ## місце в циклі на вершину: (зсув фази, темп)
+	var wp := PackedVector4Array()  ## на вершину: зсув фази, темп, точка повороту x, z
 	var any_keys: bool = false
 	var reach: float = 0.0
 	var copies: Array = []  ## [індекси джерела, його рівні, зсув копії в буфері]
@@ -1205,9 +1207,10 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 				var turned := PackedVector3Array()
 				turned.resize(count * WALK_SHAPES.size())
 				wk.append_array(Transform3D(xf.basis, Vector3.ZERO) * keys if not keys.is_empty() else turned)
-				var phase := PackedVector2Array()
+				var slot: Vector2 = phases[copy] if copy < phases.size() else Vector2(0.0, 1.0)
+				var phase := PackedVector4Array()
 				phase.resize(count)
-				phase.fill(phases[copy] if copy < phases.size() else Vector2(0.0, 1.0))
+				phase.fill(Vector4(slot.x, slot.y, xf.origin.x, xf.origin.z))
 				wp.append_array(phase)
 			for i in count:
 				v.append(xf * sv[i])
@@ -1255,7 +1258,8 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
 	if any_keys:
-		# 12 чисел вершини лягають у CUSTOM0..2 по чотири підряд, місце в циклі — у CUSTOM3 (формат `_WALK_FORMAT`). Картинка
+		# 12 чисел вершини лягають у CUSTOM0..2 по чотири підряд, місце в циклі й точка повороту — у CUSTOM3 (формат
+		# `_WALK_FORMAT`). Картинка
 		# 3 × N пікселів RGBAF лежить у пам'яті рівно як ці 12 чисел на рядок, тож стовпець c — це канал c, і вирізає
 		# його рушій: цикл по вершинах у GDScript утричі здорожчив би злиття сітки ходи.
 		# Повні float, не половинні: з RGBA_HALF gl_compatibility розкидає вершини бійців у ході (на Mobile — правильно).
@@ -1274,17 +1278,24 @@ const WALK_SHAPES: Array[StringName] = [&"walk0", &"walk1", &"walk2", &"walk3"]
 ## чверть кроку, тож ніхто не йде в ногу, ні в дзеркальну ногу з сусідом.
 const WALK_PHASE: Array[float] = [0.0, 0.625, 0.25, 0.875]
 ## Темп кожного місця — множник циклу ходи: з однаковим темпом візерунок фаз четвірки не міняється й читається
-## стройовим кроком. ±3 %: за найдовший хід відділення (3 тайли) жодні двоє не сходяться ближче ніж на 0,088
-## циклу до кроку в ногу і на 0,044 — до дзеркального (тест).
+## стройовим кроком. ±3 %: за найдовший хід відділення (3 тайли, 3,75 циклу) жодні двоє не сходяться ближче ніж на
+## 0,100 циклу до кроку в ногу і на 0,050 — до дзеркального, а перше й останнє місця розходяться на 0,225 (тест).
 const WALK_CADENCE: Array[float] = [1.03, 1.01, 0.99, 0.97]
 ## Ключ мети завантаженої моделі бійця з ключами ходи (PackedVector3Array, як `_walk_keys`).
 const WALK_META: StringName = &"unit_walk_keys"
 const _WALK_FORMAT: int = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) \
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) \
-		| (Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
+## Найбільший вихід кривої Catmull-Rom за свої ключі (частка найдовшого ключа): рамка сітки ходи росте з запасом.
+const WALK_OVERSHOOT: float = 1.125
 ## Ключ мети: найдовший зсув ключа моделі (рамка сітки ходи росте на нього; рахується раз на модель).
 const _WALK_REACH_META: StringName = &"unit_walk_reach"
+
+
+## Місця циклу ходи двох бійців розрахунку: другий на чверть циклу від першого. Місця 0 і 1 відділення розходяться
+## лише на 0,125 циклу в межах кроку, і двоє поруч ішли майже в ногу.
+const CREW_WALK_SLOTS: Array[int] = [0, 2]
 
 
 ## Місце `i` (відділення чи розрахунку) в циклі ходи: (зсув фази, темп).

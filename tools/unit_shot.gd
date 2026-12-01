@@ -1201,7 +1201,11 @@ func _walk(screen: BattleScreen, map: MapData, out: String, tag: String) -> void
 ## `<tag>_z<зум>_<номер>.png`; `<tag>_feet.csv` — для кожного кадру цикл, амплітуда, висота над основою й екранні
 ## пікселі обох ступень бійця першого місця (ліва й права за найнижчою вершиною моделі), щоб міряти ковзання.
 ## SHOT_PATH: east (3 тайли на схід, типово), west (3 на захід), corner (2 на північ і 2 на схід), road (3 тайли
-## вздовж дороги). SHOT_STRIDE підміняє крок ходи (UnitView.walk_stride). Чужий набір розвідує відділення гравця 0.
+## вздовж дороги). SHOT_STRIDE підміняє крок ходи (UnitView.walk_stride); SHOT_FACING — напрям юніта на старті (0–7,
+## типово в бік першого кроку: інший дає розворот на місці перед рухом); SHOT_TIME_SCALE — Engine.time_scale на час
+## руху (повтор 2.5, перемотка тапом 20). У CSV ще й кут бійця першого місця на екрані: `yaw_step` — лише сходинка
+## 45° сітки (так бійці поверталися до `walk_turn`), `yaw` — зі шейдерною рештою кута. Чужий набір розвідує
+## відділення гравця 0.
 func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, type_id: int, set_id: int) -> void:
 	var m: MapData = map.duplicate(true)
 	m.take_over_path(map.resource_path)
@@ -1230,7 +1234,8 @@ func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, typ
 	for d: Vector2i in legs:
 		at_cell += d
 		path.append(at_cell)
-	m.spawns = [{"type_id": type_id, "owner": set_id, "pos": c, "facing": Board.facing_towards(c, path[0])}]
+	var start_facing: int = int(OS.get_environment("SHOT_FACING")) if OS.get_environment("SHOT_FACING") != "" else Board.facing_towards(c, path[0])
+	m.spawns = [{"type_id": type_id, "owner": set_id, "pos": c, "facing": start_facing}]
 	if set_id != 0:
 		m.spawns.append({"type_id": 0, "owner": 0, "pos": c + Vector2i(0, 2), "facing": 0})
 	if OS.get_environment("SHOT_STRIDE") != "":
@@ -1245,7 +1250,8 @@ func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, typ
 		for s: String in OS.get_environment("SHOT_ZOOMS").split(","):
 			zooms.append(float(s))
 	var shots: Array = []  ## [зум, Image]
-	var csv: PackedStringArray = ["frame,zoom,cycle,amp,left_y,left_px_x,left_px_y,right_y,right_px_x,right_px_y"]
+	var csv: PackedStringArray = ["frame,zoom,cycle,amp,yaw_step,yaw,left_y,left_px_x,left_px_y,right_y,right_px_x,right_px_y"]
+	var speed: float = float(OS.get_environment("SHOT_TIME_SCALE")) if OS.get_environment("SHOT_TIME_SCALE") != "" else 1.0
 	var pace: Vector3 = view.move_pace()
 	var back: Array[Vector2i] = []
 	for i in range(path.size() - 2, -1, -1):
@@ -1265,14 +1271,18 @@ func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, typ
 		var frame: int = 0
 		while after < 12 and frame < 1200:
 			if frame == 12:
+				Engine.time_scale = speed
 				tw = view.move_along(path if k % 2 == 0 else back, pace.x, -1, Callable(), Callable(), pace.y, pace.z).get_object()
 			await RenderingServer.frame_post_draw
 			if tw != null and not tw.is_running():
+				Engine.time_scale = 1.0
 				after += 1
 			var at: Vector2i = Vector2i(cam.unproject_position(view.global_position + Vector3(0.0, 0.1, 0.0)) * scale)
 			var img: Image = get_viewport().get_texture().get_image()
 			shots.append([int(zooms[k]), img.get_region(Rect2i(at - size / 2, size).intersection(Rect2i(Vector2i.ZERO, img.get_size())))])
-			var row: PackedStringArray = [str(shots.size() - 1), str(int(zooms[k])), "%.5f" % view._walk_cycle, "%.4f" % view._walk_amp]
+			var yaws: Vector2 = _figure_yaw(view)
+			var row: PackedStringArray = [str(shots.size() - 1), str(int(zooms[k])), "%.5f" % view._walk_cycle, "%.4f" % view._walk_amp,
+					"%.3f" % rad_to_deg(yaws.x), "%.3f" % rad_to_deg(yaws.y)]
 			for foot: Array in feet:
 				var p: Vector3 = _foot_at(view, foot)
 				var px: Vector2 = cam.unproject_position(_foot_world(view, foot)) * scale
@@ -1343,14 +1353,34 @@ func _foot_at(view: UnitView, foot: Array) -> Vector3:
 	return (foot[1] as Vector3) + view._walk_amp * _walk_blend(foot[2], view._walk_cycle * slot.y + slot.x)
 
 
-## Ступня у світі: фігура першого місця в сітці ходи (відділення — місце розкладки обличчям у бік руху; розрахунок —
-## перший рядок `crew`).
+## Кут бійця першого місця на екрані, рад: (лише сходинка сітки, зі шейдерною рештою `walk_turn`).
+func _figure_yaw(view: UnitView) -> Vector2:
+	if not view._has_figures():
+		return Vector2(view.global_rotation.y, view.global_rotation.y)
+	var hull := view._silhouette.get_node("Hull") as MeshInstance3D
+	var step: float = hull.global_rotation.y + _model_yaw(view)
+	var turn: Variant = hull.get_instance_shader_parameter("walk_turn")
+	return Vector2(wrapf(step, -PI, PI), wrapf(step + (0.0 if turn == null else float(turn)), -PI, PI))
+
+
+## Кут бійця першого місця в сітці (сходинка напряму й, у спокої, сталий поворот місця).
+func _model_yaw(view: UnitView) -> float:
+	var xf: Transform3D = UnitSilhouettes.model_figure_transform(0, view.layout(), deg_to_rad(UnitView._degrees_for_facing(view._face_index_of(view._built_face))), not view._walking)
+	return xf.basis.get_euler().y
+
+
+## Ступня у світі: фігура першого місця в сітці ходи (відділення — місце розкладки обличчям у бік руху, доведене
+## шейдером на решту кута `walk_turn` довкола свого місця; розрахунок — перший рядок `crew`).
 func _foot_world(view: UnitView, foot: Array) -> Vector3:
 	var local: Vector3 = _foot_at(view, foot)
 	if view._has_figures():
-		var hull := view._silhouette.get_node("Hull") as Node3D
+		var hull := view._silhouette.get_node("Hull") as MeshInstance3D
 		var xf: Transform3D = UnitSilhouettes.model_figure_transform(0, view.layout(), deg_to_rad(UnitView._degrees_for_facing(view._face_index_of(view._built_face))), not view._walking)
-		return hull.global_transform * (xf * local)
+		var p: Vector3 = xf * local
+		var turn: Variant = hull.get_instance_shader_parameter("walk_turn")
+		if turn != null and float(turn) != 0.0:
+			p = xf.origin + Basis(Vector3.UP, float(turn)) * (p - xf.origin)
+		return hull.global_transform * p
 	var crew := view._silhouette.get_node("Crew") as Node3D
 	var row: Vector3 = UnitSilhouettes.crew_rows(view._type_id, UnitSilhouettes.set_of(view._owner), view._travel_pose)[0]
 	var cxf := Transform3D(Basis(Vector3.UP, 0.0 if view._walking else deg_to_rad(row.z)), Vector3(row.x, 0.0, row.y))
