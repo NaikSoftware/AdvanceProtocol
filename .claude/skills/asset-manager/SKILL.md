@@ -90,6 +90,28 @@ a batch. Prefer 512–1024 textures on mobile — 2K on a crate seen at 100px is
 - **Never invent parameters.** Unknown `-p key=value` pairs pass straight through to the API.
 - **Don't pin `--model`** beyond the p1/v3.1 choice above; the CLI's default is current.
 
+## Rigging and preset animations
+
+`tripo anim` rigs a model and puts ready-made motions on it — a skeleton, not our pipeline:
+
+```bash
+tripo anim check <model>                 # riggable? its task holds the recommended --rig-type
+tripo anim rig <model> --rig-type biped --out-format glb
+tripo anim retarget <rig task> --animation preset:walk --animate-in-place --out-format glb
+```
+
+A standalone `rig` does not infer the body type: keep the model's task id (the check moves
+`@last`), read the check with `tripo task get <id> --json`, then rig with its `--rig-type`. Up to
+five presets per `retarget`, **billed per animation**; `anim` commands have no `--dry-run`.
+Preset names and parameters are in `tripo docs --topic commands/process` — never guess them.
+
+Our unit figures have no skeleton, so a retargeted clip is a source to bake from (into morph
+targets, see `3d-modelling`), and giving a figure a skeleton is a pipeline change to ask about
+first.
+
+Run Tripo jobs one at a time: parallel jobs fail silently, and half a batch can be lost with no
+error.
+
 ## Costs
 
 Generation spends real credits. Check `tripo balance` before batch work. Exit 4 means the human
