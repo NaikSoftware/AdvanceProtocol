@@ -111,6 +111,12 @@ const MOVE_TIME_SCALE: float = 8.0
 ## марші (~1,7 тайла/с) робить ~2,1 цикла (~4 кроки) за секунду — швидка хода, а розрахунок гармати (~0,8 тайла/с)
 ## — ~1 цикл, звичайна хода. Коротший крок дрібнить ногами (0,5 — ~6,7 кроку за секунду); ступні ковзають.
 const WALK_STRIDE: float = 0.8
+## Чинний крок ходи: WALK_STRIDE; знімки (tools/unit_shot.gd walkseq) підміняють його для порівняння.
+static var walk_stride: float = WALK_STRIDE
+## Прискорений повтор (Engine.time_scale): до WALK_FADE_FROM ноги йдуть повністю, до WALK_FADE_TO хода згасає до
+## нуля. Тап прискорює повтор до 20×: там хода на секунду була б десятками циклів і ноги стробили б.
+const WALK_FADE_FROM: float = 2.5
+const WALK_FADE_TO: float = 8.0
 
 ## Абстрактні кольори гравців-плейсхолдерів (§2 — жодного реального прапора
 ## чи армії). Індекс — Unit.owner. Колір несе лише заливка смуги HP: юніти
@@ -185,6 +191,9 @@ static var _travel_by_unit: Dictionary = {}
 var _walking: bool = false
 ## Амплітуда ходи — частка маршової швидкості: ноги сходяться на розгоні й гальмуванні, у спокої рівно 0.
 var _walk_amp: float = 0.0
+## Пройдені цикли ходи від початку руху (шейдер — `walk_cycle`). Крок ділиться на Engine.time_scale: у
+## прискореному повторі ноги переступають у справжніх секундах так само часто, як у звичайному ході.
+var _walk_cycle: float = 0.0
 var _unit_id: int = -1
 var _type_id: int = 0
 var _owner: int = 0
@@ -333,6 +342,8 @@ func move_along(path: Array[Vector2i], duration_per_step: float, final_facing: i
 	# цей зберігаємо, щоб наступний face() убив уже його.
 	if _face_tween != null and _face_tween.is_valid():
 		_face_tween.kill()
+	# Убитий хід не поставить бійців у спокій сам; новий хід починає з нуля амплітуди й циклу.
+	_set_walking(false)
 	var tween: Tween = create_tween()
 	_face_tween = tween
 	set_process(true)
@@ -592,7 +603,11 @@ func _follow(s: float, line: PackedVector2Array, acc: PackedFloat32Array, tangen
 		if _has_model:
 			(_silhouette.get_node("Hull") as GeometryInstance3D).set_instance_shader_parameter("travel", _travel)
 	if _walking:
-		_walk_amp = walk
+		# Лише в плані, як і шлях коліс.
+		var step: float = Vector2(p.x - position.x, p.y - position.z).length()
+		var speedup: float = maxf(Engine.time_scale, 1.0)
+		_walk_cycle += step / (walk_stride * speedup)
+		_walk_amp = walk * clampf((WALK_FADE_TO - speedup) / (WALK_FADE_TO - WALK_FADE_FROM), 0.0, 1.0)
 		_apply_walk()
 	_pose(Vector3(p.x, 0.0, p.y))
 
@@ -847,7 +862,10 @@ func _warm_faces() -> void:
 		return
 	for f in 8:
 		UnitSilhouettes.merged_mesh(_type_id, _standing, _set_id(), _drones_left, _layout, f)
-		UnitSilhouettes.merged_mesh(_type_id, _standing, _set_id(), _drones_left, _layout, f, true)
+	# Сітки ходи — по одній за кадр, поточний напрям першим: усі шістнадцять в одному кадрі подвоювали ривок
+	# після кожної втрати й пуску дрона.
+	for k: int in [0, 1, 7, 2, 6, 3, 5, 4]:
+		UnitSilhouettes.queue_walk_warm(_type_id, _standing, _set_id(), _drones_left, _layout, _face_index_of(posmod(_built_face + k, 8)))
 
 
 ## Бійці місць `from .. to - 1` перекидаються навзнак довкола ступень за FALL_TIP_SEC; тіло на землі з'являється
@@ -942,6 +960,7 @@ func _set_walking(on: bool) -> void:
 		return
 	_walking = on
 	_walk_amp = 0.0
+	_walk_cycle = 0.0
 	if _has_figures():
 		_set_standing(_standing)
 	var crew := _silhouette.get_node_or_null("Crew") as MeshInstance3D
@@ -950,13 +969,15 @@ func _set_walking(on: bool) -> void:
 	_apply_walk()
 
 
-## Вузол, чиї бійці йдуть: відділення — тіло, гармата — розрахунок; шлях і амплітуда — на ньому.
+## Вузол, чиї бійці йдуть: відділення — тіло, гармата — розрахунок; цикл і амплітуда — на ньому. Амплітуда
+## ненульова лише на сітці, що справді несе канали ходи: шейдер читає CUSTOM лише тоді, а сітка без них (труба без
+## ключів, ключі не тієї довжини) на gl_compatibility не зобов'язана читати там нулі.
 func _apply_walk() -> void:
-	var node := (_silhouette.get_node("Hull") if _has_figures() else _silhouette.get_node_or_null("Crew")) as GeometryInstance3D
+	var node := (_silhouette.get_node("Hull") if _has_figures() else _silhouette.get_node_or_null("Crew")) as MeshInstance3D
 	if node == null:
 		return
-	node.set_instance_shader_parameter("travel", _travel)
-	node.set_instance_shader_parameter("walk", _walk_amp)
+	node.set_instance_shader_parameter("walk_cycle", _walk_cycle)
+	node.set_instance_shader_parameter("walk", _walk_amp if UnitSilhouettes.walks(node.mesh) else 0.0)
 
 
 ## Міняє положення гармати (меш і розрахунок) на місці: викликається на межі тайла під час руху.

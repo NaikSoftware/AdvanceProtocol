@@ -282,18 +282,18 @@ static func merged_mesh(type_id: int, standing: int = -1, set_id: int = 0, drone
 		var with_tube: Array[Transform3D] = []
 		var bare: Array[Transform3D] = []
 		var crouched: Array[Transform3D] = []
-		var tube_phase: Array[float] = []
-		var bare_phase: Array[float] = []
+		var tube_phase: Array[Vector2] = []
+		var bare_phase: Array[Vector2] = []
 		for i in up:
 			var xf: Transform3D = model_figure_transform(i, layout, deg_to_rad(UnitView._degrees_for_facing(face)), not walk)
 			if i < tubes:
 				with_tube.append(xf)
-				tube_phase.append(WALK_PHASE[i])
+				tube_phase.append(walk_slot(i))
 			elif crouch != null and CROUCH_SLOTS.has(i) and not walk:
 				crouched.append(xf)
 			else:
 				bare.append(xf)
-				bare_phase.append(WALK_PHASE[i])
+				bare_phase.append(walk_slot(i))
 		# Без жодного стоячого — порожній меш: вузол знищеного відділення нічого не малює.
 		_merged_meshes[key] = _merge_parts([[model, with_tube, tube_phase], [bare_mesh, bare, bare_phase], [crouch, crouched]], walk) if up > 0 else ArrayMesh.new()
 		return _merged_meshes[key]
@@ -370,7 +370,7 @@ static func crew_mesh(type_id: int, set_id: int = 0, travel: bool = false, walk:
 		var kneel: ArrayMesh = null if walk else crouch_mesh(set_id)
 		for i in xfs.size():
 			var one: Array[Transform3D] = [xfs[i]]
-			var phase: Array[float] = [WALK_PHASE[i]]
+			var phase: Array[Vector2] = [walk_slot(i)]
 			parts.append([kneel if i == 1 and kneel != null else soldier, one, phase])
 	var built: Array = _merge_arrays(parts, walk)
 	var a: Array = built[0]
@@ -720,6 +720,34 @@ static func warm(type_id: int, set_id: int) -> void:
 		crew_mesh(type_id, set_id, true, true)
 
 
+## Черга сіток ходи відділень на прогрів: {ключ кешу: [тип, стоячі, набір, труби, розкладка, напрям]}, по одній за
+## кадр (`_warm_next` на process_frame), щоб прогрів після втрати не будував усі шістнадцять сіток в одному кадрі.
+static var _walk_warm: Dictionary = {}
+
+
+static func queue_walk_warm(type_id: int, standing: int, set_id: int, drones: int, layout: int, face: int) -> void:
+	if not unit_walks(type_id, set_id) or merged_cached(type_id, standing, set_id, drones, layout, face, true):
+		return
+	_walk_warm[_merged_key(type_id, standing, set_id, drones, layout, face, true)] = [type_id, standing, set_id, drones, layout, face]
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and not tree.process_frame.is_connected(_warm_next):
+		tree.process_frame.connect(_warm_next)
+
+
+## Будує одну сітку з черги; false — черга порожня (тоді й від кадру відключається).
+static func _warm_next() -> bool:
+	if _walk_warm.is_empty():
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and tree.process_frame.is_connected(_warm_next):
+			tree.process_frame.disconnect(_warm_next)
+		return false
+	var key: String = _walk_warm.keys()[0]
+	var e: Array = _walk_warm[key]
+	_walk_warm.erase(key)
+	merged_mesh(e[0], e[1], e[2], e[3], e[4], e[5], true)
+	return true
+
+
 ## Для тестів: лише ці меші, решта — коробки, хай що лежить на диску. Ключ — тип (набір 0)
 ## або Vector2i(набір, тип).
 static func use_models(models: Dictionary) -> void:
@@ -738,6 +766,7 @@ static func use_set_specs(rows: Dictionary) -> void:
 
 
 static func reset_models() -> void:
+	_walk_warm.clear()
 	_travel_models.clear()
 	_set_specs = _SET_SPECS.duplicate(true)
 	_models.clear()
@@ -801,7 +830,11 @@ static var _lod_cache: Dictionary = {}
 static func _surface_mesh(built: Array) -> ArrayMesh:
 	var lods: Dictionary = built[1]
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, built[0], [], lods, _WALK_FORMAT if (built[0] as Array)[Mesh.ARRAY_CUSTOM0] != null else 0)
+	var walking: bool = (built[0] as Array)[Mesh.ARRAY_CUSTOM0] != null
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, built[0], [], lods, _WALK_FORMAT if walking else 0)
+	if walking:
+		# Рамка сітки — з пози спокою: крок виносить ступню за неї, і її відсікало б біля краю кадру й у тіні.
+		mesh.custom_aabb = mesh.get_aabb().grow(built[2])
 	if not lods.is_empty():
 		mesh.set_meta(LOD_META, lods)
 	return mesh
@@ -1129,8 +1162,9 @@ static func _merge_parts(parts: Array, walk: bool = false) -> ArrayMesh:
 
 ## Масиви злитої поверхні й її рівні: рівень злиття — рівні копій, зсунуті на їхнє місце в буфері. Частина
 ## без такого рівня бере свій найгрубший, а без жодного — повні індекси. З `walk` поверхня несе ключі ходи
-## (`_walk_keys`), повернуті з копією, як нормалі, і фазу копії — третій елемент частини, Array[float] поряд із
-## перетвореннями (без нього 0); копія без ключів стоїть (нулі). Без жодних ключів каналів ходи нема зовсім.
+## (`_walk_keys`), повернуті з копією, як нормалі, і місце копії в циклі (`walk_slot`) — третій елемент частини,
+## Array[Vector2] поряд із перетвореннями (без нього — нуль і 1); копія без ключів стоїть (нулі). Без жодних ключів
+## каналів ходи нема зовсім. Тоді третій елемент результату — найдовший зсув ключа: на стільки росте рамка сітки.
 static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
@@ -1140,8 +1174,9 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	var uv2 := PackedVector2Array()
 	var idx := PackedInt32Array()
 	var wk := PackedVector3Array()  ## 4 ключі на вершину
-	var wp := PackedFloat32Array()  ## фаза на вершину
+	var wp := PackedVector2Array()  ## місце в циклі на вершину: (зсув фази, темп)
 	var any_keys: bool = false
+	var reach: float = 0.0
 	var copies: Array = []  ## [індекси джерела, його рівні, зсув копії в буфері]
 	var tangents: bool = true
 	for part: Array in parts:
@@ -1159,6 +1194,8 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 		tangents = tangents and st.size() == count * 4
 		var keys: PackedVector3Array = _walk_keys(part[0] as Mesh, sv) if walk else PackedVector3Array()
 		any_keys = any_keys or not keys.is_empty()
+		if not keys.is_empty():
+			reach = maxf(reach, _key_reach(part[0] as Mesh, keys))
 		var phases: Array = part[2] if part.size() > 2 else []
 		for copy in (part[1] as Array).size():
 			var xf: Transform3D = part[1][copy]
@@ -1168,9 +1205,9 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 				var turned := PackedVector3Array()
 				turned.resize(count * WALK_SHAPES.size())
 				wk.append_array(Transform3D(xf.basis, Vector3.ZERO) * keys if not keys.is_empty() else turned)
-				var phase := PackedFloat32Array()
+				var phase := PackedVector2Array()
 				phase.resize(count)
-				phase.fill(phases[copy] if copy < phases.size() else 0.0)
+				phase.fill(phases[copy] if copy < phases.size() else Vector2(0.0, 1.0))
 				wp.append_array(phase)
 			for i in count:
 				v.append(xf * sv[i])
@@ -1218,29 +1255,51 @@ static func _merge_arrays(parts: Array, walk: bool = false) -> Array:
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
 	if any_keys:
-		# 12 чисел вершини лягають у CUSTOM0..2 по чотири підряд, фаза — у CUSTOM3 (формат `_WALK_FORMAT`). Картинка
+		# 12 чисел вершини лягають у CUSTOM0..2 по чотири підряд, місце в циклі — у CUSTOM3 (формат `_WALK_FORMAT`). Картинка
 		# 3 × N пікселів RGBAF лежить у пам'яті рівно як ці 12 чисел на рядок, тож стовпець c — це канал c, і вирізає
 		# його рушій: цикл по вершинах у GDScript утричі здорожчив би злиття сітки ходи.
+		# Повні float, не половинні: з RGBA_HALF gl_compatibility розкидає вершини бійців у ході (на Mobile — правильно).
 		var img := Image.create_from_data(3, v.size(), false, Image.FORMAT_RGBAF, wk.to_byte_array())
 		for ch in 3:
 			arrays[Mesh.ARRAY_CUSTOM0 + ch] = img.get_region(Rect2i(ch, 0, 1, v.size())).get_data().to_float32_array()
-		arrays[Mesh.ARRAY_CUSTOM3] = wp
-	return [arrays, levels]
+		arrays[Mesh.ARRAY_CUSTOM3] = wp.to_byte_array().to_float32_array()
+	return [arrays, levels, reach]
 
 
 ## Хода бійців (docs/art-direction.md, «Unit models»): GLB бійця, що ходить, несе морф-цілі `walk0..3` — чотири
 ## ключі одного циклу ходи (два кроки), зсуви ніг в одиницях моделі. Скелета нема: злиті сітки ходи несуть ключі
-## кожної вершини в CUSTOM0..2 і фазу місця в CUSTOM3, а шейдер змішує їх за пройденим шляхом (unit_model.gdshader).
+## кожної вершини в CUSTOM0..2 і місце в циклі в CUSTOM3, а шейдер змішує їх за циклом ходи (unit_model.gdshader).
 const WALK_SHAPES: Array[StringName] = [&"walk0", &"walk1", &"walk2", &"walk3"]
 ## Зсув фази циклу кожного місця (і бійця розрахунку): за модулем пів циклу (крок) місця розходяться щонайменше на
 ## чверть кроку, тож ніхто не йде в ногу, ні в дзеркальну ногу з сусідом.
 const WALK_PHASE: Array[float] = [0.0, 0.625, 0.25, 0.875]
+## Темп кожного місця — множник циклу ходи: з однаковим темпом візерунок фаз четвірки не міняється й читається
+## стройовим кроком. ±3 %: за найдовший хід відділення (3 тайли) жодні двоє не сходяться ближче ніж на 0,088
+## циклу до кроку в ногу і на 0,044 — до дзеркального (тест).
+const WALK_CADENCE: Array[float] = [1.03, 1.01, 0.99, 0.97]
 ## Ключ мети завантаженої моделі бійця з ключами ходи (PackedVector3Array, як `_walk_keys`).
 const WALK_META: StringName = &"unit_walk_keys"
 const _WALK_FORMAT: int = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) \
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) \
-		| (Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
+## Ключ мети: найдовший зсув ключа моделі (рамка сітки ходи росте на нього; рахується раз на модель).
+const _WALK_REACH_META: StringName = &"unit_walk_reach"
+
+
+## Місце `i` (відділення чи розрахунку) в циклі ходи: (зсув фази, темп).
+static func walk_slot(i: int) -> Vector2:
+	return Vector2(WALK_PHASE[i], WALK_CADENCE[i])
+
+
+static func _key_reach(mesh: Mesh, keys: PackedVector3Array) -> float:
+	if mesh.has_meta(_WALK_REACH_META):
+		return mesh.get_meta(_WALK_REACH_META)
+	var reach: float = 0.0
+	for d: Vector3 in keys:
+		reach = maxf(reach, d.length())
+	mesh.set_meta(_WALK_REACH_META, reach)
+	return reach
 
 
 ## Сітка несе канали ходи (злита сітка ходи відділення чи розрахунку).
@@ -1313,7 +1372,6 @@ static func model_material(type_id: int, set_id: int = 0, travel: bool = false) 
 	var m := ShaderMaterial.new()
 	m.shader = _MODEL_SHADER
 	m.set_shader_parameter("wheel_radius", float(spec(type_id, set_id).get("wheel", 0.06)))
-	m.set_shader_parameter("walk_stride", UnitView.WALK_STRIDE)
 	var src := (travel_mesh(type_id, set_id) if travel else model_mesh(type_id, set_id)).surface_get_material(0) as BaseMaterial3D
 	if src != null:
 		m.set_shader_parameter("albedo_tex", src.albedo_texture)

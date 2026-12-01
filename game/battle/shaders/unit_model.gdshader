@@ -7,7 +7,8 @@
 // колесах — (y, z) осі цього колеса.
 // CUSTOM0..2 (лише сітки бійців у ході, UnitSilhouettes._merge_arrays): чотири ключі одного циклу ходи
 // (два кроки) — зсуви вершини в одиницях сітки, 4 × xyz поспіль: ключ 0 — CUSTOM0.xyz, 1 — CUSTOM0.w і
-// CUSTOM1.xy, 2 — CUSTOM1.zw і CUSTOM2.x, 3 — CUSTOM2.yzw. CUSTOM3.r — зсув фази місця (частка циклу).
+// CUSTOM1.xy, 2 — CUSTOM1.zw і CUSTOM2.x, 3 — CUSTOM2.yzw. CUSTOM3: x — зсув фази місця (частка циклу), y — його
+// темп (множник циклу, щоб четверо не йшли стройовим кроком).
 shader_type spatial;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -30,10 +31,11 @@ const float TREAD_PERIOD = 0.25;
 const float TREAD_STRIP = 0.0625;
 
 instance uniform float travel = 0.0;
-// Шлях на повний цикл ходи — UnitView.WALK_STRIDE (ставить UnitSilhouettes.model_material).
-uniform float walk_stride = 0.8;
-// Амплітуда ходи: частка маршової швидкості, лише на вузлі бійців у русі. Нуль (техніка, спокій) — гілка
-// не виконується й CUSTOM не читається зовсім: сітка без цих каналів не мусить читати в них нулі на жодному рендері.
+// Пройдені цикли ходи від початку руху: рахує UnitView (крок і прискорення повтору — там).
+instance uniform float walk_cycle = 0.0;
+// Амплітуда ходи: частка маршової швидкості. UnitView ставить її ненульовою лише на вузлі, чия сітка несе канали
+// ходи; нуль (техніка, спокій) — гілка не виконується й CUSTOM не читається: сітка без цих каналів не мусить читати
+// в них нулі на жодному рендері.
 instance uniform float walk = 0.0;
 
 void vertex() {
@@ -49,7 +51,7 @@ void vertex() {
 	if (walk > 0.0) {
 		// Ключі по колу через Catmull-Rom: поза плавно перетікає й на стику циклу, без зламу швидкості ноги.
 		vec3 k[4] = vec3[4](CUSTOM0.xyz, vec3(CUSTOM0.w, CUSTOM1.xy), vec3(CUSTOM1.zw, CUSTOM2.x), CUSTOM2.yzw);
-		float u = fract(travel / walk_stride + CUSTOM3.x) * 4.0;
+		float u = fract(walk_cycle * CUSTOM3.y + CUSTOM3.x) * 4.0;
 		int i = int(u) & 3;
 		float t = fract(u);
 		vec3 p0 = k[(i + 3) & 3];

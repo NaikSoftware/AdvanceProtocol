@@ -210,23 +210,32 @@ falls back to the box placeholder, so a model may land one type at a time.
   from the base is an error. A squad's or gun crew's walking mesh carries each vertex's four keys in
   `CUSTOM0`–`CUSTOM2` (RGBA float, 4 × xyz in a row: key 0 = `CUSTOM0.xyz`, key 1 = `CUSTOM0.w` +
   `CUSTOM1.xy`, key 2 = `CUSTOM1.zw` + `CUSTOM2.x`, key 3 = `CUSTOM2.yzw`), turned with the figure
-  like its normals, and the slot's phase offset in `CUSTOM3.r`. The offsets are
-  `UnitSilhouettes.WALK_PHASE` (0, 0.625, 0.25, 0.875; crews take the first two), so any two slots
-  are at least a quarter step apart and no one walks in step or in mirror step.
-  `unit_model.gdshader` blends the keys cyclically (Catmull-Rom) at phase `travel / walk_stride +
-  offset` and adds them times the `walk` instance uniform. `walk_stride` is `UnitView.WALK_STRIDE`,
-  the travel per full cycle: 0.8 tile. That is about 2.1 cycles (4 steps) a second at squad pace, a
-  brisk walk, and about 1 cycle a second for a gun crew. The cycle without foot skating is 0.17–0.18
-  tile, about 10 cycles a second at `MOVE_TIME_SCALE`, which flickers, so the feet skate; at 0.5 the
-  legs patter at nearly 7 steps a second. `walk` is the share of cruise speed, following the move's
-  acceleration and braking. It is set only on a walking unit's node inside `move_along`, and it is
-  exactly 0 when the move ends; replays use `move_along`, so they walk too. While walking, every
+  like its normals, and the slot's place in the cycle in `CUSTOM3` (RG float: phase offset,
+  cadence). The keys stay full floats (258 KB a face): with half floats (`RGBA_HALF`)
+  `gl_compatibility` scatters the walking figures' vertices, although Mobile draws them right. The
+  mesh's bounds grow by the longest key, so a striding foot is not culled. The offsets are
+  `UnitSilhouettes.WALK_PHASE` (0, 0.625, 0.25, 0.875; crews take the first two) and the cadences
+  `WALK_CADENCE` (1.03, 1.01, 0.99, 0.97), so the phase pattern drifts and does not read as drill,
+  yet over the longest squad move (3 tiles) no two slots come within 0.088 of a cycle of walking in
+  step or within 0.044 of mirror step. `unit_model.gdshader` blends the keys cyclically
+  (Catmull-Rom) at phase `walk_cycle × cadence + offset` and adds them times the `walk` instance
+  uniform. `UnitView` counts `walk_cycle` from 0 at each move start: travel divided by `walk_stride`
+  (`WALK_STRIDE`, 0.8 tile per cycle) and by `Engine.time_scale`, so the accelerated replay steps as
+  often per real second as a normal move. Above 2.5× the amplitude fades, to 0 at 8×: the
+  tap-to-skip replay (20×) would otherwise strobe. At 0.8 a squad on the march makes about 2.1
+  cycles (4 steps) a second and a gun crew about 1. The cycle without foot skating is 0.17–0.18
+  tile, about 10 cycles a second at `MOVE_TIME_SCALE`, which flickers, so the feet skate. `walk` is
+  the share of cruise speed, following the move's acceleration and braking; it is exactly 0 when the
+  move ends, and every new move, an empty one included, starts from rest. While walking, every
   figure stands: the crouched slots and the crew's kneeler take the plain soldier. Every figure
   faces the move with no per-slot turn. When the move ends the unit is back on the very same rest
-  mesh, which has no walk channels. Vehicles and rest meshes carry no walk channels and never get
-  `walk`. The shader reads `CUSTOM` only inside `if (walk > 0.0)`, so on either renderer nothing
-  reads a missing attribute. A rest frame is pixel-identical to the shader without walking on Mobile
-  and `gl_compatibility`.
+  mesh, which has no walk channels. A squad's walking meshes are built one a frame after its rest
+  meshes, the current facing first, so a casualty or a drone launch costs no more than without
+  walking. Vehicles and rest meshes carry no walk channels and never get `walk`, and `UnitView` sets
+  a non-zero `walk` only on a node whose mesh carries the channels. The shader reads `CUSTOM` only
+  inside `if (walk > 0.0)`, so no mesh without the channels has them read; `gl_compatibility` does
+  not guarantee zeros for a missing attribute. A rest frame is pixel-identical to the shader without
+  walking on Mobile and `gl_compatibility`.
 - **Soldier tones.** Slot 0's cloth is plain olive, uniform and helmet (153, 147, 93), plate
   carrier (118, 113, 61), up-facing cloth at 0.7 (no hot helmets and shoulders), roughness 0.95
   and a weak specular (0.2), gloves, boots and rifle dark: a middle-value olive that renders at

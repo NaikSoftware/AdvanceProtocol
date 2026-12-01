@@ -1194,56 +1194,167 @@ func _walk(screen: BattleScreen, map: MapData, out: String, tag: String) -> void
 	get_tree().quit()
 
 
-## Шостий аргумент walkseq [set=N]: юніт type_id набору N (власник N) іде на схід три тайли, тоді назад, темпом гри
-## (move_pace, з розгоном і гальмуванням), а кадри йдуть у пам'ять кожен намальований кадр, на кожному зумі SHOT_ZOOMS
-## (типово 8 і 20) — по проходу на зум. Пишуться в кінці: `<tag>_z<зум>_<номер>_<мс від старту>.png`. Чужий набір
-## розвідує відділення гравця 0 за два тайли на південь.
+## Шостий аргумент walkseq [set=N]: юніт type_id набору N (власник N) іде маршрутом SHOT_PATH темпом гри
+## (move_pace, з розгоном і гальмуванням), по проходу на кожен зум SHOT_ZOOMS (типово 8 і 20; наступний прохід —
+## назад тим самим маршрутом). Запускати з --fixed-fps 60: кожен кадр — рівно 1/60 с гри, хай скільки триває знімок.
+## Кадри (вирізка довкола юніта) — у пам'ять, з 12 кадрами спокою до руху й 12 після, і пишуться в кінці:
+## `<tag>_z<зум>_<номер>.png`; `<tag>_feet.csv` — для кожного кадру цикл, амплітуда, висота над основою й екранні
+## пікселі обох ступень бійця першого місця (ліва й права за найнижчою вершиною моделі), щоб міряти ковзання.
+## SHOT_PATH: east (3 тайли на схід, типово), west (3 на захід), corner (2 на північ і 2 на схід), road (3 тайли
+## вздовж дороги). SHOT_STRIDE підміняє крок ходи (UnitView.walk_stride). Чужий набір розвідує відділення гравця 0.
 func _walk_seq(screen: BattleScreen, map: MapData, out: String, tag: String, type_id: int, set_id: int) -> void:
 	var m: MapData = map.duplicate(true)
 	m.take_over_path(map.resource_path)
-	var need: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(1, 2)]
-	var c: Vector2i = _field_near_centre(m, false, need)
-	m.spawns = [{"type_id": type_id, "owner": set_id, "pos": c, "facing": 2}]
+	var kind: String = OS.get_environment("SHOT_PATH") if OS.get_environment("SHOT_PATH") != "" else "east"
+	var legs: Array[Vector2i] = []
+	match kind:
+		"west":
+			legs = [Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(-1, 0)]
+		"corner":
+			legs = [Vector2i(0, -1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(1, 0)]
+		_:
+			legs = [Vector2i(1, 0), Vector2i(1, 0), Vector2i(1, 0)]
+	var c := Vector2i(-1, -1)
+	if kind == "road":
+		c = _road_run(m, legs)
+	if c.x < 0:
+		var need: Array[Vector2i] = [Vector2i.ZERO]
+		var at := Vector2i.ZERO
+		for d: Vector2i in legs:
+			at += d
+			need.append(at)
+		need.append(Vector2i(0, 2))
+		c = _field_near_centre(m, false, need)
+	var path: Array[Vector2i] = []
+	var at_cell: Vector2i = c
+	for d: Vector2i in legs:
+		at_cell += d
+		path.append(at_cell)
+	m.spawns = [{"type_id": type_id, "owner": set_id, "pos": c, "facing": Board.facing_towards(c, path[0])}]
 	if set_id != 0:
-		m.spawns.append({"type_id": 0, "owner": 0, "pos": c + Vector2i(1, 2), "facing": 0})
+		m.spawns.append({"type_id": 0, "owner": 0, "pos": c + Vector2i(0, 2), "facing": 0})
+	if OS.get_environment("SHOT_STRIDE") != "":
+		UnitView.walk_stride = float(OS.get_environment("SHOT_STRIDE"))
 	screen.setup(m, 3, 1)
 	var view: UnitView = screen._unit_views[MatchService.state.unit_at(c).id]
-	# SHOT_STRIDE — інший крок ходи для порівняння (матеріал бійця спільний, тож і розрахунку теж).
-	if OS.get_environment("SHOT_STRIDE") != "":
-		UnitSilhouettes.model_material(UnitSilhouettes.PLAIN_FIGURE, set_id).set_shader_parameter("walk_stride", float(OS.get_environment("SHOT_STRIDE")))
-		UnitSilhouettes.model_material(type_id, set_id).set_shader_parameter("walk_stride", float(OS.get_environment("SHOT_STRIDE")))
 	var rig: IsoCameraRig = screen.get_node("%CameraRig")
-	rig.center_on(c + Vector2i(2, 0))
+	rig.center_on(path[path.size() / 2])
 	var zooms: Array[float] = [8.0, 20.0]
 	if OS.get_environment("SHOT_ZOOMS") != "":
 		zooms = []
 		for s: String in OS.get_environment("SHOT_ZOOMS").split(","):
 			zooms.append(float(s))
-	var shots: Array = []  ## [зум, мс, Image]
+	var shots: Array = []  ## [зум, Image]
+	var csv: PackedStringArray = ["frame,zoom,cycle,amp,left_y,left_px_x,left_px_y,right_y,right_px_x,right_px_y"]
 	var pace: Vector3 = view.move_pace()
-	var there: Array[Vector2i] = [c + Vector2i(1, 0), c + Vector2i(2, 0), c + Vector2i(3, 0)]
-	var back: Array[Vector2i] = [c + Vector2i(2, 0), c + Vector2i(1, 0), c]
+	var back: Array[Vector2i] = []
+	for i in range(path.size() - 2, -1, -1):
+		back.append(path[i])
+	back.append(c)
+	var feet: Array = _first_slot_feet(view)
 	for k in zooms.size():
 		rig.zoom_by(zooms[k] / rig.zoom_level)
 		for f in SETTLE_FRAMES:
 			await get_tree().process_frame
-		# Вирізка довкола юніта в кожному кадрі: повний кадр пишеться ~1 с, а сотня вирізок — за секунди.
 		var cam: Camera3D = get_viewport().get_camera_3d()
 		# unproject_position — у координатах розтягнутого вікна, а кадр — у пікселях екрана (розмір текстури тут не той)
 		var scale: float = float(get_viewport().get_texture().get_image().get_height()) / get_viewport().get_visible_rect().size.y
 		var size: Vector2i = Vector2i(320, 220) if zooms[k] < 12.0 else Vector2i(160, 110)
-		var t0: int = Time.get_ticks_msec()
-		var tw: Tween = view.move_along(there if k % 2 == 0 else back, pace.x, -1, Callable(), Callable(), pace.y, pace.z).get_object()
-		while tw.is_running() and Time.get_ticks_msec() - t0 < 10000:
+		var tw: Tween = null
+		var after: int = 0
+		var frame: int = 0
+		while after < 12 and frame < 1200:
+			if frame == 12:
+				tw = view.move_along(path if k % 2 == 0 else back, pace.x, -1, Callable(), Callable(), pace.y, pace.z).get_object()
 			await RenderingServer.frame_post_draw
+			if tw != null and not tw.is_running():
+				after += 1
 			var at: Vector2i = Vector2i(cam.unproject_position(view.global_position + Vector3(0.0, 0.1, 0.0)) * scale)
 			var img: Image = get_viewport().get_texture().get_image()
-			shots.append([int(zooms[k]), Time.get_ticks_msec() - t0, img.get_region(Rect2i(at - size / 2, size).intersection(Rect2i(Vector2i.ZERO, img.get_size())))])
+			shots.append([int(zooms[k]), img.get_region(Rect2i(at - size / 2, size).intersection(Rect2i(Vector2i.ZERO, img.get_size())))])
+			var row: PackedStringArray = [str(shots.size() - 1), str(int(zooms[k])), "%.5f" % view._walk_cycle, "%.4f" % view._walk_amp]
+			for foot: Array in feet:
+				var p: Vector3 = _foot_at(view, foot)
+				var px: Vector2 = cam.unproject_position(_foot_world(view, foot)) * scale
+				row.append_array(["%.5f" % p.y, "%.2f" % px.x, "%.2f" % px.y])
+			csv.append(",".join(row))
+			frame += 1
 	for i in shots.size():
 		var s: Array = shots[i]
-		(s[2] as Image).save_png("%s/%s_z%d_%03d_%04d.png" % [out, tag, s[0], i, s[1]])
-	print("UNIT walkseq at %s, %d frames, pace %s" % [c, shots.size(), pace])
+		(s[1] as Image).save_png("%s/%s_z%d_%04d.png" % [out, tag, s[0], i])
+	var f := FileAccess.open("%s/%s_feet.csv" % [out, tag], FileAccess.WRITE)
+	f.store_string("\n".join(csv) + "\n")
+	f.close()
+	print("UNIT walkseq %s at %s, %d frames, pace %s, stride %s" % [kind, c, shots.size(), pace, UnitView.walk_stride])
 	get_tree().quit()
+
+
+## Початок прямого відрізка дороги, вздовж якого лежать усі кроки `legs` (на схід), або (-1, -1).
+func _road_run(m: MapData, legs: Array[Vector2i]) -> Vector2i:
+	var mid := Vector2i(m.width / 2, m.height / 2)
+	var best := Vector2i(-1, -1)
+	var best_d: int = 1 << 30
+	for y in m.height:
+		for x in m.width - legs.size():
+			var ok: bool = true
+			for i in legs.size() + 1:
+				if m.tiles[y * m.width + x + i] != Terrain.Kind.ROAD:
+					ok = false
+			var d: int = (x - mid.x) * (x - mid.x) + (y - mid.y) * (y - mid.y)
+			if ok and d < best_d:
+				best_d = d
+				best = Vector2i(x, y)
+	return best
+
+
+## Ступні бійця першого місця: [вершина ліва, вершина права] — індекс у моделі (і в сітці ходи: перша копія — місце 0),
+## по найнижчій вершині з кожного боку від осі фігури.
+func _first_slot_feet(view: UnitView) -> Array:
+	var set_id: int = UnitSilhouettes.set_of(view._owner)
+	var squad: bool = view._has_figures()
+	var model: ArrayMesh = UnitSilhouettes.model_mesh(view._type_id if squad and view._drones_left > 0 else UnitSilhouettes.PLAIN_FIGURE, set_id)
+	var v: PackedVector3Array = model.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var keys: PackedVector3Array = model.get_meta(UnitSilhouettes.WALK_META, PackedVector3Array())
+	var out: Array = []
+	for side: float in [-1.0, 1.0]:
+		var best: int = -1
+		for j in v.size():
+			if v[j].x * side > 0.005 and (best < 0 or v[j].y < v[best].y or (is_equal_approx(v[j].y, v[best].y) and v[j].z > v[best].z)):
+				best = j
+		out.append([best, v[best], keys.slice(best * 4, best * 4 + 4)])
+	return out
+
+
+## Зсув ключів у фазі `u` (частка циклу) — та сама Catmull-Rom по колу, що й у шейдері.
+static func _walk_blend(k: PackedVector3Array, u: float) -> Vector3:
+	var x: float = fposmod(u, 1.0) * 4.0
+	var i: int = int(x) & 3
+	var t: float = x - floorf(x)
+	var p0: Vector3 = k[(i + 3) & 3]
+	var p1: Vector3 = k[i]
+	var p2: Vector3 = k[(i + 1) & 3]
+	var p3: Vector3 = k[(i + 2) & 3]
+	return 0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
+
+
+## Ступня в системі фігури зараз (y — висота над основою).
+func _foot_at(view: UnitView, foot: Array) -> Vector3:
+	var slot: Vector2 = UnitSilhouettes.walk_slot(0)
+	return (foot[1] as Vector3) + view._walk_amp * _walk_blend(foot[2], view._walk_cycle * slot.y + slot.x)
+
+
+## Ступня у світі: фігура першого місця в сітці ходи (відділення — місце розкладки обличчям у бік руху; розрахунок —
+## перший рядок `crew`).
+func _foot_world(view: UnitView, foot: Array) -> Vector3:
+	var local: Vector3 = _foot_at(view, foot)
+	if view._has_figures():
+		var hull := view._silhouette.get_node("Hull") as Node3D
+		var xf: Transform3D = UnitSilhouettes.model_figure_transform(0, view.layout(), deg_to_rad(UnitView._degrees_for_facing(view._face_index_of(view._built_face))), not view._walking)
+		return hull.global_transform * (xf * local)
+	var crew := view._silhouette.get_node("Crew") as Node3D
+	var row: Vector3 = UnitSilhouettes.crew_rows(view._type_id, UnitSilhouettes.set_of(view._owner), view._travel_pose)[0]
+	var cxf := Transform3D(Basis(Vector3.UP, 0.0 if view._walking else deg_to_rad(row.z)), Vector3(row.x, 0.0, row.y))
+	return crew.global_transform * (cxf * local)
 
 
 ## Вісім відділень на полі, кожне на своєму з 8 напрямів (стрілецьке й штурмове з двома дронами через одне):
