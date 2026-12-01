@@ -176,6 +176,23 @@ screen — detail below that reads as noise. A render from the front proves noth
 ## What Blender is for here
 
 Things tripo cannot do: retopology, decimation, scale/origin/orientation repair, texture baking,
-LODs — and baking VFX flipbook atlases from a fluid sim, which is how real fire/smoke effects are
-built (see the VFX notes in `docs/`). Not for authoring assets from scratch: generate with
+LODs — and rendering VFX flipbook atlases from volume sims (`tools/blender/vfx/vdb_flipbook.py`,
+sources in `assets/vfx/SOURCES.md`). Render CC0 VDB sims; do not bake your own Mantaflow sims:
+at the 112–150 voxels this machine bakes in 17–45 min, they give round puffs, near-static fire
+and smooth-ball explosions. Not for authoring assets from scratch: generate with
 `asset-manager`, repair here.
+
+## Morph targets reach Godot changed
+
+A per-vertex animation stored as glTF morph targets (a figure's walk cycle, say) does not come
+back in Godot the way it was written:
+
+- **Absolute, not deltas.** An imported mesh has blend shape mode `NORMALIZED`, and
+  `surface_get_blend_shape_arrays()` returns base + delta. A fresh `ArrayMesh` defaults to
+  `RELATIVE`, where the keys are deltas. Take `delta = key − base` only in the imported case.
+- **Godot's own vertex order.** The imported surface is a permutation of the GLB accessor order:
+  indexing it by GLB vertex index gives garbage. Take both the key and the base from Godot.
+
+To add morph targets to a shipped figure, append them to the GLB's bytes rather than re-running
+the builder: `tools/blender/units/figure.py` reproduces the geometry bit for bit but rebakes the
+atlas with different bytes.

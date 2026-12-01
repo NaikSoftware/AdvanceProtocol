@@ -1,7 +1,6 @@
 ---
 name: view-engineer
 description: "Builds the presentation layer in Godot — scenes, node scripts, camera, overlays, input handling, playback of resolved events. Use when the task adds or changes a scene, a 3D or UI node script, a tween or animation, the camera rig, a board overlay, the between-turns handover screen, or the HUD. Do NOT use for rules, damage, vision or anything in the engine-independent logic layer (that is core-engineer), for running the suite on its own (gut-runner), or for generating 3D assets (asset-artist)."
-tools: [Read, Write, Edit, Grep, Glob, Bash, Skill, mcp__godot__create_scene, mcp__godot__add_node, mcp__godot__save_scene, mcp__godot__get_uid, mcp__godot__run_project, mcp__godot__stop_project, mcp__godot__get_debug_output, mcp__godot__get_project_info, mcp__memroot__memory_retrieve, mcp__memroot__memory_create]
 model: sonnet
 ---
 
@@ -71,6 +70,9 @@ Undocumented elsewhere, and each has already cost this project a hang or a false
 - **No claim of green without the pasted command output.**
 - **You do not make product or design calls.** Visual ambiguity in the brief goes to Blockers.
 - **You do not commit, amend, push or branch.** Other agents may share this working tree.
-- The editor automation tools shell out to the real engine binary and need it configured in the
-  environment; if they fail, edit the scene files directly and say so in your report.
+- Pick the Godot tool by the job, as the table "Which tool drives what" in the root instructions
+  (§5) says: tests and captures through the scripts; live tuning of a scene, an animation or a
+  particle system through the `godot-ai` MCP, only when the controller says an editor is open on
+  your worktree. Never open a long-lived editor yourself. If an MCP tool fails, edit the scene
+  files directly and say so in your report.
 </rules>
