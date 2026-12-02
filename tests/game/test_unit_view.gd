@@ -21,6 +21,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	Engine.time_scale = 1.0
 	UnitView._travel_by_unit.clear()
 	# Статичне поле на весь процес: тест, що впав посередині, не сміє лишити рельєф решті набору.
 	TerrainHeight.active = null
@@ -1959,3 +1960,305 @@ func test_a_unit_without_a_travel_model_keeps_its_mesh_on_a_bridge() -> void:
 	tween.custom_step(10.0)
 	assert_false(view._travel_pose)
 	assert_same(_hull_mesh(), before)
+
+
+const FACE_TURN_HALF: float = UnitView.FACE_TURN_DURATION * 0.5
+
+
+func _walk_amp(node: GeometryInstance3D) -> float:
+	var a: Variant = node.get_instance_shader_parameter("walk")
+	return 0.0 if a == null else float(a)
+
+
+func _walking_squad() -> void:
+	UnitSilhouettes.use_models({0: UnitModelFixture.walker(), UnitSilhouettes.CROUCH_KEY: UnitModelFixture.mesh(Vector3(0.0625, 0.18, 0.05))})
+	view.bind(_unit(0, 0, Vector2i(0, 0), 2))
+
+
+## Бійці йдуть лише поки відділення рухається: на ходу — сітка ходи й повна амплітуда, а наприкінці — рівно 0 і
+## та сама сітка спокою, що й до руху.
+func test_squad_walks_only_while_it_moves() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = hull.mesh
+	assert_false(UnitSilhouettes.walks(rest), "передумова: спокій")
+	assert_eq(_walk_amp(hull), 0.0)
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	assert_true(UnitSilhouettes.walks(hull.mesh), "у ході — сітка ходи")
+	tween.custom_step(0.05)
+	assert_eq(_walk_amp(hull), 1.0, "рівний хід — повна амплітуда")
+	assert_almost_eq(float(hull.get_instance_shader_parameter("walk_cycle")), 0.5 / UnitView.WALK_STRIDE, 1e-4, "цикли ходи — шлях на крок")
+	tween.custom_step(10.0)
+	assert_eq(_walk_amp(hull), 0.0, "після руху — рівно 0")
+	assert_same(hull.mesh, rest, "та сама сітка спокою")
+	view._process(0.0)
+	assert_false(view.is_processing(), "стоїть — кадр вимкнено")
+
+
+## Амплітуда йде за швидкістю: на розгоні — частка повного ходу, посередині — 1, на гальмуванні спадає, у кінці — 0.
+func test_walk_amplitude_follows_the_speed_profile() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as GeometryInstance3D
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]
+	# 10 тайлів/с, розгін 50, гальмування 100: розгін 0,2 с (1 тайл), рівно 0,25 с, гальмування 0,1 с.
+	var tween: Tween = view.move_along(path, 0.1, -1, Callable(), Callable(), 50.0, 100.0).get_object()
+	tween.custom_step(0.1)
+	assert_almost_eq(_walk_amp(hull), 0.5, 1e-4, "посеред розгону — половина")
+	tween.custom_step(0.2)
+	assert_almost_eq(_walk_amp(hull), 1.0, 1e-4, "рівний хід")
+	tween.custom_step(0.2)
+	assert_almost_eq(_walk_amp(hull), 0.5, 1e-4, "посеред гальмування — половина")
+	tween.custom_step(10.0)
+	assert_eq(_walk_amp(hull), 0.0)
+
+
+## Техніка не йде: амплітуда ходи на її вузлі не з'являється ні на ходу, ні після.
+func test_vehicles_never_get_a_walk_amplitude() -> void:
+	UnitSilhouettes.use_models({5: UnitModelFixture.vehicle(5), 0: UnitModelFixture.walker()})
+	view.bind(_unit(5, 0, Vector2i(0, 0), 2))
+	var hull := view.get_node("Silhouette/Hull") as GeometryInstance3D
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	tween.custom_step(0.05)
+	assert_false(view._walking, "техніка не вмикає ходи")
+	assert_null(hull.get_instance_shader_parameter("walk"), "на ходу")
+	tween.custom_step(10.0)
+	assert_null(hull.get_instance_shader_parameter("walk"), "після")
+
+
+## Сітка, що не несе каналів ходи, не дістає амплітуди, навіть коли юніт іде: двоє з трубами без ключів ходи —
+## у злитій сітці жодного ключа, а шейдер на gl_compatibility не зобов'язаний читати нулі з відсутнього CUSTOM.
+func test_a_walking_unit_whose_mesh_has_no_walk_channels_gets_no_amplitude() -> void:
+	UnitSilhouettes.use_models({0: UnitModelFixture.walker(), 1: UnitModelFixture.tube_soldier()})
+	view.bind(_unit(1, 0, Vector2i(0, 0), 2))
+	view.set_hp(50, 100)
+	view.set_drones(2)
+	assert_eq(view.standing_figures(), 2, "передумова: двоє стоять, обидва з трубами")
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	# Схід, тоді південь: на повороті кут вузла перетинає сходинки, і решта кута теж не сміє дістатись сітці без каналів.
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 2)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	var crossed: int = 0
+	var last_built: int = view._built_face
+	var walked: bool = false
+	while tween.is_running():
+		tween.custom_step(1.0 / 60.0)
+		view._process(1.0 / 60.0)
+		if view._built_face != last_built:
+			crossed += 1
+			last_built = view._built_face
+		if view._walking:
+			walked = true
+			assert_false(UnitSilhouettes.walks(hull.mesh), "передумова: сітка без каналів ходи")
+			assert_eq(_walk_amp(hull), 0.0)
+			assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0)
+	assert_gte(crossed, 2, "передумова: поворот перетнув сходинки")
+	assert_true(walked, "передумова: юніт справді йшов")
+
+
+## Перемотка повтору (WALK_FADE_TO і швидше): амплітуда й так нуль, тож відділення лишається на сітці спокою, а не
+## підводить пригнутих на кілька кадрів.
+func test_fast_forward_keeps_the_rest_mesh() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = hull.mesh
+	Engine.time_scale = UnitView.WALK_FADE_TO
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	tween.custom_step(0.05)
+	assert_false(view._walking)
+	assert_same(hull.mesh, rest, "сітка спокою, пригнуті не встають")
+	tween.custom_step(10.0)
+	assert_same(hull.mesh, rest)
+	Engine.time_scale = 1.0
+
+
+## Розрахунок гармати йде разом із гарматою: сітка ходи на вузлі Crew, амплітуда й шлях — на ньому ж; після — спокій.
+func test_gun_crew_walks_while_the_gun_moves() -> void:
+	UnitSilhouettes.use_models({9: UnitModelFixture.mesh(Vector3(0.4, 0.3, 0.7)), 0: UnitModelFixture.walker(), UnitSilhouettes.CROUCH_KEY: UnitModelFixture.mesh(Vector3(0.0625, 0.15, 0.05))})
+	view.bind(_unit(9, 0, Vector2i(0, 0), 2))
+	var crew := view.get_node("Silhouette/Crew") as MeshInstance3D
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = crew.mesh
+	var gun: Mesh = hull.mesh
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	assert_same(crew.mesh, UnitSilhouettes.crew_mesh(9, 0, false, true), "розрахунок у ході")
+	tween.custom_step(0.05)
+	assert_eq(_walk_amp(crew), 1.0)
+	assert_almost_eq(float(crew.get_instance_shader_parameter("walk_cycle")), 0.5 / UnitView.WALK_STRIDE, 1e-4)
+	assert_eq(_walk_amp(hull), 0.0, "гармата сама не йде")
+	tween.custom_step(10.0)
+	assert_eq(_walk_amp(crew), 0.0)
+	assert_same(crew.mesh, rest)
+	assert_same(hull.mesh, gun)
+
+
+## Розрахунок на межі мосту: перебудова силуету посеред ходу лишає його в ході, а з мосту — повертає спокій.
+func test_gun_crew_keeps_walking_through_the_bridge_pose_change() -> void:
+	UnitSilhouettes.reset_models()
+	_bridge_relief()
+	view.bind(_unit(9, 0, Vector2i(11, 6)))
+	assert_true(UnitSilhouettes.can_walk(0), "передумова: боєць набору 0 має ключі ходи")
+	var path: Array[Vector2i] = [Vector2i(11, 7), Vector2i(11, 8), Vector2i(11, 9)]
+	var tween: Tween = view.move_along(path, 1.0).get_object()
+	tween.custom_step(1.5)
+	assert_true(view._travel_pose, "передумова: на мосту")
+	var crew := view.get_node("Silhouette/Crew") as MeshInstance3D
+	assert_same(crew.mesh, UnitSilhouettes.crew_mesh(9, 0, true, true))
+	assert_eq(_walk_amp(crew), 1.0)
+	tween.custom_step(10.0)
+	crew = view.get_node("Silhouette/Crew") as MeshInstance3D
+	assert_same(crew.mesh, UnitSilhouettes.crew_mesh(9, 0, false))
+	assert_eq(_walk_amp(crew), 0.0)
+
+
+## Перерваний хід (новий поворот убиває твін) не лишає бійців у ході.
+func test_interrupted_move_returns_the_squad_to_rest() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = hull.mesh
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	(view.move_along(path, 0.1).get_object() as Tween).custom_step(0.05)
+	view.face(4)
+	assert_eq(_walk_amp(hull), 0.0)
+	assert_same(hull.mesh, rest, "сітка спокою")
+
+
+## Прогрів будує вісім сіток спокою одразу, а сітки ходи ставить у чергу й будує по одній за кадр, поточний напрям
+## першим: шістнадцять сіток в одному кадрі — удвічі довший кадр після кожної втрати.
+func test_walking_meshes_are_warmed_one_per_frame_current_face_first() -> void:
+	_walking_squad()
+	var face: int = view._face_index_of(view._built_face)
+	view._warm_faces()
+	for f in 8:
+		assert_true(UnitSilhouettes.merged_cached(0, 4, 0, 0, view.layout(), f), "спокій, напрям %d — одразу" % f)
+		assert_false(UnitSilhouettes.merged_cached(0, 4, 0, 0, view.layout(), f, true), "хода, напрям %d — ще ні" % f)
+	assert_true(UnitSilhouettes._warm_next())
+	assert_true(UnitSilhouettes.merged_cached(0, 4, 0, 0, view.layout(), face, true), "перша — поточний напрям")
+	var built: int = 1
+	while UnitSilhouettes._warm_next():
+		built += 1
+	assert_eq(built, 8, "по одній сітці за крок")
+	for f in 8:
+		assert_true(UnitSilhouettes.merged_cached(0, 4, 0, 0, view.layout(), f, true), "хода, напрям %d" % f)
+
+
+## Хід із порожнім шляхом убиває твін, що мав повернути бійців у спокій: він сам ставить сітку спокою й нуль амплітуди.
+func test_an_empty_move_after_a_walking_move_returns_to_rest() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = hull.mesh
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	(view.move_along(path, 0.1).get_object() as Tween).custom_step(0.05)
+	assert_eq(_walk_amp(hull), 1.0, "передумова: іде")
+	(view.move_along([] as Array[Vector2i], 0.1).get_object() as Tween).custom_step(1.0)
+	assert_eq(_walk_amp(hull), 0.0)
+	assert_same(hull.mesh, rest)
+
+
+## Новий хід посеред ходу починає з нуля: розворот на місці перед ним бійці роблять без кроку попереднього руху.
+func test_a_reentrant_move_starts_from_zero_amplitude() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	(view.move_along(path, 0.1).get_object() as Tween).custom_step(0.05)
+	assert_eq(_walk_amp(hull), 1.0, "передумова: іде")
+	var back: Array[Vector2i] = [Vector2i(0, 0)]
+	var tween: Tween = view.move_along(back, 0.1).get_object()
+	assert_eq(_walk_amp(hull), 0.0, "до першого кроку — нуль")
+	assert_eq(float(hull.get_instance_shader_parameter("walk_cycle")), 0.0, "цикл з нуля")
+	tween.custom_step(0.1)
+	assert_eq(_walk_amp(hull), 0.0, "розворот на місці — без кроку")
+	tween.custom_step(10.0)
+	assert_eq(_walk_amp(hull), 0.0)
+
+
+## Вигляд, перев'язаний чи миттєво повернутий посеред ходу, стоїть у позі спокою.
+func test_bind_and_instant_facing_stop_a_walking_view() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var rest: Mesh = hull.mesh
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	(view.move_along(path, 0.1).get_object() as Tween).custom_step(0.05)
+	view._set_facing_instant(2)
+	assert_false(view._walking)
+	assert_eq(_walk_amp(hull), 0.0)
+	assert_same(hull.mesh, rest)
+	(view.move_along(path, 0.1).get_object() as Tween).custom_step(0.05)
+	assert_true(view._walking, "передумова: знову іде")
+	view.bind(_unit(0, 0, Vector2i(1, 0), 2))
+	hull = view.get_node("Silhouette/Hull") as MeshInstance3D
+	assert_false(view._walking)
+	assert_false(UnitSilhouettes.walks(hull.mesh), "сітка спокою")
+	assert_eq(_walk_amp(hull), 0.0)
+
+
+## Прискорений повтор: крок ділиться на Engine.time_scale, тож за справжню секунду ноги переступають, як у звичайному
+## ході; від WALK_FADE_FROM до WALK_FADE_TO амплітуда згасає, а на перемотці тапом (20×) ніг не видно зовсім.
+func test_replay_speedup_keeps_the_real_time_cadence_and_fades_the_walk() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	var path: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]
+	var cases: Array = [[1.0, 1.0], [2.5, 1.0], [5.25, 0.5], [7.0, 1.0 / 5.5]]
+	for c: Array in cases:
+		Engine.time_scale = c[0]
+		var tween: Tween = view.move_along(path, 0.1).get_object()
+		tween.custom_step(0.05)
+		assert_almost_eq(float(hull.get_instance_shader_parameter("walk_cycle")), 0.5 / (UnitView.WALK_STRIDE * maxf(c[0], 1.0)), 1e-4, "%s×: цикли" % c[0])
+		assert_almost_eq(_walk_amp(hull), c[1], 1e-4, "%s×: амплітуда" % c[0])
+		tween.custom_step(10.0)
+		view.bind(_unit(0, 0, Vector2i(0, 0), 2))
+		hull = view.get_node("Silhouette/Hull") as MeshInstance3D
+	# Перемотка тапом (20×): хода не вмикається зовсім, ніг не видно.
+	Engine.time_scale = BattleScreen.REPLAY_FAST_FORWARD
+	var fast: Tween = view.move_along(path, 0.1).get_object()
+	fast.custom_step(0.05)
+	assert_false(view._walking, "20×: без ходи")
+	assert_eq(_walk_amp(hull), 0.0, "20×: амплітуда")
+	fast.custom_step(10.0)
+	Engine.time_scale = 1.0
+
+
+## Згасання ходи починається саме там, куди повтор прискорює гру: інакше швидший повтор тихо гасив би ноги.
+func test_walk_fade_starts_at_the_replay_speed() -> void:
+	assert_eq(UnitView.WALK_FADE_FROM, BattleScreen.REPLAY_SPEED)
+	assert_gt(UnitView.WALK_FADE_TO, BattleScreen.REPLAY_SPEED)
+	assert_lt(UnitView.WALK_FADE_TO, BattleScreen.REPLAY_FAST_FORWARD, "перемотка тапом — без ніг")
+
+
+## Кут бійця на екрані — кут вузла відділення: вузол меша (повернутий назад на кут вузла) + сходинка 45°, для якої
+## зібрана сітка, + решта кута `walk_turn` із шейдера.
+func _figure_yaw(hull: MeshInstance3D) -> float:
+	var built: float = deg_to_rad(UnitView._degrees_for_facing(view._face_index_of(view._built_face)))
+	return hull.global_rotation.y + built + float(hull.get_instance_shader_parameter("walk_turn"))
+
+
+## Сітка ходи повертає бійців плавно: на розвороті перед рухом і на повороті маршруту кут бійця щокадру дорівнює куту
+## вузла, без сходинок по 45°, а решта кута ніколи не перевищує пів сходинки. Поза ходою — нуль.
+func test_walking_figures_turn_smoothly_between_facing_steps() -> void:
+	_walking_squad()
+	var hull := view.get_node("Silhouette/Hull") as MeshInstance3D
+	# Розворот на 180° перед рухом на захід, потім поворот на південь.
+	var path: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(-1, 2)]
+	var tween: Tween = view.move_along(path, 0.1).get_object()
+	var frames: int = 0
+	var crossed: int = 0
+	var last_built: int = view._built_face
+	while tween.is_running() and frames < 400:
+		tween.custom_step(1.0 / 60.0)
+		view._process(1.0 / 60.0)
+		frames += 1
+		if view._built_face != last_built:
+			crossed += 1
+			last_built = view._built_face
+		if view._walking:
+			assert_almost_eq(wrapf(_figure_yaw(hull) - view.global_rotation.y, -PI, PI), 0.0, 1e-4, "кадр %d: кут бійця — кут вузла" % frames)
+			assert_lte(absf(float(hull.get_instance_shader_parameter("walk_turn"))), PI / 8.0 + 1e-4, "кадр %d: решта кута — до пів сходинки" % frames)
+	assert_gte(crossed, 4, "передумова: розворот і поворот перетнули кілька сходинок")
+	assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0, "після руху — нуль")
+	view.face(2)
+	view._face_tween.custom_step(FACE_TURN_HALF)
+	view._process(0.0)
+	assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0, "поворот у спокої сітці спокою кута не додає")

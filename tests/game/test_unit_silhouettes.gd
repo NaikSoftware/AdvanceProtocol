@@ -649,3 +649,227 @@ func test_field_gun_travel_crew_clears_the_spades_of_a_howitzer_ahead() -> void:
 func _field_crew_clears_howitzer_spades(set_id: int) -> void:
 	var gap: float = _crew_gap(UnitSilhouettes.crew_mesh(9, set_id, true), UnitSilhouettes.travel_mesh(10, set_id), -1.0)
 	assert_gte(gap, 0.0375 - 0.0005, "розрахунок польової гармати набору %d не ближче 0,3 м до станин гаубиці" % set_id)
+
+
+## Ключі ходи вершини `i` злитої сітки з каналів CUSTOM0..2 (4 × xyz поспіль), її місце в циклі (зсув фази, темп) і
+## точка повороту бійця (x, z) з CUSTOM3.
+func _walk_of(m: ArrayMesh, i: int) -> Array:
+	var a: Array = m.surface_get_arrays(0)
+	var f := PackedFloat32Array()
+	for ch: int in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2]:
+		f.append_array((a[ch] as PackedFloat32Array).slice(i * 4, i * 4 + 4))
+	var keys: Array[Vector3] = []
+	for k in 4:
+		keys.append(Vector3(f[k * 3], f[k * 3 + 1], f[k * 3 + 2]))
+	var slot: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM3]
+	return [keys, Vector2(slot[i * 4], slot[i * 4 + 1]), Vector2(slot[i * 4 + 2], slot[i * 4 + 3])]
+
+
+func _assert_keys(got: Array[Vector3], want: Array[Vector3], msg: String) -> void:
+	for k in 4:
+		assert_almost_eq(got[k], want[k], Vector3.ONE * 1e-6, "%s, ключ %d" % [msg, k])
+
+
+## Сітка відділення в ході несе зсуви ключів кожної вершини, повернуті разом із бійцем, як нормалі; боєць дивиться
+## в бік руху (без сталого повороту місця), а фаза в кожного місця своя.
+func test_walking_squad_mesh_carries_the_keys_turned_with_each_figure() -> void:
+	var man: ArrayMesh = UnitModelFixture.walker()
+	UnitSilhouettes.use_models({0: man})
+	var src: PackedVector3Array = man.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var per: int = src.size()
+	for face: int in [0, 3]:
+		var yaw: float = deg_to_rad(UnitView._degrees_for_facing(face))
+		var m: ArrayMesh = UnitSilhouettes.merged_mesh(0, 4, 0, 0, 1, face, true)
+		assert_true(UnitSilhouettes.walks(m), "напрям %d: сітка ходи" % face)
+		var v: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for slot in 4:
+			var s: Vector3 = UnitSilhouettes._slot(1, slot)
+			var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(s.x, 0.05, s.y))
+			for j: int in [0, per - 1]:
+				var i: int = slot * per + j
+				assert_almost_eq(v[i], xf * src[j], Vector3.ONE * 1e-6, "місце %d стоїть на своєму місці обличчям у бік руху" % slot)
+				var want: Array[Vector3] = []
+				for k in 4:
+					want.append(xf.basis * UnitModelFixture.leg_delta(src[j], UnitSilhouettes.FIGURE_SIZE, k))
+				var got: Array = _walk_of(m, i)
+				_assert_keys(got[0], want, "напрям %d, місце %d, вершина %d" % [face, slot, j])
+				assert_eq(got[1], Vector2(UnitSilhouettes.WALK_PHASE[slot], UnitSilhouettes.WALK_CADENCE[slot]), "місце %d у циклі" % slot)
+				assert_eq(got[2], Vector2(s.x, s.y), "точка повороту місця %d — його місце на землі" % slot)
+	assert_eq(UnitSilhouettes.WALK_PHASE, [0.0, 0.625, 0.25, 0.875] as Array[float])
+	# Жодні двоє не в ногу й не в дзеркальну ногу: різниця фаз за модулем пів циклу (крок) — щонайменше чверть кроку.
+	for a in 4:
+		for b in range(a + 1, 4):
+			var d: float = fposmod(UnitSilhouettes.WALK_PHASE[a] - UnitSilhouettes.WALK_PHASE[b], 0.5)
+			assert_gte(minf(d, 0.5 - d), 0.125, "місця %d і %d не в ногу" % [a, b])
+
+
+## Режим RELATIVE зберігає в ключах самі зсуви, NORMALIZED (імпорт GLB) — абсолютні позиції: зсуви однакові.
+func test_walk_keys_are_the_same_deltas_in_both_blend_shape_modes() -> void:
+	for relative: bool in [false, true]:
+		var man: ArrayMesh = UnitModelFixture.walker(UnitSilhouettes.FIGURE_SIZE, relative)
+		UnitSilhouettes.use_models({0: man})
+		var src: PackedVector3Array = man.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var m: ArrayMesh = UnitSilhouettes.merged_mesh(0, 1, 0, 0, 1, 0, true)
+		for j in src.size():
+			var want: Array[Vector3] = []
+			for k in 4:
+				want.append(Basis(Vector3.UP, deg_to_rad(UnitView._degrees_for_facing(0))) * UnitModelFixture.leg_delta(src[j], UnitSilhouettes.FIGURE_SIZE, k))
+			_assert_keys(_walk_of(m, j)[0], want, "relative %s, вершина %d" % [relative, j])
+
+
+## У ході пригнуті місця встають (простий боєць), а коли руху нема — сітка спокою без даних ходи, як і в техніки.
+func test_crouched_slots_stand_up_to_walk_and_rest_meshes_carry_no_walk_data() -> void:
+	var crouch: ArrayMesh = UnitModelFixture.mesh(Vector3(0.0625, 0.18, 0.05))
+	var tank: ArrayMesh = UnitModelFixture.vehicle(5)
+	UnitSilhouettes.use_models({0: UnitModelFixture.walker(), 1: UnitModelFixture.walker(Vector3(0.0625, 0.3, 0.05)), UnitSilhouettes.CROUCH_KEY: crouch, 5: tank})
+	var tops := func(m: ArrayMesh) -> Array:
+		var p: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var per: int = 24
+		var out: Array = []
+		for i in range(0, p.size(), per):
+			var hi: float = -INF
+			for k in per:
+				hi = maxf(hi, p[i + k].y)
+			out.append(snappedf(hi - 0.05, 0.001))
+		out.sort()
+		return out
+	assert_eq(tops.call(UnitSilhouettes.merged_mesh(0, 4)), [0.18, 0.18, 0.225, 0.225], "передумова: спокій — двоє пригнулись")
+	assert_eq(tops.call(UnitSilhouettes.merged_mesh(0, 4, 0, 0, 0, 0, true)), [0.225, 0.225, 0.225, 0.225], "у ході всі стоять")
+	assert_eq(tops.call(UnitSilhouettes.merged_mesh(1, 4, 0, 2, 0, 0, true)), [0.225, 0.225, 0.3, 0.3], "труби несуть ті самі")
+	assert_false(UnitSilhouettes.walks(UnitSilhouettes.merged_mesh(0, 4)), "сітка спокою — без даних ходи")
+	assert_false(UnitSilhouettes.walks(UnitSilhouettes.merged_mesh(5)), "техніка — без даних ходи")
+	assert_false(UnitSilhouettes.walks(UnitSilhouettes.merged_mesh(5, -1, 0, 0, 0, 0, true)), "і коли її просять іти")
+	assert_ne(UnitSilhouettes.merged_mesh(0, 4, 0, 0, 0, 0, true), UnitSilhouettes.merged_mesh(0, 4), "ходи й спокою — різні сітки")
+	assert_same(UnitSilhouettes.merged_mesh(0, 4, 0, 0, 0, 0, true), UnitSilhouettes.merged_mesh(0, 4, 0, 0, 0, 0, true), "і кешуються")
+
+
+## Боєць без ключів ходи не йде: запит ходи віддає сітку спокою (пригнуті не встають, щоб ковзати).
+func test_a_soldier_without_walk_keys_keeps_the_rest_mesh() -> void:
+	UnitSilhouettes.use_models({0: UnitModelFixture.soldier(), UnitSilhouettes.CROUCH_KEY: UnitModelFixture.mesh(Vector3(0.0625, 0.18, 0.05))})
+	assert_false(UnitSilhouettes.can_walk(0))
+	assert_same(UnitSilhouettes.merged_mesh(0, 4, 0, 0, 1, 2, true), UnitSilhouettes.merged_mesh(0, 4, 0, 0, 1, 2))
+	assert_same(UnitSilhouettes.crew_mesh(9, 0, false, true), UnitSilhouettes.crew_mesh(9, 0, false))
+
+
+## Розрахунок гармати в ході: обидва стоять (навідник не на коліні), дивляться вперед, як гармата, і не в ногу.
+func test_walking_gun_crew_stands_faces_forward_and_is_out_of_step() -> void:
+	var man: ArrayMesh = UnitModelFixture.walker()
+	var kneel: ArrayMesh = UnitModelFixture.mesh(Vector3(0.0625, 0.15, 0.05))
+	UnitSilhouettes.use_models({9: UnitModelFixture.mesh(Vector3(0.4, 0.3, 0.7)), 0: man, UnitSilhouettes.CROUCH_KEY: kneel})
+	var src: PackedVector3Array = man.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var per: int = src.size()
+	for travel: bool in [false, true]:
+		var rest: ArrayMesh = UnitSilhouettes.crew_mesh(9, 0, travel)
+		assert_false(UnitSilhouettes.walks(rest), "розрахунок на місці — без даних ходи")
+		var m: ArrayMesh = UnitSilhouettes.crew_mesh(9, 0, travel, true)
+		assert_true(UnitSilhouettes.walks(m))
+		var v: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var rows: Array = UnitSilhouettes.crew_rows(9, 0, travel)
+		for fig in 2:
+			var c: Vector3 = rows[fig]
+			for j: int in [0, per - 1]:
+				assert_almost_eq(v[fig * per + j], src[j] + Vector3(c.x, 0.0, c.y), Vector3.ONE * 1e-6, "боєць %d стоїть на своєму місці обличчям уперед" % fig)
+				var want: Array[Vector3] = []
+				for k in 4:
+					want.append(UnitModelFixture.leg_delta(src[j], UnitSilhouettes.FIGURE_SIZE, k))
+				var got: Array = _walk_of(m, fig * per + j)
+				_assert_keys(got[0], want, "боєць %d" % fig)
+				assert_eq(got[1], UnitSilhouettes.walk_slot(UnitSilhouettes.CREW_WALK_SLOTS[fig]))
+				assert_eq(got[2], Vector2(c.x, c.y), "точка повороту бійця %d" % fig)
+		# Двоє поруч не в ногу: фази на чверть циклу одна від одної (за модулем кроку — найдальше від обох збігів).
+		var gap: float = fposmod(UnitSilhouettes.walk_slot(UnitSilhouettes.CREW_WALK_SLOTS[1]).x - UnitSilhouettes.walk_slot(UnitSilhouettes.CREW_WALK_SLOTS[0]).x, 0.5)
+		assert_almost_eq(gap, 0.25, 1e-6, "розрахунок: фази на чверть циклу")
+		# Колір і UV2 бійця — як у розрахунку на місці: шейдер не крутить його як колесо.
+		var a: Array = m.surface_get_arrays(0)
+		for col: Color in a[Mesh.ARRAY_COLOR] as PackedColorArray:
+			assert_eq(col, Color.BLACK)
+	assert_same(UnitSilhouettes.crew_mesh(9, 0, false, true), UnitSilhouettes.crew_mesh(9, 0, false, true), "кешується")
+
+
+## GLB завантажується з морф-цілями: сітка моделі лишається сіткою спокою (без каналів ходи), а ключі разом із
+## поворотом вузла доходять до сітки ходи відділення.
+func test_loaded_model_turns_its_walk_morph_targets_into_walk_channels() -> void:
+	var man: ArrayMesh = UnitModelFixture.walker()
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = man
+	mi.rotation.y = PI * 0.5
+	root.add_child(mi)
+	mi.owner = root
+	var scene := PackedScene.new()
+	scene.pack(root)
+	root.free()
+	var path := "user://walker_fixture.scn"
+	assert_eq(ResourceSaver.save(scene, path), OK)
+	var loaded: ArrayMesh = UnitSilhouettes._load_model(path, false)
+	assert_false(UnitSilhouettes.walks(loaded), "модель — сітка спокою")
+	UnitSilhouettes.use_models({0: loaded})
+	assert_true(UnitSilhouettes.can_walk(0))
+	var m: ArrayMesh = UnitSilhouettes.merged_mesh(0, 1, 0, 0, 1, 0, true)
+	var src: PackedVector3Array = man.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var turn := Basis(Vector3.UP, deg_to_rad(UnitView._degrees_for_facing(0))) * Basis(Vector3.UP, PI * 0.5)
+	for j in src.size():
+		var want: Array[Vector3] = []
+		for k in 4:
+			want.append(turn * UnitModelFixture.leg_delta(src[j], UnitSilhouettes.FIGURE_SIZE, k))
+		_assert_keys(_walk_of(m, j)[0], want, "вершина %d" % j)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## Четверо не йдуть у ногу (однакова фаза) і в дзеркальну ногу (пів циклу) за найдовший хід відділення: 30 AP по 10 за
+## тайл — 3 тайли, тобто 3 / WALK_STRIDE циклів. Кожне місце має свій темп, тож візерунок фаз міняється, а не стоїть строєм.
+func test_slots_never_fall_into_step_within_the_longest_squad_move() -> void:
+	var cycles: float = 3.0 / UnitView.WALK_STRIDE
+	var in_step: float = 1.0
+	var mirror: float = 1.0
+	for a in 4:
+		for b in range(a + 1, 4):
+			for k in 401:
+				var c: float = cycles * k / 400.0
+				var pa: Vector2 = UnitSilhouettes.walk_slot(a)
+				var pb: Vector2 = UnitSilhouettes.walk_slot(b)
+				var d: float = (pa.x + c * pa.y) - (pb.x + c * pb.y)
+				in_step = minf(in_step, minf(fposmod(d, 1.0), 1.0 - fposmod(d, 1.0)))
+				mirror = minf(mirror, minf(fposmod(d, 0.5), 0.5 - fposmod(d, 0.5)))
+	assert_almost_eq(in_step, 0.100, 1e-3, "жодні двоє не сходяться в ногу ближче ніж на 0,100 циклу")
+	assert_almost_eq(mirror, 0.050, 1e-3, "і в дзеркальну ногу — ближче ніж на 0,050")
+	# Візерунок фаз справді пливе: перше й останнє місця за хід розходяться щонайменше на 0,2 циклу.
+	var drift: float = cycles * absf(UnitSilhouettes.walk_slot(0).y - UnitSilhouettes.walk_slot(3).y)
+	assert_gte(drift, 0.2, "місця 0 і 3 за %.2f циклу розходяться на %.3f" % [cycles, drift])
+	assert_eq(UnitView.WALK_STRIDE, 0.8, "крок ходи — 0,8 тайла на цикл")
+	for i in 4:
+		assert_between(UnitSilhouettes.WALK_CADENCE[i], 0.96, 1.04, "темп місця %d — у межах ±4 %%" % i)
+	assert_ne(UnitSilhouettes.WALK_CADENCE[0], UnitSilhouettes.WALK_CADENCE[1], "темпи різні")
+
+
+## Рамка сітки ходи росте на найдовший зсув ключа з виходом кривої за нього (1,25) і на хорду довороту на 22,5° довкола
+## точки бійця: інакше ступню в кроці чи бійця на повороті відсікало б біля краю кадру й у тіні.
+func test_walking_mesh_bounds_grow_by_the_longest_key_and_the_turn() -> void:
+	UnitSilhouettes.use_models({0: UnitModelFixture.walker()})
+	var m: ArrayMesh = UnitSilhouettes.merged_mesh(0, 4, 0, 0, 1, 0, true)
+	var v: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var box := AABB(v[0], Vector3.ZERO)
+	for p: Vector3 in v:
+		box = box.expand(p)
+	var reach: float = 0.0
+	for k: Vector3 in UnitModelFixture.WALK_KEYS:
+		reach = maxf(reach, k.length())
+	var radius: float = Vector2(UnitSilhouettes.FIGURE_SIZE.x, UnitSilhouettes.FIGURE_SIZE.z).length() * 0.5
+	var grow: float = 1.25 * reach + 2.0 * sin(PI / 16.0) * (radius + 1.25 * reach)
+	assert_almost_eq(m.custom_aabb.position, box.grow(grow).position, Vector3.ONE * 1e-6)
+	assert_almost_eq(m.custom_aabb.size, box.grow(grow).size, Vector3.ONE * 1e-6)
+	assert_eq(UnitSilhouettes.merged_mesh(0, 4).custom_aabb, AABB(), "сітка спокою — без власної рамки")
+
+
+## Справжні бійці, що ходять (простий і з трубою, усі набори), завантажуються з ключами ходи на кожну вершину:
+## якби імпорт загубив морф-цілі, хода тихо вимкнулась би скрізь.
+func test_shipped_walking_soldiers_load_with_walk_keys() -> void:
+	UnitSilhouettes.reset_models()
+	for set_id in UnitSilhouettes.SET_COUNT:
+		assert_true(UnitSilhouettes.can_walk(set_id), "набір %d" % set_id)
+		for type_id: int in [0, 1]:
+			var m: ArrayMesh = UnitSilhouettes._own_model(type_id, set_id)
+			var verts: int = (m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var keys: PackedVector3Array = m.get_meta(UnitSilhouettes.WALK_META, PackedVector3Array())
+			assert_eq(keys.size(), verts * UnitSilhouettes.WALK_SHAPES.size(), "тип %d набору %d: чотири ключі на вершину" % [type_id, set_id])
+			assert_false(UnitSilhouettes.walks(m), "тип %d набору %d: сітка спокою без каналів ходи" % [type_id, set_id])

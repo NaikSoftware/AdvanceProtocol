@@ -179,6 +179,72 @@ falls back to the box placeholder, so a model may land one type at a time.
   (about 0.6 m of visible core) under his feet at a fixed opacity of 0.39 under overcast and 0.65
   of that under sun, where he also casts a real shadow: the ground under him drops 5–10 L*, never
   more than about 15 and never to black.
+- **Walk cycle.** The walking files, `rifle_soldier.glb` and `assault_soldier.glb` of every set,
+  carry four glTF morph targets on their one primitive, `walk0`..`walk3`, evenly spaced over one
+  gait cycle (two steps): `walk0` left heel strike, `walk1` left mid-stance with the right leg
+  swinging through (knee bent, foot lifted), `walk2` right heel strike, `walk3` the mirror of
+  `walk1`. A target holds POSITION deltas only, in the figure's model space (1.8 m = 0.225, front
+  −Z, X to the figure's right); the normals stay the rest ones. Only the legs bend, at hip, knee
+  and ankle, from textbook gait angles: hip +25° to −10° (× 0.85 in sets 0 and 1, whose legs
+  would otherwise drop the figure more than 5 cm at heel strike), knee 5° at heel strike and 60° in
+  the swing. Every key stands on the ground: at heel strike the striking heel and the trailing toe
+  are both down (the trailing knee bends until they are), at mid-stance the stance foot, and the
+  swing foot is lifted 9–14 cm. The pelvis follows the legs, so torso, arms, hands, rifle and tube
+  move only with one vertical shift of the whole figure per key, at most 5 cm: down 2.6–4.8 cm at
+  heel strike, within about 1 cm of the rest height at mid-stance. Hands and pouches fused to a
+  thigh stay with the body. One gait cycle covers a stride (the feet's fore-and-aft gap at both heel
+  strikes) of 0.166 units in set 0, 0.173 in set 1 and 0.175 in set 2. The rest mesh is the
+  standing figure byte for byte: `tools/blender/units/walk.py` appends the targets to the exported
+  GLB (`figure.py` runs it after its export). `walk.py --check <unit>` compares the base
+  primitive, material and atlas with the GLBs of the commit before the walk came in, and checks
+  ground contact, alternating legs, the lifted swing foot and the rigid upper body; `--selftest`
+  shows each of those rules failing on keys broken the way it guards against. The crouch, the
+  kneel and the fallen carry no targets. Godot 4.7 imports a target as a blend shape whose array
+  holds absolute positions (base plus delta), aligned to the imported surface's own vertex order,
+  which is not the GLB's: the delta of vertex `i` is the blend shape's `ARRAY_VERTEX[i]` minus
+  the surface's.
+- **Walking at runtime.** A set whose plain soldier has no `walk0`–`walk3` targets does not walk at
+  all (its crouchers stay crouched). There is no skeleton and no extra draw call. On load
+  `UnitSilhouettes` finds the targets by name and keeps their deltas with the mesh (delta = key −
+  base, read from Godot's own arrays as the walk cycle above says); a key whose vertex count differs
+  from the base is an error. A squad's or gun crew's walking mesh carries each vertex's four keys in
+  `CUSTOM0`–`CUSTOM2` (RGBA float, 4 × xyz in a row: key 0 = `CUSTOM0.xyz`, key 1 = `CUSTOM0.w` +
+  `CUSTOM1.xy`, key 2 = `CUSTOM1.zw` + `CUSTOM2.x`, key 3 = `CUSTOM2.yzw`), turned with the figure
+  like its normals, and in `CUSTOM3` (RGBA float) the slot's phase offset, its cadence and the
+  figure's ground point (x, z in the mesh). The keys stay full floats (258 KB a face): with half
+  floats (`RGBA_HALF`) `gl_compatibility` scatters the walking figures' vertices, although Mobile
+  draws them right. The mesh's bounds grow by the longest key times 1.25 (the uniform Catmull-Rom
+  overshoot: weights −1/16, 9/16, 9/16, −1/16 at mid-segment) plus the chord of the 22.5° turn about
+  the figure's ground point (2 sin 11.25° × the farthest vertex), so neither a striding foot nor a
+  turning figure is culled. The offsets are `UnitSilhouettes.WALK_PHASE` (0, 0.625, 0.25, 0.875; a
+  gun crew takes slots 0 and 2, a quarter cycle apart) and the cadences `WALK_CADENCE` (1.03, 1.01,
+  0.99, 0.97), so the phase pattern drifts and does not read as drill, yet over the longest squad
+  move (3 tiles, 3.75 cycles) no two slots come within 0.100 of a cycle of walking in step or within
+  0.050 of mirror step, while slots 0 and 3 drift 0.225 apart. `unit_model.gdshader` blends the keys
+  cyclically (Catmull-Rom) at phase `walk_cycle × cadence + offset` and adds them times the `walk`
+  instance uniform. `UnitView` counts `walk_cycle` from 0 at each move start: travel divided by
+  `walk_stride` (`WALK_STRIDE`, 0.8 tile per cycle) and by `Engine.time_scale`, so the accelerated
+  replay steps as often per real second as a normal move. Above `BattleScreen.REPLAY_SPEED` (2.5×, a
+  test ties the two) the amplitude fades, to 0 at 8×: the tap-to-skip replay (20×) would otherwise
+  strobe. At 0.8 a squad on the march makes about 2.1 cycles (4 steps) a second and a gun crew about
+  1. The cycle without foot skating is 0.17–0.18 tile, about 10 cycles a second at
+  `MOVE_TIME_SCALE`, which flickers, so the feet skate. `walk` is the share of cruise speed,
+  following the move's acceleration and braking; it is exactly 0 when the move ends, and every new
+  move, an empty one included, starts from rest. At fast-forward (`WALK_FADE_TO` and faster) a move
+  stays on the rest mesh, since its amplitude would be 0 anyway. While walking, every figure stands:
+  the crouched slots and the crew's kneeler take the plain soldier. Every figure faces the move with
+  no per-slot turn. A merged mesh turns its figures only in 45° steps (one mesh per facing), so on a
+  walking mesh the shader turns each figure about its ground point by the rest of the node's angle
+  (`walk_turn`, set by `UnitView._hold_slots`, at most 22.5°): the figures turn smoothly on route
+  corners and in the in-place turn before a move, and the legs do not jump at a step. A rest mesh
+  still turns in steps. When the move ends the unit is back on the very same rest mesh, which has no
+  walk channels. A squad's walking meshes are built one a frame after its rest meshes, the current
+  facing first, so a casualty or a drone launch costs no more than without walking. Vehicles and
+  rest meshes carry no walk channels and never get `walk`, and `UnitView` sets a non-zero `walk`
+  only on a node whose mesh carries the channels. The shader reads `CUSTOM` only inside `if (walk >
+  0.0 || walk_turn != 0.0)`, so no mesh without the channels has them read; `gl_compatibility` does
+  not guarantee zeros for a missing attribute. A rest frame is pixel-identical to the shader without
+  walking on Mobile and `gl_compatibility`.
 - **Soldier tones.** Slot 0's cloth is plain olive, uniform and helmet (153, 147, 93), plate
   carrier (118, 113, 61), up-facing cloth at 0.7 (no hot helmets and shoulders), roughness 0.95
   and a weak specular (0.2), gloves, boots and rifle dark: a middle-value olive that renders at
