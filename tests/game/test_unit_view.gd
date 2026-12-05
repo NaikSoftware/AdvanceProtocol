@@ -141,28 +141,20 @@ func test_gun_crew_has_a_small_contact_shadow_each() -> void:
 	view.rotation.y = 0.0
 
 
-func test_contact_shadow_shifts_along_the_sun_ground_direction() -> void:
-	WeatherRig.unit_contact = 0.6
-	WeatherRig.sun_ground = Vector2(1.0, 0.0)
-	var contacts := _with_contacts()
-	view.bind(_unit(5))
-	var hull: Vector3 = UnitSilhouettes.spec(5).hull
-	var xf: Transform3D = contacts.transform_of(0)
-	assert_almost_eq(xf.origin.x - view.position.x, UnitView.CONTACT_SUN_SHIFT * maxf(hull.x, hull.z), 0.0001)
-	assert_almost_eq(xf.origin.z, view.position.z, 0.0001)
-
-
-## Зсув іде у світових осях: поворот юніта його не крутить.
-func test_contact_shadow_shift_is_world_space_for_a_turned_unit() -> void:
+## Під сонцем пляма теж рівно під корпусом: бліда тінь сонця Хребта падає вбік, і ґрунт під юнітом темнить лише пляма.
+func test_contact_shadow_stays_under_the_hull_in_sunlight() -> void:
 	WeatherRig.unit_contact = 0.6
 	WeatherRig.sun_ground = Vector2(0.6, 0.8)
 	var contacts := _with_contacts()
 	view.bind(_unit(5, 0, Vector2i(2, 3), 2))
-	var hull: Vector3 = UnitSilhouettes.spec(5).hull
 	var xf: Transform3D = contacts.transform_of(0)
-	var k: float = UnitView.CONTACT_SUN_SHIFT * maxf(hull.x, hull.z)
-	assert_almost_eq(xf.origin.x - view.position.x, 0.6 * k, 0.0001)
-	assert_almost_eq(xf.origin.z - view.position.z, 0.8 * k, 0.0001)
+	assert_almost_eq(xf.origin.x, view.position.x, 0.0001)
+	assert_almost_eq(xf.origin.z, view.position.z, 0.0001)
+	# Тінь бійця розрахунку теж під його ногами.
+	view.bind(_unit(9))
+	var feet: Vector3 = view.global_transform * UnitSilhouettes.crew_feet(9)[0]
+	var cxf: Transform3D = contacts.transform_of(1)
+	assert_almost_eq(Vector2(cxf.origin.x, cxf.origin.z), Vector2(feet.x, feet.z), Vector2.ONE * 0.0001)
 
 
 func test_contact_road_factor_follows_the_tile_under_the_unit() -> void:

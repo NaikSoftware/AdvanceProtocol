@@ -1031,8 +1031,6 @@ func _build_silhouette(type_id: int, owner: int) -> void:
 
 ## Пляма тіні-контакту ширша за слід корпусу: край гасне вже за корпусом.
 const CONTACT_SPREAD: float = 1.6
-## Зсув плями за сонцем, у частках корпусу: пляма показує, звідки світить, і сусідні не зливаються.
-const CONTACT_SUN_SHIFT: float = 0.18
 ## Спільний MultiMesh плям екрана (`UnitContacts`); без нього — без плям. Ставить власник
 ## вигляду до bind().
 var contacts: UnitContacts = null
@@ -1044,17 +1042,14 @@ var _hull_size: Vector3 = Vector3.ZERO
 
 
 ## Тінь-контакт: квад під корпусом у системі силуету, тож нахиляється разом із ним на схилі й
-## ховається разом із юнітом; де ґрунт вищий за квад, шейдер кладе вершини на рельєф. Центр
-## зсунуто за сонцем уже у світових осях (не в системі силуету), тож поворот юніта тінь не крутить.
-## Силу ставить вигляд карти глобальним uniform. Світове перетворення для `UnitContacts`.
+## ховається разом із юнітом; де ґрунт вищий за квад, шейдер кладе вершини на рельєф. Пляма рівно
+## під корпусом і на сонці: бліда тінь сонця Хребта падає вбік, і пляма, зсунута за нею, лишає ґрунт
+## під юнітом світлим — юніт висить над землею. Силу ставить вигляд карти глобальним uniform. Світове перетворення для `UnitContacts`.
 func contact_transform() -> Transform3D:
 	if not _contact_on or not is_visible_in_tree() or not _silhouette.visible:
 		return UnitContacts.HIDDEN
 	var size := Basis.from_scale(Vector3(_hull_size.x * CONTACT_SPREAD, 1.0, _hull_size.z * CONTACT_SPREAD))
-	var xf: Transform3D = _silhouette.global_transform * Transform3D(size, Vector3(0.0, 0.01, 0.0))
-	var shift: Vector2 = WeatherRig.sun_ground * CONTACT_SUN_SHIFT * maxf(_hull_size.x, _hull_size.z)
-	xf.origin += Vector3(shift.x, 0.0, shift.y)
-	return xf
+	return _silhouette.global_transform * Transform3D(size, Vector3(0.0, 0.01, 0.0))
 
 
 ## Під людиною — не пляма на весь слід відділення (на 5 м вона читалась чорною), а маленька м'яка тінь
@@ -1101,26 +1096,20 @@ func contact_transforms() -> Array[Transform3D]:
 	if not _has_figures():
 		var out_gun: Array[Transform3D] = [contact_transform()]
 		var crew_shown: bool = _contact_on and is_visible_in_tree() and _silhouette.visible
-		var crew_shift: Vector2 = WeatherRig.sun_ground * CONTACT_SUN_SHIFT * FIGURE_CONTACT_SIZE
 		for feet: Vector3 in _crew_feet():
 			if not crew_shown:
 				out_gun.append(UnitContacts.HIDDEN)
 				continue
-			var cxf: Transform3D = _silhouette.global_transform * Transform3D(Basis.from_scale(Vector3(FIGURE_CONTACT_SIZE, 1.0, FIGURE_CONTACT_SIZE)), Vector3(feet.x, 0.06, feet.z))
-			cxf.origin += Vector3(crew_shift.x, 0.0, crew_shift.y)
-			out_gun.append(cxf)
+			out_gun.append(_silhouette.global_transform * Transform3D(Basis.from_scale(Vector3(FIGURE_CONTACT_SIZE, 1.0, FIGURE_CONTACT_SIZE)), Vector3(feet.x, 0.06, feet.z)))
 		return out_gun
 	var out: Array[Transform3D] = []
 	var shown: bool = _contact_on and is_visible_in_tree() and _silhouette.visible
-	var shift: Vector2 = WeatherRig.sun_ground * CONTACT_SUN_SHIFT * FIGURE_CONTACT_SIZE
 	for i in SQUAD_FIGURES:
 		if not shown or i >= _standing:
 			out.append(UnitContacts.HIDDEN)
 			continue
 		var feet: Vector3 = UnitSilhouettes.figure_transform(i, true, _layout).origin
-		var xf: Transform3D = (_silhouette.get_node("Hull") as Node3D).global_transform * Transform3D(Basis.from_scale(Vector3(FIGURE_CONTACT_SIZE, 1.0, FIGURE_CONTACT_SIZE)), Vector3(feet.x, 0.06, feet.z))
-		xf.origin += Vector3(shift.x, 0.0, shift.y)
-		out.append(xf)
+		out.append((_silhouette.get_node("Hull") as Node3D).global_transform * Transform3D(Basis.from_scale(Vector3(FIGURE_CONTACT_SIZE, 1.0, FIGURE_CONTACT_SIZE)), Vector3(feet.x, 0.06, feet.z)))
 	return out
 
 
