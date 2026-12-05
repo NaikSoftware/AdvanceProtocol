@@ -97,7 +97,7 @@ open and is then told they cannot see it will read the game as broken.
 
 ## Replay of the opponents' turns
 
-After the handover gate, the incoming player watches a fast replay of what the opponents did since
+After the handover gate, the incoming player watches a replay of what the opponents did since
 that player's last turn. **It shows exactly what their side would have seen watching live, and
 everything that hit their own units or mines, and nothing more.** `ReplayFilter.build()` in `core/`
 decides this from a re-run of the logged commands. The view never re-derives it.

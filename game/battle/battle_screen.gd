@@ -156,10 +156,14 @@ const LONG_PRESS_SEC: float = 0.5
 ## IDLE_AFTER_S без натисків, руху камери й анімації подій кадр обмежено до IDLE_FPS.
 const IDLE_FPS: int = 30
 const IDLE_AFTER_S: float = 1.0
-## Повтор ходів противників грає сам, прискорено (Engine.time_scale), а тап прискорює поточний такт ще
-## дужче. Ніщо в ньому не залежить від швидкості гравця (§1.1): це показ, а не правило.
-const REPLAY_SPEED: float = 2.5
+## Повтор ходів противників грає сам, зі звичайною швидкістю живої гри, а тап прискорює поточний такт
+## (Engine.time_scale). Ніщо в ньому не залежить від швидкості гравця (§1.1): це показ, а не правило.
+## Швидше дії зливаються в частки секунди, і гравець не встигає зрозуміти, що сталося.
+const REPLAY_SPEED: float = 1.0
 const REPLAY_FAST_FORWARD: float = 20.0
+## Пауза після кожної дії повтору (секунди гри; тап її теж прискорює): постріл, влучання чи кінець руху
+## встигають прочитатися, перш ніж камера полетить до наступної.
+const REPLAY_BEAT_PAUSE: float = 0.8
 ## Зум повтору: не ближче, ніж уміщає хід на кілька клітинок, і не далі за середину діапазону рига,
 ## де юніт ще читається силуетом.
 const REPLAY_ZOOM_MIN: float = IsoCameraRig.MIN_ZOOM + 2.0
@@ -999,7 +1003,7 @@ func _begin_replay(replay: ReplayFilter.Result) -> void:
 	_play_replay(replay)
 
 
-## Такти грають самі, прискорено. Стан на екрані — уже після команди такту, як і в живій грі, поки
+## Такти грають самі, з паузою після кожного. Стан на екрані — уже після команди такту, як і в живій грі, поки
 ## грають її події; юнітів між тактами не перебудовують.
 func _play_replay(replay: ReplayFilter.Result) -> void:
 	var run: int = _replay_run
@@ -1019,6 +1023,10 @@ func _play_replay(replay: ReplayFilter.Result) -> void:
 			return
 		_sync_replay_views(beat.on_screen)
 		_replay_before = beat.after
+		# Твін, а не таймер: його прискорює тап (time_scale), і тести крутять його custom_step.
+		await create_tween().tween_interval(REPLAY_BEAT_PAUSE).finished
+		if run != _replay_run:
+			return
 	_end_replay()
 
 

@@ -224,8 +224,8 @@ falls back to the box placeholder, so a model may land one type at a time.
   cyclically (Catmull-Rom) at phase `walk_cycle × cadence + offset` and adds them times the `walk`
   instance uniform. `UnitView` counts `walk_cycle` from 0 at each move start: travel divided by
   `walk_stride` (`WALK_STRIDE`, 0.8 tile per cycle) and by `Engine.time_scale`, so the accelerated
-  replay steps as often per real second as a normal move. Above `BattleScreen.REPLAY_SPEED` (2.5×, a
-  test ties the two) the amplitude fades, to 0 at 8×: the tap-to-skip replay (20×) would otherwise
+  replay steps as often per real second as a normal move. Above `WALK_FADE_FROM` (2.5×, never below
+  `BattleScreen.REPLAY_SPEED`, a test ties the two) the amplitude fades, to 0 at 8×: the tap-to-skip replay (20×) would otherwise
   strobe. At 0.8 a squad on the march makes about 2.1 cycles (4 steps) a second and a gun crew about
   1. The cycle without foot skating is 0.17–0.18 tile, about 10 cycles a second at
   `MOVE_TIME_SCALE`, which flickers, so the feet skate. `walk` is the share of cruise speed,
