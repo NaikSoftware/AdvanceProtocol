@@ -335,7 +335,8 @@ func test_reveal_fades_the_cell_and_its_camera_side_neighbours_only() -> void:
 	var view: BoardView = _view(null, _house_board())
 	var h: Vector2i = _house_cell(view)
 	assert_ne(h, Vector2i(-1, -1), "передумова: будинок на групі 2×2")
-	view.set_reveal_cells([h - Vector2i(1, 1)] as Array[Vector2i])
+	# Юніт упритул за домом (−z): дім закриває більшу частину його коробки.
+	view.set_reveal_cells([h - Vector2i(0, 1)] as Array[Vector2i])
 	assert_true(_faded(view, h), "будинок між юнітом і камерою")
 	view.set_reveal_cells([Vector2i(5, 5)] as Array[Vector2i])
 	assert_false(_faded(view, h), "будинок за юнітом не розчиняється")
@@ -348,13 +349,41 @@ func test_reveal_fades_the_cell_and_its_camera_side_neighbours_only() -> void:
 func test_fade_follows_the_real_camera() -> void:
 	var view: BoardView = _view(null, _house_board())
 	var h: Vector2i = _house_cell(view)
-	var u: Vector2i = h - Vector2i(1, 1)
+	var u: Vector2i = h - Vector2i(0, 1)
 	view.set_reveal_cells([u] as Array[Vector2i])
 	assert_true(_faded(view, h), "передумова: дім між юнітом і камерою")
 	view.set_view_eye(Vector3(u.x, 30.0, u.y))
 	assert_false(_faded(view, h), "камера над юнітом — дім його не ховає")
 	view.set_view_eye(Vector3(u.x + 10.0, 8.0, u.y + 10.0))
 	assert_true(_faded(view, h), "камера низько за домом — розчиняється")
+
+
+## Юніт поруч із домом, якого дах закриває лише краєм (менше FADE_SHARE), — дім суцільний;
+## юніт за домом, закритий здебільшого, — дім розчиняється.
+func test_building_fades_only_when_it_hides_much_of_the_unit() -> void:
+	var view: BoardView = _view(null, _house_board())
+	var props: PropLayer = view.props()
+	var h: Vector2i = _house_cell(view)
+	var house: Dictionary = props.all_instances().filter(func(i: Dictionary) -> bool:
+			return _kind(i["model"]) == PropLayer.Kind.STRUCTURE and (i["cells"] as Array).has(h))[0]
+	var edge := Vector2i(-1, -1)
+	var behind := Vector2i(-1, -1)
+	for y in range(h.y - 2, h.y + 3):
+		for x in range(h.x - 2, h.x + 3):
+			# Лише клітинки, з яких дім у наборі розчинення (REVEAL_OFFSETS): інакше «суцільний» нічого не доводить.
+			if not PropLayer.REVEAL_OFFSETS.any(func(o: Vector2i) -> bool: return (house["cells"] as Array).has(Vector2i(x, y) + o)):
+				continue
+			var s: float = props.hidden_share(house, Vector2i(x, y))
+			if s > 0.0 and s < PropLayer.FADE_SHARE and edge.x < 0:
+				edge = Vector2i(x, y)
+			elif s >= PropLayer.FADE_SHARE and s < 1.0 and behind.x < 0:
+				behind = Vector2i(x, y)
+	assert_ne(edge, Vector2i(-1, -1), "передумова: є клітинка, де дах лише зачіпає юніта")
+	assert_ne(behind, Vector2i(-1, -1), "передумова: є клітинка, де дім ховає юніта здебільшого")
+	view.set_reveal_cells([edge] as Array[Vector2i])
+	assert_false(_faded(view, h), "юніта зачеплено краєм — дім суцільний")
+	view.set_reveal_cells([behind] as Array[Vector2i])
+	assert_true(_faded(view, h), "юніт здебільшого за домом — дім розчиняється")
 
 
 func test_reveal_replaces_the_previous_set() -> void:
@@ -735,12 +764,17 @@ func test_vehicle_crushes_infantry_does_not_and_the_enemy_never_sees_it_unscoute
 	await _move(service, screen, RIFLE, Vector2i(4, 4))
 	assert_true(_crushed_on(screen, car_cell), "техніка розчавила огорожу")
 	assert_false(_crushed_on(screen, rifle_cell), "піхота пройшла повз")
-	# Стрільці на (4,4): будинок (4,5) стоїть між ними й камерою; будинок (3,1) — за машиною.
+	# Стрільці на (4,4): будинок (4,5) стоїть між ними й камерою, але закриває їх лише краєм.
+	# Будинок (3,1) — за машиною.
 	var south := Vector2i(4, 5)
 	var north := Vector2i(3, 1)
 	assert_ne(_structure_cell(view, [south]), Vector2i(-1, -1), "передумова: будинок між стрільцями й камерою")
-	assert_true(_faded(view, south), "дім між стрільцями й камерою розчинився")
+	assert_false(_faded(view, south), "дім зачіпає стрільців краєм — суцільний")
 	assert_false(_faded(view, north), "дім за машиною — ні")
+	# Дійти в дім за цей хід стрільцям не стане AP: показуємо дошці юніта в домі напряму, щоб гейт мав
+	# що прибирати.
+	view.set_reveal_cells([Vector2i(4, 4), south] as Array[Vector2i], true)
+	assert_true(_faded(view, south), "юніт у домі — дім розчинився")
 
 	assert_false(service.state.vision[1].is_seen(car_cell), "передумова: гравець 1 там не бував")
 	(screen.get_node("%Hud").get_node("%EndTurnButton") as Button).pressed.emit()
