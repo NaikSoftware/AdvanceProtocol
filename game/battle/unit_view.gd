@@ -113,8 +113,8 @@ const MOVE_TIME_SCALE: float = 8.0
 const WALK_STRIDE: float = 0.8
 ## Чинний крок ходи: WALK_STRIDE; знімки (tools/unit_shot.gd walkseq) підміняють його для порівняння.
 static var walk_stride: float = WALK_STRIDE
-## Прискорений повтор (Engine.time_scale): до WALK_FADE_FROM ноги йдуть повністю, до WALK_FADE_TO хода згасає до
-## нуля. Тап прискорює повтор до 20×: там хода на секунду була б десятками циклів і ноги стробили б.
+## Прискорена гра (Engine.time_scale): до WALK_FADE_FROM ноги йдуть повністю, до WALK_FADE_TO хода згасає до
+## нуля. Тап прискорює повтор ходу противника до 20×: там хода на секунду була б десятками циклів і ноги стробили б.
 const WALK_FADE_FROM: float = 2.5
 const WALK_FADE_TO: float = 8.0
 

@@ -21,11 +21,16 @@ extends Node3D
 ##   стає напівпрозорим — цілими деревами й кущами, без растру; показані — ті самі, що й під
 ##   дахами (`set_reveal_cells`), тож невидимий ворог себе не видає.
 
-## Тінь і глибинний прохід розчинених крон — раніше за прозорий паркан (PropLayer.FENCE_ALPHA_PRIORITY, −1) і дим (0).
-## У Compatibility звичайні крони теж у прозорому проході на −1 (batch_priority), тож із сітчастим
-## парканом сортуються за відстанню. shortcut: паркан перед лісом там може сховатися за кроною;
+## Запечена тінь лісу — раніше за прозорий паркан (PropLayer.FENCE_ALPHA_PRIORITY, −1) і дим (0).
+## Звичайні крони теж у прозорому проході на −1 (BATCH_PRIORITY), тож із сітчастим
+## парканом сортуються за відстанню. shortcut: паркан перед лісом може сховатися за кроною;
 ## розвести пріоритети, якщо це трапиться на мапі.
 const FOREST_PRIORITY: int = -2
+## Злита крона в прозорому проході (Mobile кладе туди поріг альфи з краєм alpha-to-coverage,
+## Compatibility — batch_code) — один меш на всю дошку, і за відстанню до його центру дим перед лісом
+## сортувався б раніше за крони позаду й зникав під ними. Одразу після запеченої тіні крона пише
+## глибину раніше за дим і наліпки, а ті вже перевіряють її: дим позаду крони сховано, перед нею — видно.
+const BATCH_PRIORITY: int = FOREST_PRIORITY + 1
 const _SHADER: Shader = preload("res://assets/props/forest/forest_crown.gdshader")
 const _DIR: String = "res://assets/props/forest/"
 ## Типовий зум гри — 12 (IsoCameraRig.zoom_level); до цього зуму включно ліс повний.
@@ -768,7 +773,7 @@ func _batch(label: String, entries: Array[Dictionary], nodes: Array[Node]) -> Ar
 		mat.set_shader_parameter("albedo_tex", atlas)
 		mat.set_shader_parameter("alpha_cutoff", _atlas_cut[atlas])
 		mat.set_shader_parameter("inst_data", batch.texture)
-		mat.render_priority = batch_priority(RenderingServer.get_current_rendering_method())
+		mat.render_priority = BATCH_PRIORITY
 		if _ring > 0:
 			Surroundings.apply(mat, _board.size)
 		_wire(mat)
@@ -1105,15 +1110,6 @@ static func batch_code(renderer: String) -> String:
 					"render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));",
 					"if (t.a < cut) { discard; }\n\tALPHA = 1.0;"]])
-
-
-## Пріоритет матеріалу злитих крон для рендерера `renderer`.
-static func batch_priority(renderer: String) -> int:
-	# Прозора крона Compatibility (batch_code) — один меш на всю дошку, і за відстанню до його центру
-	# дим перед лісом сортувався б раніше за крони позаду й зникав під ними. Одразу після маски
-	# розчинення крона пише глибину раніше за дим і наліпки, а ті вже перевіряють її: дим позаду
-	# крони сховано, перед нею — видно.
-	return FOREST_PRIORITY + 1 if renderer == "gl_compatibility" else 0
 
 
 ## Шейдер розчинення збирається заміною рядків forest_crown.gdshader; заміна, що не знайшла

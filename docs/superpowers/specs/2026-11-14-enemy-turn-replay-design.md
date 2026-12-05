@@ -93,8 +93,10 @@ replay either. A "how it ended" replay may come later.
   gate lifts. The replay runs on a copy of the viewer's world at the start of the replayed span (see
   Architecture), and its first camera position is the first visible action, never the previous
   player's camera.
-- It plays by itself, fast: about 2.5× the live speed of moves, shots and effects. The exact factor
-  is left to the builder and tuned on the device. The camera pans between actions at the fixed
+- It plays by itself at the live speed of moves, shots and effects (`BattleScreen.REPLAY_SPEED`,
+  1×), with a short pause after every action (`REPLAY_BEAT_PAUSE`, 0.8 s) so a shot, a hit or the
+  end of a move can be read before the camera moves on. Any faster, each action lasts a
+  fraction of a second and cannot be followed. The camera pans between actions at the fixed
   angle, keeping the player's zoom clamped to a readable range.
 - **A tap anywhere** jumps to the next visible action. A **«Пропустити» / "Skip"** button (≥ 48 dp,
   inside the safe area) ends the replay. Nothing in the replay is time-sensitive (pillar 1). It

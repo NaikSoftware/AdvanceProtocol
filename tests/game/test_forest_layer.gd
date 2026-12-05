@@ -376,7 +376,7 @@ func test_foliage_is_one_mesh_per_atlas_and_layer() -> void:
 ## Звичайні крони малюються до розчинених копій (їхня глибина лягає поверх), а крони над юнітом
 ## замінено розчиненими копіями. Mobile кладе звичайні крони (поріг альфи з краєм alpha-to-coverage)
 ## у прозорий прохід, Compatibility такі крони вважає непрозорими: там крона кладе прозорість сама
-## (відкидання за порогом і ALPHA 1), щоб пріоритет `batch_priority` ставив її перед димом і наліпками.
+## (відкидання за порогом і ALPHA 1), щоб `BATCH_PRIORITY` ставив її перед димом і наліпками на обох рендерерах.
 func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> void:
 	var mobile: String = ForestLayer.batch_code("mobile")
 	var gl: String = ForestLayer.batch_code("gl_compatibility")
@@ -387,9 +387,9 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 	assert_true(gl.contains("if (t.a < cut) { discard; }\n\tALPHA = 1.0;"), "Compatibility: та сама вирізка, прозорий прохід")
 	assert_true(gl.contains("render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"), "Compatibility: прозора крона пише глибину")
 	# Злита крона — один меш на всю дошку, і за відстанню до його центру дим перед лісом сортувався б
-	# під крони за ним: у Compatibility крона малюється одразу після маски, раніше за дим і наліпки.
-	assert_eq(ForestLayer.batch_priority("mobile"), 0, "Mobile: пріоритет без змін")
-	assert_eq(ForestLayer.batch_priority("gl_compatibility"), ForestLayer.FOREST_PRIORITY + 1, "Compatibility: між маскою й димом")
+	# під крони за ним: крона малюється одразу після запеченої тіні, раніше за дим і наліпки.
+	assert_eq(ForestLayer.BATCH_PRIORITY, ForestLayer.FOREST_PRIORITY + 1, "одразу після запеченої тіні")
+	assert_lt(ForestLayer.BATCH_PRIORITY, 0, "раніше за дим уламка (0)")
 	var f := _ring_layer()
 	var depth_priority: int = (f._fade_mat.values()[0] as ShaderMaterial).render_priority
 	var drawn := _drawn(f)
@@ -398,7 +398,7 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 		var mat := (n as GeometryInstance3D).material_override as ShaderMaterial
 		assert_eq(mat.shader.code, ForestLayer.batch_code(RenderingServer.get_current_rendering_method()), "%s: шейдер свого рендерера" % n.name)
 		assert_lt(mat.render_priority, depth_priority, "%s: до розчинених копій, їхня глибина лягає поверх" % n.name)
-		assert_eq(mat.render_priority, ForestLayer.batch_priority(RenderingServer.get_current_rendering_method()), "%s: пріоритет свого рендерера" % n.name)
+		assert_eq(mat.render_priority, ForestLayer.BATCH_PRIORITY, "%s: раніше за дим" % n.name)
 
 
 ## Розчинення працює і зі злитою сіткою: розчинений екземпляр гасне в таблиці даних батча (й

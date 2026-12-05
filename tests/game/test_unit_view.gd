@@ -2221,9 +2221,9 @@ func test_replay_speedup_keeps_the_real_time_cadence_and_fades_the_walk() -> voi
 	Engine.time_scale = 1.0
 
 
-## Згасання ходи починається саме там, куди повтор прискорює гру: інакше швидший повтор тихо гасив би ноги.
+## Згасання ходи починається не раніше швидкості повтору: інакше повтор тихо гасив би ноги.
 func test_walk_fade_starts_at_the_replay_speed() -> void:
-	assert_eq(UnitView.WALK_FADE_FROM, BattleScreen.REPLAY_SPEED)
+	assert_lte(BattleScreen.REPLAY_SPEED, UnitView.WALK_FADE_FROM)
 	assert_gt(UnitView.WALK_FADE_TO, BattleScreen.REPLAY_SPEED)
 	assert_lt(UnitView.WALK_FADE_TO, BattleScreen.REPLAY_FAST_FORWARD, "перемотка тапом — без ніг")
 
