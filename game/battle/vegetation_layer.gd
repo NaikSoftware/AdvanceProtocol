@@ -933,6 +933,8 @@ func _rebuild() -> void:
 		plant.shader = _batch_shader(&"plant")
 		plant.set_shader_parameter("albedo_tex", atlas)
 		plant.set_shader_parameter("inst_data", batch.texture)
+		# Злита сітка на всю дошку сортувалась би з димом за своїм центром, як і крони лісу.
+		plant.render_priority = ForestLayer.BATCH_PRIORITY
 		m.surface_set_material(0, plant)
 		# Пляма затінення — друга поверхня, лише в моделей, що її мають; номери екземплярів ті самі.
 		var shade_entries: Array = []
