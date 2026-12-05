@@ -771,10 +771,6 @@ func test_vehicle_crushes_infantry_does_not_and_the_enemy_never_sees_it_unscoute
 	assert_ne(_structure_cell(view, [south]), Vector2i(-1, -1), "передумова: будинок між стрільцями й камерою")
 	assert_false(_faded(view, south), "дім зачіпає стрільців краєм — суцільний")
 	assert_false(_faded(view, north), "дім за машиною — ні")
-	# Дійти в дім за цей хід стрільцям не стане AP: показуємо дошці юніта в домі напряму, щоб гейт мав
-	# що прибирати.
-	view.set_reveal_cells([Vector2i(4, 4), south] as Array[Vector2i], true)
-	assert_true(_faded(view, south), "юніт у домі — дім розчинився")
 
 	assert_false(service.state.vision[1].is_seen(car_cell), "передумова: гравець 1 там не бував")
 	(screen.get_node("%Hud").get_node("%EndTurnButton") as Button).pressed.emit()
@@ -782,8 +778,8 @@ func test_vehicle_crushes_infantry_does_not_and_the_enemy_never_sees_it_unscoute
 	# Гейт приймає «Готово» лише після вхідного твіну: докручуємо його вручну, не чекаючи реального часу.
 	(screen.get_node("%HandoverGate") as HandoverGate).entrance_tween.custom_step(HandoverGate.ENTRANCE_S + 0.01)
 	(screen.get_node("%HandoverGate").get_node("%ConfirmButton") as Button).pressed.emit()
+	# Дах над юнітом після передачі перевіряє test_handover_draws_roof_fade_of_the_incoming_player_at_once.
 	assert_false(_crushed_on(screen, car_cell), "§3.5: уламки на нерозвіданому не видають танк")
-	assert_false(_faded(view, south), "§3.5: прозорий дах не видає невидимих стрільців")
 
 
 ## Тінь сонця кидають пропси (крім мостів і каміння) і лише з увімкненим перемикачем.
