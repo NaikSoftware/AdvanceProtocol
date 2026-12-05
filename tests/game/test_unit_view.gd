@@ -150,6 +150,11 @@ func test_contact_shadow_stays_under_the_hull_in_sunlight() -> void:
 	var xf: Transform3D = contacts.transform_of(0)
 	assert_almost_eq(xf.origin.x, view.position.x, 0.0001)
 	assert_almost_eq(xf.origin.z, view.position.z, 0.0001)
+	# Тінь бійця розрахунку теж під його ногами.
+	view.bind(_unit(9))
+	var feet: Vector3 = view.global_transform * UnitSilhouettes.crew_feet(9)[0]
+	var cxf: Transform3D = contacts.transform_of(1)
+	assert_almost_eq(Vector2(cxf.origin.x, cxf.origin.z), Vector2(feet.x, feet.z), Vector2.ONE * 0.0001)
 
 
 func test_contact_road_factor_follows_the_tile_under_the_unit() -> void:

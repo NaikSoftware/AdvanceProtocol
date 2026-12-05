@@ -160,7 +160,7 @@ func test_every_map_gives_units_a_contact_shadow() -> void:
 	assert_true(ProjectSettings.has_setting("shader_globals/unit_contact_shadow"))
 	rig.apply(river)
 	assert_almost_eq(WeatherRig.unit_contact, 0.78, 1e-5)
-	assert_eq(WeatherRig.sun_ground, Vector2.ZERO, "під хмарами пляма без зсуву")
+	assert_eq(WeatherRig.sun_ground, Vector2.ZERO, "під хмарами сонце напряму не має")
 	rig.apply(BattleLook.new())
 	assert_eq(WeatherRig.unit_contact, 0.0, "наступна карта без плями не успадковує її")
 
