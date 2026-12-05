@@ -456,8 +456,9 @@ falls back to the box placeholder, so a model may land one type at a time.
   of its own radius from a quarter of the tree's height to its top, the line of sight from some
   soldier's feet to his head towards the camera passes through it, with the soldiers anywhere
   within about 0.2 tile of the cell's centre. Behind the unit, only a crown it stands under
-  counts. Never a dither, stipple or hole pattern; low rubble that cannot hide a unit stays
-  solid.
+  counts. A roof or wall fades only when it hides at least half of a unit from the camera; one
+  that only clips the unit's edge stays solid, since the unit already reads. Never a dither,
+  stipple or hole pattern; low rubble that cannot hide a unit stays solid.
 - **Scars respect the fog:** crushed props, wrecks and their scorch show only where the viewer's
   `seen` covers the tile, cut at the tile's edge with no blur into unseen ground, or they report
   enemy movement. A destroyed squad's scorch is restrained and has no ash flecks; nothing is

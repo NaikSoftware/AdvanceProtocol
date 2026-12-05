@@ -147,6 +147,9 @@ const FADE_MIN_H: float = 0.5
 ## Коробка юніта для перевірки затулення (півсторона й висота, клітинки): промені до камери йдуть з її кутів.
 const OCCLUDE_HALF: float = 0.22
 const OCCLUDE_H: float = 0.3
+## Будівля розчиняється, коли закриває від камери щонайменше таку частку коробки юніта: юніт, якого
+## дах лише зачепив краєм, і так добре видно.
+const FADE_SHARE: float = 0.5
 ## Сусіди, що розчиняються разом із клітинкою юніта: камера стоїть на +x, +z від фокуса (yaw 45°),
 ## тож саме ці клітинки лежать між юнітом і камерою.
 const REVEAL_OFFSETS: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
@@ -3133,17 +3136,23 @@ func _is_faded(inst: Dictionary) -> bool:
 		return false
 	if not (inst["cells"] as Array).any(func(c: Vector2i) -> bool: return _reveal.has(c)):
 		return false
-	# Лише коли промінь від юніта до справжньої камери проходить крізь коробку будівлі у її власних
-	# осях. Світова AABB повернутого дому й прямокутник її проєкції під сталим кутом були набагато
-	# ширші за силует, тож дім лишався прозорим і тоді, коли юніта вже було видно повністю.
+	# Лише коли промені від юніта до справжньої камери проходять крізь коробку будівлі у її власних
+	# осях (світова AABB повернутого дому набагато ширша за силует), і не від одного кута, а від
+	# FADE_SHARE точок юніта: зачепленого рогом даху юніта й так добре видно.
+	return _reveal_units.any(func(u: Vector2i) -> bool: return hidden_share(inst, u) >= FADE_SHARE)
+
+
+## Частка точок коробки юніта на u, яку будівля inst закриває від камери.
+func hidden_share(inst: Dictionary, u: Vector2i) -> float:
 	var inv: Transform3D = (inst["transform"] as Transform3D).affine_inverse()
 	var box: AABB = (model(inst["model"]) as Dictionary)["aabb"]
-	for u in _reveal_units:
-		for p: Vector3 in _unit_points(u):
-			var eye: Vector3 = p + _view_back * 100.0 if eye_local == Vector3.INF else eye_local
-			if box.intersects_segment(inv * p, inv * eye) != null:
-				return true
-	return false
+	var pts: Array[Vector3] = _unit_points(u)
+	var hidden: int = 0
+	for p in pts:
+		var eye: Vector3 = p + _view_back * 100.0 if eye_local == Vector3.INF else eye_local
+		if box.intersects_segment(inv * p, inv * eye) != null:
+			hidden += 1
+	return float(hidden) / float(pts.size())
 
 
 ## Дроти й шафа зникають, коли опора лягла; поки падає, дроти тягнуться за нею.
@@ -3160,13 +3169,14 @@ func _live(inst: Dictionary) -> Dictionary:
 	return out
 
 
-## Кути коробки юніта на клітинці u (простір шару) — звідси йдуть промені до камери.
+## Рівномірна решітка 3×3×3 у коробці юніта на клітинці u (простір шару) — звідси йдуть промені до
+## камери; рівномірна, щоб частка закритих точок означала частку закритого юніта.
 func _unit_points(u: Vector2i) -> Array[Vector3]:
 	var c := Vector3(u.x, TerrainHeight.ground_y(u.x, u.y), u.y)
-	var pts: Array[Vector3] = [c + Vector3(0.0, OCCLUDE_H * 0.5, 0.0)]
-	for sx: float in [-OCCLUDE_HALF, OCCLUDE_HALF]:
-		for sz: float in [-OCCLUDE_HALF, OCCLUDE_HALF]:
-			for y: float in [0.05, OCCLUDE_H]:
+	var pts: Array[Vector3] = []
+	for sx: float in [-OCCLUDE_HALF, 0.0, OCCLUDE_HALF]:
+		for sz: float in [-OCCLUDE_HALF, 0.0, OCCLUDE_HALF]:
+			for y: float in [0.05, OCCLUDE_H * 0.5, OCCLUDE_H]:
 				pts.append(c + Vector3(sx, y, sz))
 	return pts
 
