@@ -387,8 +387,8 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 	assert_true(gl.contains("if (t.a < cut) { discard; }\n\tALPHA = 1.0;"), "Compatibility: та сама вирізка, прозорий прохід")
 	assert_true(gl.contains("render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"), "Compatibility: прозора крона пише глибину")
 	# Злита крона — один меш на всю дошку, і за відстанню до його центру дим перед лісом сортувався б
-	# під крони за ним: крона малюється одразу після маски, раніше за дим і наліпки.
-	assert_eq(ForestLayer.BATCH_PRIORITY, ForestLayer.FOREST_PRIORITY + 1, "між маскою й димом")
+	# під крони за ним: крона малюється одразу після запеченої тіні, раніше за дим і наліпки.
+	assert_eq(ForestLayer.BATCH_PRIORITY, ForestLayer.FOREST_PRIORITY + 1, "одразу після запеченої тіні")
 	assert_lt(ForestLayer.BATCH_PRIORITY, 0, "раніше за дим уламка (0)")
 	var f := _ring_layer()
 	var depth_priority: int = (f._fade_mat.values()[0] as ShaderMaterial).render_priority

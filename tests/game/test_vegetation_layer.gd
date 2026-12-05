@@ -330,6 +330,9 @@ func test_plants_are_one_mesh_per_atlas(p = use_parameters(MAPS)) -> void:
 		assert_true(n is MeshInstance3D, "%s: %s — не MultiMesh" % [p, n.name])
 		assert_eq((n as MeshInstance3D).cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s: %s кидає тінь" % [p, n.name])
 		assert_lte((n as MeshInstance3D).mesh.get_surface_count(), 2, "рослина й пляма")
+		# Злитий меш на всю дошку сортувався б із димом за своїм центром: рослина — раніше за дим.
+		var plant := (n as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
+		assert_eq(plant.render_priority, ForestLayer.BATCH_PRIORITY, "%s: %s раніше за дим" % [p, n.name])
 	var shown: int = 0
 	for i in veg.placements.size():
 		shown += 1 if veg.plant_visible(i) else 0
