@@ -84,10 +84,11 @@ func test_long_press_on_enemy_tank_shows_a_circle_and_marks_my_unit_in_range() -
 
 
 func _ring_node() -> MeshInstance3D:
-	for c: Node in _e2e.screen.get_node("%BoardView").get_children():
-		if c is MeshInstance3D and not c is MultiMeshInstance3D and not c is GroundSurface and not c is WaterSurface:
-			return c
-	return null
+	return _e2e.screen.get_node("%BoardView").get_node_or_null("Circle%d_0" % BoardView.LAYER_INSPECT)
+
+
+func _marks() -> Array[Dictionary]:
+	return (_e2e.screen.get_node("%BoardView") as BoardView).marks()
 
 
 func test_a_tap_on_an_enemy_shows_no_ring() -> void:
@@ -133,6 +134,8 @@ func test_enemy_squad_with_drones_threatens_at_5() -> void:
 	assert_eq(_rings(), [{"center": ENEMY_SQUAD, "radius": 3, "color": TargetOverlay.GUN_RING_COLOR},
 		{"center": ENEMY_SQUAD, "radius": DroneCommand.RANGE, "color": TargetOverlay.DRONE_RING_COLOR}])
 	assert_true(_view(CAR_POS).is_drone_threatened(), "броньовик на 5 — дрон")
+	assert_true((_e2e.screen.get_node("%BoardView") as BoardView).marks().has(
+		{"center": CAR_POS, "shape": BoardView.MARK_SQUARE, "color": UnitView.DRONE_THREAT_COLOR}), "квадрат дрона на землі")
 	assert_false(_view(CAR_POS).is_threatened(), "гармата загону дістає лише на 3")
 	assert_eq(_last["drone_marked"], [_state().unit_at(CAR_POS).id])
 	assert_true(_floor().is_visible_in_tree())
@@ -178,13 +181,16 @@ func test_peek_does_not_survive_the_handover_gate() -> void:
 	await _boot(MEDIUM_TANK, TANK)
 	_e2e.long_press(TANK)
 	assert_ne(_rings(), [], "передумова")
+	assert_ne(_marks(), [] as Array[Dictionary], "передумова: мітки огляду лежать")
 	await _e2e.end_turn()
 	assert_true(_e2e.gate().is_visible_in_tree(), "гейт показано")
 	assert_eq(_rings(), [])
+	assert_eq(_marks(), [] as Array[Dictionary], "мітки огляду не переживають гейт")
 	assert_false(_floor().is_visible_in_tree())
 	_e2e.release(TANK)
 	await _e2e.confirm_gate()
 	assert_eq(_rings(), [])
+	assert_eq(_marks(), [] as Array[Dictionary])
 	for id: int in [_state().unit_at(CAR_POS).id, _state().unit_at(SQUAD).id]:
 		var v: UnitView = _e2e.screen.unit_view_for(id)
 		if v != null:

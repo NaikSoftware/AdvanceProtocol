@@ -57,6 +57,11 @@ uniform float contour_lift = 0.04;
 uniform int ring_count = 0;
 uniform vec4 rings[4];
 uniform vec4 ring_colors[4] : source_color;
+// Мітки цілей під юнітами (BoardView.mark_cells): клітинка дошки — три текселі в ряд (x · 3 + форма), колір sRGB,
+// альфа 1 — мітка цієї форми є.
+// Мітка лежить у межах своєї клітинки, тож точка землі бере одну клітинку — без списку й без стелі.
+uniform bool marks_on = false;
+uniform sampler2D mark_cells : source_color, filter_nearest, repeat_disable;
 // Рельєф (`TerrainHeight.texture()`, як у UnitContacts): точка землі під пікселем уточнюється за
 // висотою в ній самій. Площина на висоті стовбура на схилі зсувала лінію на кроні від лінії на
 // землі на кілька пікселів.
@@ -87,6 +92,7 @@ const float UNIT_REACH = 0.45;
 
 #include "res://game/battle/shaders/surroundings.gdshaderinc"
 #include "res://game/battle/shaders/fire_ring.gdshaderinc"
+#include "res://game/battle/shaders/unit_mark.gdshaderinc"
 
 // Точка у світі після розгортання картки: для імли кільця (fog_bank), як у пропсів.
 varying vec3 world_pos;
@@ -237,9 +243,9 @@ void fragment() {
 	}
 	// Промінь камери крізь піксель до площини лінії (земля під деревом) — точка землі, яку піксель
 	// закриває; лінія там — і тут той самий колір і ширина, неосвітлені, як стрічка на землі.
-	// Крона, що рідшає над показаним юнітом (альфа екземпляра < 1), ліній не малює, як і розчинена:
-	// промінь крізь її пучки до землі йде через юніта, і лінія лягла б уривками перед ним.
-	if (!shadow_pass && COLOR.a > 0.999 && (contour_on || ring_count > 0) && (CAMERA_VISIBLE_LAYERS & uint(overlay_layers)) != 0u) {
+	// Крона, що рідшає над показаним юнітом (альфа екземпляра < 1), ліній не малює: промінь крізь її пучки до
+	// землі йде через юніта, і лінія лягла б уривками перед ним. Розчинена (ForestLayer) малює тільки мітки.
+	if (!shadow_pass && COLOR.a > 0.999 && (contour_on || ring_count > 0 || marks_on) && (CAMERA_VISIBLE_LAYERS & uint(overlay_layers)) != 0u) {
 		vec3 eye = CAMERA_POSITION_WORLD;
 		float k_ray = 1.0 / max(eye.y - world_pos.y, 1e-4);
 		float gy = max(base_y, water_level);
@@ -249,6 +255,8 @@ void fragment() {
 		// лінію на кілька її ширин.
 		vec2 gw = max(fwidth(g), vec2(1e-5));
 		float px = max(0.7071 * length(vec2(length(dFdx(g)), length(dFdy(g)))), 1e-4);
+		vec2 jx = dFdx(g);
+		vec2 jy = dFdy(g);
 		// Відрізок променя від точки крони до рівня води: лише на ньому може лежати земля під пікселем.
 		// Не зачепив рамки ліній — лінії тут немає, і крок променем не потрібен.
 		vec2 g_lo = mix(eye.xz, world_pos.xz, (eye.y - water_level - contour_lift) * k_ray);
@@ -264,21 +272,30 @@ void fragment() {
 				g = line_hit(eye, world_pos, contour_lift);
 			}
 			float above = step(here + contour_lift, world_pos.y);
+			// Мітка лежить під самим юнітом, у межах UNIT_REACH від його клітинки, тож точка землі g для неї
+			// не доказ, що юніт її закриває: закриває лише відрізок променя вище за ґрунт (дальня дуга за корпусом).
+			float above_mark = above;
 			if (units_on && above > 0.0) {
 				// Останній відрізок променя, нижчий за юніта: від висоти його верху (чи від самої точки крони,
 				// коли вона нижча) до землі. Юніт на ньому — і лінії тут не видно.
 				float gyh = use_height ? line_ground(g) : max(base_y, water_level);
 				vec2 top = world_pos.y > gyh + UNIT_TOP ? mix(eye.xz, world_pos.xz, (eye.y - gyh - UNIT_TOP) * k_ray) : world_pos.xz;
-				if (unit_at(g) || unit_at(mix(g, top, 0.5)) || unit_at(top)) {
+				bool over = unit_at(mix(g, top, 0.5)) || unit_at(top);
+				if (over || unit_at(g)) {
 					above = 0.0;
+				}
+				if (over) {
+					above_mark = 0.0;
 				}
 			}
 			// Колір із домноженою альфою: кільце під лінією зон, як на землі.
 			vec3 pre = vec3(0.0);
 			float cov = 0.0;
+			// У межах мітки кільця нема, як і на землі (fire_ring.gdshader).
+			float mark_cut = marks_on && ring_count > 0 ? unit_mark_cut(g, jx, jy, mark_cells) : 0.0;
 			// Кільце не обрізане краєм дошки: на землі воно йде й за край, і розрив на кронах кільця читався б помилкою.
 			for (int i = 0; i < ring_count && i < 4; i++) {
-				float a = ring_colors[i].a * fire_ring(g - rings[i].xy, rings[i].z, rings[i].w, px);
+				float a = ring_colors[i].a * fire_ring(g - rings[i].xy, rings[i].z, rings[i].w, px) * (1.0 - mark_cut);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 				// Compatibility: на кроні смуга домішується в шейдері (ALBEDO + EMISSION), і на екрані
 				// виходить ≈ 1,15·(a − 0,08) — слабка смуга там зникала, на землі ж її змішує кадр. Виміряно
@@ -304,11 +321,30 @@ void fragment() {
 				pre = mix(pre, e.rgb, e.a);
 				cov = e.a + cov * (1.0 - e.a);
 			}
-			ALBEDO *= 1.0 - cov * above;
-			SPECULAR *= 1.0 - cov * above;
-			EMISSION = pre * above;
+			pre *= above;
+			cov *= above;
+			// Мітка цілі — поверх контурів і кілець, як на землі (BoardView.MARK_SORT_OFFSET).
+			if (marks_on) {
+				vec2 mc = floor(g + 0.5);
+				ivec2 mt = ivec2(mc);
+				ivec2 ms = textureSize(mark_cells, 0);
+				if (mt.x >= 0 && mt.y >= 0 && mt.x * 3 < ms.x && mt.y < ms.y) {
+					// Форми в порядку малювання на ґрунті: квадрат, кільце над ним, хрест.
+					for (int k = 0; k < 3; k++) {
+						vec4 mk = texelFetch(mark_cells, ivec2(mt.x * 3 + k, mt.y), 0);
+						if (mk.a > 0.0) {
+							vec4 m = unit_mark_over(unit_mark(g - mc, jx, jy, k), mk.rgb) * mk.a * above_mark;
+							pre = pre * (1.0 - m.a) + m.rgb;
+							cov = m.a + cov * (1.0 - m.a);
+						}
+					}
+				}
+			}
+			ALBEDO *= 1.0 - cov;
+			SPECULAR *= 1.0 - cov;
+			EMISSION = pre;
 			// Лінія за краєм дошки не тоне в імлі кільця: на землі її теж ніщо не туманить.
-			FOG.a *= 1.0 - cov * above;
+			FOG.a *= 1.0 - cov;
 		}
 	}
 	// Край пучка — alpha-to-coverage (MSAA): м'який перехід на 1–2 пікселі без растру й без

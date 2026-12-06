@@ -2,7 +2,7 @@
 
 The chrome around the board: what is always on screen, what a tap and a press-and-hold show, where
 plates dock, and the handover gate and pause menu. It expands §1.5, §3.4 and §3.5 of CLAUDE.md.
-What is drawn **on the board** (movement zones, fire and drone rings, crosshairs, engineer target
+What is drawn **on the board** (movement zones, fire and drone rings, target marks, engineer target
 cells, HP bars and labels over units) is [overlays.md](overlays.md), not this file.
 
 [back to CLAUDE.md](../../CLAUDE.md)
@@ -194,8 +194,8 @@ Every board-covering plate docks by a fixed order. There is no camera nudge: the
 
 **Protected:** every visible unit's box (`UnitScreenBox.of`, grown `HudDocking.UNIT_MARGIN` 2 dp). A
 plate that hides part of a unit is a defect, because the board label is the only HP number on
-screen. **Targets** are kept clear by `TARGET_GROW` 8 dp: the previewed target with its crosshair,
-the verb's target tile, or the move's path and destination.
+screen. **Targets** are kept clear by `TARGET_GROW` 8 dp: the previewed target with the whole tile
+its ground mark lies on, the verb's target tile, or the move's path and destination.
 
 | plate | order (`HudDocking`) |
 | --- | --- |

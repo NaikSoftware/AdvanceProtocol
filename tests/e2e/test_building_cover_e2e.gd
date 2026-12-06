@@ -67,7 +67,7 @@ func _crosshairs() -> Array[int]:
 	var out: Array[int] = []
 	for u in _state().alive_units():
 		var v: UnitView = _e2e.screen.unit_view_for(u.id)
-		if v != null and (v.get_node("Crosshair") as Sprite3D).visible:
+		if v != null and v.is_targeted():
 			out.append(u.id)
 	return out
 

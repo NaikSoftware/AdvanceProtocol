@@ -577,6 +577,7 @@ func _on_action_preview(preview: Dictionary) -> void:
 	var target_view: UnitView = unit_view_for(int(preview["target_id"]))
 	if target_view != null:
 		target_view.set_targeted(true)
+	_publish_marks()
 
 
 ## marks — {id: причина} з Targeting.drone_marks(): "" — приціл, інакше — хрест.
@@ -591,6 +592,7 @@ func _on_drone_armed(center: Vector2i, radius: int, marks: Dictionary) -> void:
 			view.set_targeted(true)
 		else:
 			view.set_forbidden(true)
+	_publish_marks()
 
 
 ## Позначки тримаються списком id: вузли юнітів перебудовуються після кожного
@@ -607,11 +609,13 @@ func _apply_threat_marks() -> void:
 		var view: UnitView = _unit_views[id]
 		view.set_threatened(_threatened.has(id))
 		view.set_drone_threatened(_drone_threatened.has(id))
+	_publish_marks()
 
 
 func _clear_forbidden_marks() -> void:
 	for id in _unit_views:
 		(_unit_views[id] as UnitView).set_forbidden(false)
+	_publish_marks()
 
 
 ## Без окремого поля з id останньої цілі: _unit_views — це юніти одного екрана
@@ -619,6 +623,16 @@ func _clear_forbidden_marks() -> void:
 func _clear_all_crosshairs() -> void:
 	for id in _unit_views:
 		(_unit_views[id] as UnitView).set_targeted(false)
+	_publish_marks()
+
+
+## Мітки цілей на землі (BoardView.draw_marks) — зі стану вузлів, а не з окремого списку: вузли
+## перебудовуються після кожного пакета подій, і мітка вузла, якого вже нема, зникає разом із ним.
+func _publish_marks() -> void:
+	var marks: Array[Dictionary] = []
+	for id: int in _unit_views:
+		marks.append_array((_unit_views[id] as UnitView).ground_marks())
+	_board_view.draw_marks(marks)
 
 
 ## game/ui/handover_gate.gd, крок 4 контракту (обов'язковий): маршрутизація

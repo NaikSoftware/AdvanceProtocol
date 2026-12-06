@@ -35,9 +35,36 @@ looks, and changes nothing: no selection, no move, no turn, no preview.
 **The ring is a geometric circle, not a contour of tiles** — as in the reference, one outline of
 radius `range` tiles centred on the middle of the unit's tile. It is the weapon's reach as the
 rule states it (§3.1, Euclidean). Which units can actually be hit inside it is what the **marks**
-say: a crosshair on each marked unit. The circle is cheap to read at a glance and does not compete
-with the two movement contours, which stay tile-shaped. Like the contours, it shows through the
-forest canopy, also past the board edge, where the ring continues on the ground.
+say: a mark lying on the ground under each marked unit. The circle is cheap to read at a glance and
+does not compete with the two movement contours, which stay tile-shaped. Like the contours, it shows
+through the forest canopy, also past the board edge, where the ring continues on the ground.
+
+**A mark is a ring with four short ticks, painted on the ground of the unit's tile.** The ring has a
+radius of 0.44 tile around the tile centre; the ticks point inward along the grid axes and stop at
+two thirds of the radius, so nothing reaches the hull. The line is about 0.055 tile wide, measured
+across the screen, so the near and far arcs are as thick as the sides, over a dark half-transparent
+edge that keeps it readable on pale grass and on asphalt alike. The edge stops 0.4925 tile from the
+centre along each axis at every zoom, so it never reaches the tile edge where the movement contours
+run. A peek mark takes the colour of the
+gun ring; the target of a pending shot or drone strike is orange (`ff7a4a`). A unit carries one
+ring: a previewed target that is also peek-marked shows the orange one. The mark lies on the ground
+like the contours: the hull covers its far arc, buildings and fences in front of it hide it, it
+never floats and never covers the HP bar. On a bridge it lies on the deck. The crowns over it show
+it as they show the contours, except where the ray from a crown to the mark passes through a shown
+unit above the ground: the hull hides the far arc there too. A crown fading over the unit draws the
+marks and nothing else, so they stay whole under it rather than showing only through gaps in the
+leaves; the hull still hides what lies behind it there.
+
+**The drone marks lie on the ground the same way, with the same line and edge.** A unit the peeked
+squad's drone can reach carries a violet (`a46be0`, the drone ring's colour) square whose sides run
+along the grid axes, so it reads as a diamond on screen. The square has a half-side of 0.44 tile and
+circumscribes the ring: its sides touch the ring where the ticks start, and its corners stand well
+outside it. A smaller square would sit under the hull, and a larger one would reach the tile edge,
+where the movement contours run. A unit in both peek lists carries the ring and the square, with the
+ring drawn over the square where they touch. While a drone is armed, a unit it may not strike
+carries a red (`d23c3c`) cross instead of the orange ring: two lines through the tile centre along
+the grid axes, 0.30 tile each way, which read as an X on screen. Squares on two neighbouring units
+run side by side about 0.12 tile apart.
 
 **The ring is a thin line with a light gradient just inside it, and it does not move.** The line
 is solid and opaque, thin (never under about 1.5 px on screen), exactly at the rule radius — the
@@ -45,7 +72,9 @@ edge the player decides by. Inside it a light gradient of fixed width (about 0.6
 with the radius) fades smoothly to nothing, so the hint of the reach sits at the edge and most of
 the disk, and the ground under it, stays untouched. Nothing is drawn outside the radius, and nothing
 animates. Gun and drone rings look alike; the drone ring stays distinct by its violet colour and
-its larger radius. The crowns over the ring show the same line and gradient.
+its larger radius. The crowns over the ring show the same line and gradient. **Where a mark lies on
+the ring, the mark wins:** the ring's line and gradient stop at the mark's outer edge, so the line
+never runs through a mark or across the hull as a chord.
 
 **Any visible unit can be inspected, including an enemy's.** This is the feature worth porting.
 Holding an enemy shows *its* range and which of **your** units stand inside it. With retaliation

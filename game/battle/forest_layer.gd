@@ -174,6 +174,8 @@ const EMPTY_RECT := Vector4(1e30, 1e30, -1e30, -1e30)
 ## чий промінь до землі йде крізь його клітинку, її не малює.
 var _unit_img: Image
 var _unit_tex: ImageTexture
+## Мітки цілей під юнітами (BoardView.mark_cells); null — міток немає.
+var _mark_tex: Texture2D
 
 
 ## `world` — дошка разом із кільцем (Surroundings.world_board), `ring` — ширина кільця;
@@ -250,10 +252,22 @@ func set_contour_rings(rings: PackedVector4Array, colors: PackedColorArray) -> v
 		_wire_rings(mat)
 
 
+## Картка міток цілей (BoardView.mark_cells): null — міток немає, крона їх не шукає.
+func set_mark_cells(tex: Texture2D) -> void:
+	_mark_tex = tex
+	for mat: ShaderMaterial in _wired_marks():
+		_wire_marks(mat)
+
+
+func _wire_marks(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("marks_on", _mark_tex != null)
+	mat.set_shader_parameter("mark_cells", _mark_tex)
+
+
 ## Рамка ліній (BoardView._publish_line_rect).
 func set_line_rect(rect: Vector4) -> void:
 	line_rect = rect
-	for mat: ShaderMaterial in _wired():
+	for mat: ShaderMaterial in _wired_marks():
 		mat.set_shader_parameter("line_rect", rect)
 
 
@@ -272,23 +286,42 @@ func _wired() -> Array[ShaderMaterial]:
 	return out
 
 
-func _wire(mat: ShaderMaterial) -> void:
-	mat.set_shader_parameter("contour_on", _contour_edges != null)
-	mat.set_shader_parameter("contour_edges", _contour_edges)
-	mat.set_shader_parameter("contour_half", BoardView._CONTOUR_WIDTH * 0.5)
-	mat.set_shader_parameter("contour_lift", BoardView._CONTOUR_Y)
-	mat.set_shader_parameter("overlay_layers", 1 << (BoardView.OVERLAY_LAYER - 1))
+## Висоти ґрунту для пошуку землі під пікселем (line_ground у кроні, mark_ground у рослинності).
+static func wire_height(mat: ShaderMaterial) -> void:
 	var th: TerrainHeight = TerrainHeight.active
 	mat.set_shader_parameter("use_height", th != null)
 	if th != null:
 		mat.set_shader_parameter("height_map", th.texture())
 		mat.set_shader_parameter("height_samples", float(th.samples))
 		mat.set_shader_parameter("height_origin", -0.5 - th.margin)
-	# Стрічка контуру й сітка кільця над річкою лежать на воді (BoardView), тож і крона шукає землю не нижче за неї.
+	# Стрічка контуру й сітка кільця над річкою лежать на воді (BoardView), тож і земля не нижче за неї.
 	mat.set_shader_parameter("water_level", TerrainHeight.WATER_LEVEL)
+
+
+## Матеріали крон, що малюють мітки цілей: ті самі, що лінії, і кольорові проходи розчинених.
+func _wired_marks() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = _wired()
+	for m: ShaderMaterial in _fade_color.values():
+		out.append(m)
+	return out
+
+
+func _wire(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("contour_on", _contour_edges != null)
+	mat.set_shader_parameter("contour_edges", _contour_edges)
+	mat.set_shader_parameter("contour_half", BoardView._CONTOUR_WIDTH * 0.5)
+	_wire_marks_only(mat)
+	_wire_rings(mat)
+
+
+## Усе, що бере шейдер крони для міток цілей: точка ґрунту під пікселем, юніти між ним і міткою, самі мітки.
+func _wire_marks_only(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("contour_lift", BoardView._CONTOUR_Y)
+	mat.set_shader_parameter("overlay_layers", 1 << (BoardView.OVERLAY_LAYER - 1))
+	wire_height(mat)
 	mat.set_shader_parameter("line_rect", line_rect)
 	_wire_units(mat)
-	_wire_rings(mat)
+	_wire_marks(mat)
 
 
 func _wire_rings(mat: ShaderMaterial) -> void:
@@ -319,7 +352,7 @@ func _publish_unit_cells() -> void:
 		_unit_tex = ImageTexture.create_from_image(_unit_img)
 	else:
 		_unit_tex.update(_unit_img)
-	for mat: ShaderMaterial in _wired():
+	for mat: ShaderMaterial in _wired_marks():
 		_wire_units(mat)
 
 
@@ -379,6 +412,18 @@ float fade_far(vec3 v, mat4 view) {
 	}
 	return smoothstep(0.25, 0.6, d);
 }"""
+## Чи не стоїть між камерою й точкою мітки w непрозоре — корпус юніта, будинок: глибина кадру перед прозорим
+## проходом, порівняна з глибиною мітки із запасом на нерівність ґрунту. Крони в неї не потрапляють — і на Mobile,
+## і в Compatibility (batch_code) вони в прозорому проході.
+const _MARK_CLEAR_GLSL: String = """uniform sampler2D fade_depth : hint_depth_texture, filter_nearest;
+float mark_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view) {
+	float d = texture(fade_depth, suv).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	d = d * 2.0 - 1.0;
+#endif
+	vec4 o = inv_proj * vec4(suv * 2.0 - 1.0, d, 1.0);
+	return step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
+}"""
 const _FADE_ALPHA_LINE: String = "ALPHA = mix(COLOR.a, 1.0, fade_far(VERTEX, VIEW_MATRIX));"
 
 
@@ -398,6 +443,14 @@ func _load_library() -> void:
 			["depth_draw_opaque, ", ""], [", alpha_to_coverage", ""],
 			["|| (!shadow_pass && piece_hash > COLOR.a)", ""],
 			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + _FADE_GLSL],
+			# Розчинена крона малює лише мітки цілей: їх під нею мусить бути видно цілими, а не в просвітах листя
+			# там, де розчинення вже майже непрозоре. Юніта між кроною й міткою шейдер перевіряє сам.
+			["COLOR.a > 0.999 && (contour_on || ring_count > 0 || marks_on)", "marks_on"],
+			# Чи закриває мітку юніт, видно з глибини непрозорого кадру, а не з циліндра юніта (unit_at): циліндр ширший
+			# за корпус і гасить мітку й там, де промінь іде повз нього, — на бічних дугах кільця.
+			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + _MARK_CLEAR_GLSL],
+			["\t\t\tfloat above_mark = above;", "\t\t\tfloat above_mark = above * mark_clear(vec3(g.x, (use_height ? line_ground(g) : max(base_y, water_level)) + contour_lift, g.y), SCREEN_UV, INV_PROJECTION_MATRIX, VIEW_MATRIX);"],
+			["\t\t\t\tif (over) {\n\t\t\t\t\tabove_mark = 0.0;\n\t\t\t\t}\n", ""],
 			["ROUGHNESS = 1.0;", "ROUGHNESS = 1.0;\n\t" + _FADE_ALPHA_LINE],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"],
 			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", "inst_tone = CUSTOM0.rgb;"]])
@@ -988,6 +1041,7 @@ func _apply_fade() -> void:
 	_show_fade(faded)
 	for m: ShaderMaterial in _fade_color.values():
 		set_fade_points(m, _fading.keys())
+		_wire_marks_only(m)
 
 
 ## Прогрів за гейтом (BattleScreen._warm_board): розчинена крона кожного атласу — найближча до

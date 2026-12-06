@@ -53,9 +53,9 @@ const _DESTROY_DURATION: float = 0.6
 ## HP-бар і підпис — поверх усіх ефектів (вогонь уламків має пріоритет 1) і без перевірки
 ## глибини: інакше полум'я перекривало б одні підписи, а інші лишались зверху.
 const OVERLAY_PRIORITY: int = 10
-## Позначки юніта (лічильник дронів, приціл, хрест, загрози) — інтерфейс, а не фарба на землі: серед
-## прозорих вони після контурів зон і кілець дальності (BoardView.CONTOUR_PRIORITY), тож ні лінії, ні
-## світла смуга кільця їх не перефарбовують; під смужкою здоров'я.
+## Значок над юнітом (лічильник дронів) — інтерфейс, а не фарба на землі: серед прозорих він після
+## контурів зон і кілець дальності (BoardView.CONTOUR_PRIORITY), тож ні лінії, ні світла смуга кільця його
+## не перефарбовують; під смужкою здоров'я.
 const MARK_PRIORITY: int = OVERLAY_PRIORITY - 2
 ## Фігур у відділенні; стоїть одна на кожну чверть HP, що лишилась (правило — Casualties у core).
 const SQUAD_FIGURES: int = Casualties.SQUAD_FIGURES
@@ -153,15 +153,15 @@ const _DEBUG_ARROW_COLOR: Color = Color("ff26d6")
 const _DEBUG_ARROW_Y_OFFSET: float = 0.02
 ## --- ЧАСОВИЙ ІНСТРУМЕНТ РОЗРОБНИКА (Task 2), кінець блоку констант -------------------
 
-## Колір прицілу: тепле «сюди прилетить», яке не плутається ні з золотом і червоним зон руху, ні з
-## холодними кільцями огляду.
-const _CROSSHAIR_COLOR: Color = Color("ff7a4a")
+## Колір мітки прицілу (BoardView.draw_marks): тепле «сюди прилетить», яке не плутається ні з золотом і
+## червоним зон руху, ні з холодними кільцями огляду.
+const AIM_COLOR: Color = Color("ff7a4a")
 ## Заборонена ціль дрона (§3.13): хрест, а не приціл, і інший колір — «сюди не можна»
 ## мусить читатись інакше, ніж «сюди прилетить».
-const _FORBIDDEN_COLOR: Color = Color("d23c3c")
+const FORBIDDEN_COLOR: Color = Color("d23c3c")
 ## Позначки огляду (§3.13) — кольори відповідних кілець, щоб читались як «у цьому кільці».
-const _THREAT_COLOR: Color = TargetOverlay.GUN_RING_COLOR
-const _DRONE_THREAT_COLOR: Color = TargetOverlay.DRONE_RING_COLOR
+const THREAT_COLOR: Color = TargetOverlay.GUN_RING_COLOR
+const DRONE_THREAT_COLOR: Color = TargetOverlay.DRONE_RING_COLOR
 
 ## Поточний факінг (0..7, порядок Board.DIRS_8). Читається ззовні для UI цілей.
 var facing: int = 0
@@ -169,15 +169,19 @@ var facing: int = 0
 var destroyed: bool = false
 
 @onready var _silhouette: Node3D = $Silhouette
-@onready var _crosshair: Sprite3D = $Crosshair
-@onready var _forbidden: Sprite3D = $Forbidden
-@onready var _threatened: Sprite3D = $Threatened
-@onready var _drone_threatened: Sprite3D = $DroneThreatened
 @onready var _hp_bar: Sprite3D = $HpBar
 @onready var _hp_label: Label3D = $HpLabel
 @onready var _drone_icon: Sprite3D = $DroneIcon
 
 var _hull_material: Material
+## Ціль прев'ю, позначки огляду й заборонена ціль дрона: мітки на землі під юнітом малює дошка
+## (BoardView.draw_marks), вузол лише тримає стан, з якого екран бою їх збирає (ground_marks).
+var _targeted: bool = false
+var _threatened: bool = false
+var _drone_threatened: bool = false
+var _forbidden: bool = false
+## Клітинка, до якої прив'язано вузол (bind): мітка лежить у ній, хоч би де був корпус у мить анімації.
+var _cell: Vector2i = Vector2i.ZERO
 ## Юніт стоїть на мосту: гармата — у похідному положенні (UnitSilhouettes.travel_mesh).
 var _travel_pose: bool = false
 ## Тіло — модель GLB (а не коробки): лише її шейдер крутить колеса й траки за пройденим шляхом.
@@ -239,30 +243,20 @@ func _ready() -> void:
 	_drone_icon.offset = DRONE_ICON_OFFSET
 	_drone_icon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	# Значки й смуга — інтерфейс, не тіло: у проході тіней кожен з них був би ще одним викликом.
-	for n: GeometryInstance3D in [_crosshair, _forbidden, _threatened, _drone_threatened, _hp_bar, _hp_label, _drone_icon]:
+	for n: GeometryInstance3D in [_hp_bar, _hp_label, _drone_icon]:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for n: SpriteBase3D in [_drone_icon, _crosshair, _forbidden, _threatened, _drone_threatened]:
-		n.render_priority = MARK_PRIORITY
+	_drone_icon.render_priority = MARK_PRIORITY
 	# Розчинена крона пише глибину (проходить лише найближча поверхня) — значок дронів поверх неї, як смуга.
 	_drone_icon.no_depth_test = true
 	for n: Node in [_hp_bar, _hp_label]:
 		n.set("no_depth_test", true)
 		n.set("render_priority", OVERLAY_PRIORITY)
 	_hp_label.outline_render_priority = OVERLAY_PRIORITY - 1
-	# Форма — біла, колір дає modulate (той самий прийом, що й у HP-барі вище):
-	# одне місце, де живе _CROSSHAIR_COLOR, і його видно в інспекторі.
-	_crosshair.texture = _crosshair_texture()
-	_crosshair.modulate = _CROSSHAIR_COLOR
-	_forbidden.texture = _cross_texture()
-	_forbidden.modulate = _FORBIDDEN_COLOR
-	_threatened.texture = _crosshair_texture()
-	_threatened.modulate = _THREAT_COLOR
-	_drone_threatened.texture = _diamond_texture()
-	_drone_threatened.modulate = _DRONE_THREAT_COLOR
 
 
 func bind(unit: Unit) -> void:
 	position = IsoCameraRig.cell_to_world(unit.pos)
+	_cell = unit.pos
 	_type_id = unit.type_id
 	_unit_id = unit.id
 	_travel = _travel_by_unit.get(unit.id, 0.0)
@@ -808,32 +802,65 @@ func set_drones(count: int) -> void:
 ## із InputController.action_preview крізь контейнер (battle_screen) — вигляд
 ## не питає ні дальності, ні видимості, ні шкоди (§6 CLAUDE.md).
 func set_targeted(targeted: bool) -> void:
-	_crosshair.visible = targeted
+	_targeted = targeted
+
+
+func is_targeted() -> bool:
+	return _targeted
 
 
 ## Ціль, яку озброєний дрон бити не може (піхота, §3.9). Рішення — з
 ## Targeting.drone_marks() крізь battle_screen; вузол лише показує.
 func set_forbidden(on: bool) -> void:
-	_forbidden.visible = on
+	_forbidden = on
+
+
+func is_forbidden() -> bool:
+	return _forbidden
 
 
 ## Позначений оглядом юніта (§3.13): рішення — з Targeting крізь
 ## InputController.inspected і battle_screen; вузол лише показує.
 func set_threatened(on: bool) -> void:
-	_threatened.visible = on
+	_threatened = on
 
 
 func is_threatened() -> bool:
-	return _threatened.visible
+	return _threatened
+
+
+## Колір мітки на землі під юнітом; прозорий — мітки нема. Одна мітка на юніта: ціль прев'ю, що водночас
+## у позначках огляду, носить колір прицілу — постріл, який гравець ось-ось підтвердить, важливіший за прогноз.
+func mark_color() -> Color:
+	if _targeted:
+		return AIM_COLOR
+	return THREAT_COLOR if _threatened else Color(0, 0, 0, 0)
+
+
+func cell() -> Vector2i:
+	return _cell
+
+
+## Мітки юніта для дошки (BoardView.draw_marks) у порядку малювання: квадрат дрона, кільце, хрест.
+func ground_marks() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _drone_threatened:
+		out.append({"center": _cell, "shape": BoardView.MARK_SQUARE, "color": DRONE_THREAT_COLOR})
+	var ring: Color = mark_color()
+	if ring.a > 0.0:
+		out.append({"center": _cell, "shape": BoardView.MARK_RING, "color": ring})
+	if _forbidden:
+		out.append({"center": _cell, "shape": BoardView.MARK_CROSS, "color": FORBIDDEN_COLOR})
+	return out
 
 
 ## Позначка дрона — окрема від гарматної (§3.13): юніт в обох списках несе обидві.
 func set_drone_threatened(on: bool) -> void:
-	_drone_threatened.visible = on
+	_drone_threatened = on
 
 
 func is_drone_threatened() -> bool:
-	return _drone_threatened.visible
+	return _drone_threatened
 
 
 func standing_figures() -> int:
@@ -1189,74 +1216,6 @@ func _build_facing_arrow(hull_size: Vector3) -> MeshInstance3D:
 	return arrow
 
 
-## Кільце з чотирма рисками, що дивляться до центру — форма, а не пляма:
-## на ~100 px силуету (§1.5) суцільна крапка читалась би як маркер юніта, а
-## приціл мусить читатись як приціл із одного погляду. Мальовано в код, як і
-## решта заступників тут (_flat_texture нижче), поки нема справжнього арту.
-static func _crosshair_texture(size: int = 32) -> ImageTexture:
-	var key: Array = ["cross", size]
-	if _texture_cache.has(key):
-		return _texture_cache[key]
-	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	image.fill(Color(1.0, 1.0, 1.0, 0.0))
-	var center: float = float(size - 1) * 0.5
-	var radius: float = float(size) * 0.42
-	var thickness: float = float(size) * 0.045
-	for y in size:
-		for x in size:
-			var dx: float = float(x) - center
-			var dy: float = float(y) - center
-			var distance: float = sqrt(dx * dx + dy * dy)
-			var on_ring: bool = absf(distance - radius) <= thickness
-			# Риски йдуть по осях від кільця всередину і НЕ доходять до центру
-			# (distance > radius * 0.4) — перехрестя посеред корпусу ховало б
-			# сам силует, який гравець і намагається впізнати.
-			var on_tick: bool = (
-				distance < radius
-				and distance > radius * 0.4
-				and (absf(dx) <= thickness or absf(dy) <= thickness)
-			)
-			if on_ring or on_tick:
-				image.set_pixel(x, y, Color.WHITE)
-	_texture_cache[key] = ImageTexture.create_from_image(image)
-	return _texture_cache[key]
-
-
-## Діагональний хрест — той самий біло-прозорий прийом, що й приціл.
-static func _cross_texture(size: int = 32) -> ImageTexture:
-	var key: Array = ["forbid", size]
-	if _texture_cache.has(key):
-		return _texture_cache[key]
-	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	image.fill(Color(1.0, 1.0, 1.0, 0.0))
-	var thickness: int = maxi(1, size / 10)
-	for i in range(thickness, size - thickness):
-		for t in range(-thickness, thickness + 1):
-			image.set_pixel(clampi(i + t, 0, size - 1), i, Color.WHITE)
-			image.set_pixel(clampi(size - 1 - i + t, 0, size - 1), i, Color.WHITE)
-	_texture_cache[key] = ImageTexture.create_from_image(image)
-	return _texture_cache[key]
-
-
-## Контур ромба — дронова позначка: форма, якої немає ні в прицілу, ні в хреста.
-static func _diamond_texture(size: int = 32) -> ImageTexture:
-	var key: Array = ["diamond", size]
-	if _texture_cache.has(key):
-		return _texture_cache[key]
-	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	image.fill(Color(1.0, 1.0, 1.0, 0.0))
-	var center: float = float(size - 1) * 0.5
-	var radius: float = float(size) * 0.42
-	var thickness: float = float(size) * 0.06
-	for y in size:
-		for x in size:
-			var d: float = absf(float(x) - center) + absf(float(y) - center)
-			if absf(d - radius) <= thickness:
-				image.set_pixel(x, y, Color.WHITE)
-	_texture_cache[key] = ImageTexture.create_from_image(image)
-	return _texture_cache[key]
-
-
 ## Значок дронів — над числом HP свого відділення, посередині, у світових одиницях: 0,42 × 0,15 (на найдальшому
 ## зумі ~19 пікселів, цятка 3 × 3 з проміжком 2). Не в рядку числа: дрібний шрифт поруч зі значком розмазувався.
 ## Над числом, бо всюди довкола смуги на пологому нахилі вже стоять смуги й бійці сусідів, а тут між смугами
@@ -1266,7 +1225,7 @@ const DRONE_ICON_SIZE: Vector2i = Vector2i(61, 22)
 const HP_BAR_HALF: float = _HP_BAR_SIZE.x * HP_BAR_PIXEL_SIZE * 0.5
 ## Зсув значка від середини числа HP у площині екрана (текселі): над верхом числа (0,08 + обведення) із зазором.
 const DRONE_ICON_OFFSET: Vector2 = Vector2(0.0, (0.08 + 0.04 + 0.01 + DRONE_ICON_SIZE.y * DRONE_ICON_PIXEL * 0.5) / DRONE_ICON_PIXEL)
-## Колір силуету й цяток — той самий жовтий, що й позначка дрона (DroneThreatened), обведений темним.
+## Колір силуету й цяток — жовтий, обведений темним.
 const _DRONE_FILL: Color = Color("e2bd45")
 const _DRONE_INK: Color = Color("1d1a14")
 

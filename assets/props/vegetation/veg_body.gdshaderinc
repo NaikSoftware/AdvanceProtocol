@@ -38,6 +38,34 @@ uniform vec4 fade_points[32];
 uniform int fade_count = 0;
 const float FADE_NEAR = 0.25;
 const float FADE_FAR = 0.6;
+// Мітки цілей (BoardView.mark_cells через VegetationLayer.set_mark_cells): мітка лежить на ґрунті й малюється
+// раніше, тож розчинена рослина над нею прозора — інакше її майже непрозорий край сірить мітку. Що за
+// рослиною, видно з глибини непрозорого кадру: земля чи дно — шукаємо мітку там, на висоті, на яку її
+// кладе BoardView (max(ґрунт, вода) + mark_lift); корпус чи стіна — мітки за ними не видно, рослина лишається.
+// Настил мосту теж «не земля»: рослина над міткою на ньому лишається непрозорою. Береги, ставки й луки тримають
+// 2 клітинки від мосту (VegetationLayer.NO_BRIDGE), а рослини дворів такої перевірки не мають.
+uniform bool marks_on = false;
+uniform sampler2D mark_cells : source_color, filter_nearest, repeat_disable;
+uniform sampler2D mark_depth : hint_depth_texture, filter_nearest;
+// Висота лінії над ґрунтом — BoardView._CONTOUR_Y.
+uniform float mark_lift = 0.04;
+// Висоти ґрунту (TerrainHeight, як у крони: ForestLayer.wire_height); без них ґрунт — площина y = 0.
+uniform bool use_height = false;
+uniform sampler2D height_map : filter_linear, repeat_disable;
+uniform float height_samples = 4.0;
+uniform float height_origin = -0.5;
+uniform float water_level = -0.15625;
+// Поверхня за пікселем вища за ґрунт більше ніж на стільки — це вже не земля.
+const float MARK_ON_GROUND = 0.05;
+#include "res://game/battle/shaders/unit_mark.gdshaderinc"
+
+float mark_ground(vec2 g) {
+	if (!use_height) {
+		return 0.0;
+	}
+	vec2 hs = vec2(textureSize(height_map, 0));
+	return max(textureLod(height_map, ((g - height_origin) * height_samples + 0.5) / hs, 0.0).r, water_level);
+}
 #endif
 
 varying float is_card;
@@ -159,6 +187,20 @@ void fragment() {
 	}
 	// fade_count < 0: юнітів під кронами більше, ніж точок, — рослина гасне цілою (ForestLayer.set_fade_points)
 	ALPHA = fade_count < 0 ? near_a : mix(near_a, 1.0, smoothstep(FADE_NEAR, FADE_FAR, d));
+	if (marks_on) {
+		float z = texture(mark_depth, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		z = z * 2.0 - 1.0;
+#endif
+		vec4 o = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
+		vec3 behind = (INV_VIEW_MATRIX * vec4(o.xyz / o.w, 1.0)).xyz;
+		float h = mark_ground(behind.xz);
+		// Точка мітки — промінь камери до площини висотою h + mark_lift біля поверхні за пікселем. Похідні — поза
+		// розгалуженням: усередині нерівномірної гілки вони не визначені.
+		vec3 eye = CAMERA_POSITION_WORLD;
+		vec2 g = mix(eye.xz, behind.xz, (eye.y - h - mark_lift) / max(eye.y - behind.y, 1e-4));
+		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * step(behind.y, h + MARK_ON_GROUND);
+	}
 #else
 	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
 #endif
