@@ -227,8 +227,14 @@ const CACHE_SCRIPTS: PackedStringArray = [
 	"res://game/battle/surroundings.gd", "res://game/battle/ground_lod.gd", "res://core/terrain.gd", "res://core/map_data.gd", "res://core/board.gd"]
 
 
+## Підірваний міст для рельєфу той самий, що й цілий (_is_bridge, RoadCourse): «Продовжити» після
+## підриву бере те саме поле з кешу, а не пече його наново.
 static func _cache_key(board: Board, p_margin: int, seed_value: int, surface: PackedByteArray, ring: int) -> String:
-	return BuildCache.key([board.width, board.height, board.tiles, p_margin, seed_value, surface, ring, undulation_scale], CACHE_SCRIPTS)
+	var tiles: PackedInt32Array = board.tiles.duplicate()
+	for i in tiles.size():
+		if tiles[i] == Terrain.Kind.BRIDGE_DESTROYED:
+			tiles[i] = Terrain.Kind.BRIDGE
+	return BuildCache.key([board.width, board.height, tiles, p_margin, seed_value, surface, ring, undulation_scale], CACHE_SCRIPTS)
 
 
 func _to_cache() -> Dictionary:

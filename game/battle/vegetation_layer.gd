@@ -781,11 +781,20 @@ static func _land_dist(board: Board, p: Vector2) -> float:
 	return best
 
 
+## ship_parts — ключ запеченого плану (BuildCache.ship), як у PropLayer.build; порожній — план наживо.
 func build(board: Board, height: TerrainHeight, p_fields: Array[Rect2], map_seed: int, season: StringName,
-		props: PropLayer = null, homes: Array = []) -> void:
+		props: PropLayer = null, homes: Array = [], ship_parts: Array = []) -> void:
 	_season = season if season in [&"late", &"summer", &"early"] else &"late"
 	fields = p_fields
-	placements = plan(board, height, fields, map_seed, props, homes)
+	# План — чиста функція карти й сезону (той уже в ship_parts); у розробці не кешується, бо ключ
+	# мусив би знати весь код і всі моделі, з яких план рахується.
+	var k: String = BuildCache.key(ship_parts, []) if BuildCache.ship and not ship_parts.is_empty() else ""
+	var cached: Variant = BuildCache.fetch("vegetation", k)
+	if cached is Array:
+		placements.assign(cached)
+	else:
+		placements = plan(board, height, fields, map_seed, props, homes)
+		BuildCache.store("vegetation", k, placements)
 	_rebuild()
 
 

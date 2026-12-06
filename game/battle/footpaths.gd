@@ -162,10 +162,17 @@ static func widths(pts: PackedVector2Array, base: float, pins: Array) -> PackedF
 ## Маска зносу. dry (Vector2 -> bool): де сухо; на воді знос обнуляється. cache — узяти з диска
 ## (BuildCache) і зберегти туди зліпок без dry: сухість залежить лише від піксельної позиції, тож
 ## знос у мокрому пікселі просто обнуляється, а решта пікселів — ті самі, що дав би штамп із dry.
-static func bake(walks: Array, patches: PackedVector3Array, board_size: Vector2i, dry: Callable = Callable(), cache: bool = false) -> Image:
+## ship_parts — ключ запеченого (BuildCache.ship): дані карти, з яких розстановка пропсів рахує walks.
+## Самі walks — дроби, пораховані наживо; на іншому процесорі вони можуть розійтися в останньому
+## біті й тихо дати промах. Порожній — у режимі збірки без кешу.
+static func bake(walks: Array, patches: PackedVector3Array, board_size: Vector2i, dry: Callable = Callable(), cache: bool = false, ship_parts: Array = []) -> Image:
 	var w: int = maxi(1, board_size.x * PX_PER_TILE)
 	var h: int = maxi(1, board_size.y * PX_PER_TILE)
-	var k: String = BuildCache.key([walks, patches, board_size], ["res://game/battle/footpaths.gd"]) if cache else ""
+	var k: String = ""
+	if cache and not BuildCache.ship:
+		k = BuildCache.key([walks, patches, board_size], ["res://game/battle/footpaths.gd"])
+	elif cache and not ship_parts.is_empty():
+		k = BuildCache.key(ship_parts, [])
 	var buf := PackedByteArray()
 	var touched := PackedInt32Array()
 	var cached: Variant = BuildCache.fetch("footpaths", k) if cache else null

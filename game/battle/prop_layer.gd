@@ -1036,9 +1036,11 @@ static func _to_root(n: Node3D, root: Node3D) -> Transform3D:
 ## world — дошка разом із кільцем (Surroundings.world_board), ring — його ширина, тож клітинка
 ## дошки c лежить у світі на c + ring. map_key — ім'я файлу карти (мости своєї карти, сіль
 ## хешу), half_dir — напрям від центру дошки до баз гравця 0: половини мають власний набір.
+## ship_parts — ключ запеченої розстановки (BuildCache.ship): дані карти, з яких вона рахується;
+## порожній — розставляти наживо.
 func build(world: Board, ring: int, board_size: Vector2i, height: TerrainHeight,
 		map_key: StringName = &"", half_dir: Vector2 = Vector2.ZERO, fields: Array[Rect2] = [],
-		spawns: Array[Vector2i] = []) -> void:
+		spawns: Array[Vector2i] = [], ship_parts: Array = []) -> void:
 	field_edges = fields
 	spawn_cells.clear()
 	for c in spawns:
@@ -1096,7 +1098,7 @@ func build(world: Board, ring: int, board_size: Vector2i, height: TerrainHeight,
 	# ставиться вже на вирівняний ґрунт.
 	if height != null:
 		height.clear_pads()
-	p.place_all()
+	_place_or_fetch(p, height, ship_parts)
 	if height != null:
 		height.finish_pads()
 	_assign_roofs()
@@ -1117,6 +1119,38 @@ func build(world: Board, ring: int, board_size: Vector2i, height: TerrainHeight,
 	_apply()
 	if not _truth.is_empty():
 		set_crushed(_truth["cells"], true, _truth["edges"], _truth["seen"], _truth["marks"])
+
+
+## Розстановка — чиста функція карти, тож у збірці береться із запеченого: стан розставника, змінні
+## шару, які розстановка змінила, і майданчики будівель у тому ж порядку (рельєф під ними
+## перераховується тут само). Лише в режимі збірки: у розробці ключ мусив би знати весь код і всі
+## моделі, від яких залежить розстановка.
+func _place_or_fetch(p: _Placer, height: TerrainHeight, ship_parts: Array) -> void:
+	var k: String = BuildCache.key(ship_parts, []) if BuildCache.ship and not ship_parts.is_empty() else ""
+	var cached: Variant = BuildCache.fetch("props", k)
+	if cached is Dictionary:
+		BuildCache.load_vars(p, cached["placer"])
+		BuildCache.load_vars(self, cached["layer"])
+		if height != null:
+			for r: Rect2 in cached["pads"]:
+				height.add_pad(r)
+		return
+	if k.is_empty():
+		p.place_all()
+		return
+	# Байти, а не самі значення: масиви й словники розстановка доповнює на місці, і знімок-посилання
+	# змінився б разом із ними.
+	var before: Dictionary = {}
+	for name: String in BuildCache.dump_vars(self):
+		before[name] = var_to_bytes(get(name))
+	p.place_all()
+	var changed: Dictionary = {}
+	for name: String in BuildCache.dump_vars(self):
+		var v: Variant = get(name)
+		if before.get(name) != var_to_bytes(v):
+			changed[name] = v
+	BuildCache.store("props", k, {"placer": BuildCache.dump_vars(p, ["layer", "world", "height"]), "layer": changed,
+			"pads": height._pads.duplicate() if height != null else []})
 
 
 ## Клітинки юнітів, які зараз показано: їхні будівлі й будівлі між ними та камерою розчиняються.

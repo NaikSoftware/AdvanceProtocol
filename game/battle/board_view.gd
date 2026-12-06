@@ -260,14 +260,17 @@ func build(board: Board) -> void:
 	if ring_map != null:
 		for sp: Dictionary in ring_map.spawns:
 			spawns.append(sp["pos"])
-	_props.build(world, ring, _board_size, _height, _map_key(), _half_dir(board), fields, spawns)
+	# Ключ запеченого — усе, з чого PropLayer і рослини розставляються і з чого PropLayer рахує стежки;
+	# підірвані мости не зводяться до цілих, бо PropLayer їх розрізняє.
+	var ship_parts: Array = [world.tiles, world_surface, ring, relief_seed, _map_key(), spawns, season, _board_size]
+	_props.build(world, ring, _board_size, _height, _map_key(), _half_dir(board), fields, spawns, ship_parts)
 	# Майданчики під будівлями змінили поле висот: меш землі лягає на нього.
 	_ground.refit(_height, _board_size, ring)
 	_vegetation = VegetationLayer.new()
 	_vegetation.name = "Vegetation"
 	_vegetation.cast_shadows = structure_shadows
 	add_child(_vegetation)
-	_vegetation.build(board, _height, fields, relief_seed, season, _props, VillageLayout.for_map(_map_key()).get("homes", []))
+	_vegetation.build(board, _height, fields, relief_seed, season, _props, VillageLayout.for_map(_map_key()).get("homes", []), ship_parts)
 	_water.set_reeds(VegetationLayer.reed_mask(_vegetation.placements, Vector2i(board.width, board.height)),
 			Vector2i(board.width, board.height))
 	if _forest == null:
@@ -282,7 +285,7 @@ func build(board: Board) -> void:
 		_forest.build(world, world_surface, ring, _board_size, season, relief_seed)
 	# Стежки публічні (§3.5): маска зносу не залежить від туману й ставиться разом із землею.
 	if _ground.material_override is ShaderMaterial and not _props.footpaths.is_empty():
-		Footpaths.apply(_ground.material_override, Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true), _board_size)
+		Footpaths.apply(_ground.material_override, Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
 	if ring > 0:
 		# Під найнижчою точкою землі: усередині кільця його закриває земля, за ним — лише він.
 		add_child(Surroundings.skirt(Vector2i(board.width, board.height), _height.min_height() - 0.5))

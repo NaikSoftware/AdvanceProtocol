@@ -8,6 +8,8 @@
 build/
 *.translation
 export_presets.cfg
+# Запечене під експорт (tools/export.sh): живе одну збірку, у репозиторій не входить.
+maps/bakes/
 
 # Concept art only — Godot regenerates these on import; nothing here is game content.
 prototyping-resources/*.import

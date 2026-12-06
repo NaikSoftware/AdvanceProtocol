@@ -7,6 +7,14 @@ extends RefCounted
 
 ## Тека кешу; змінна, щоб тести писали в окрему, а не в справжню.
 static var dir: String = "user://build_cache"
+## Режим збірки: результати запечені перед експортом (tools/bake_maps.gd) і лежать у shipped_dir.
+## У збірці коду скриптів нема, тож ключ — лише дані й версія рушія; правку алгоритму покриває те,
+## що tools/export.sh запікає заново перед кожним експортом і стирає після, тож застарілого не буде.
+static var ship: bool = OS.has_feature("template")
+static var shipped_dir: String = "res://maps/bakes"
+## Теги, яких не знайшлося серед запеченого: інструмент перевірки читає їх, бо в редакторі store
+## мовчки дописав би відсутній файл.
+static var misses: PackedStringArray = PackedStringArray()
 ## Файлів на тег: три карти й запас на варіанти; найстаріші витісняються.
 const KEEP_PER_TAG: int = 8
 
@@ -14,11 +22,12 @@ const KEEP_PER_TAG: int = 8
 ## parts — вхідні дані (будь-які значення, що серіалізуються), scripts — скрипти, чий код рахує результат.
 ## "" — кешу нема: в експорті source_code порожній, ключ не бачив би правки алгоритму після оновлення
 ## гри, а user:// оновлення переживає, тож без коду скриптів кешувати не можна.
+## У режимі збірки (ship) scripts не читаються: запечене живе рівно одну збірку.
 static func key(parts: Array, scripts: PackedStringArray) -> String:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(var_to_bytes(parts))
-	for path in scripts:
+	for path in (PackedStringArray() if ship else scripts):
 		var script: GDScript = load(path) as GDScript if ResourceLoader.exists(path) else null
 		if script == null or script.source_code.is_empty():
 			return ""
@@ -31,16 +40,38 @@ static func _path(tag: String, k: String) -> String:
 	return "%s/%s_%s.bin" % [dir, tag, k]
 
 
+static func _shipped_path(tag: String, k: String) -> String:
+	return "%s/%s_%s.res" % [shipped_dir, tag, k]
+
+
 ## Значення з кешу або null.
 static func fetch(tag: String, k: String) -> Variant:
 	if k.is_empty():
 		return null
+	if ship:
+		return _fetch_shipped(tag, k)
 	var f := FileAccess.open(_path(tag, k), FileAccess.READ)
 	if f == null:
 		return null
 	var raw_size: int = f.get_32()
 	var packed: PackedByteArray = f.get_buffer(f.get_length() - 4)
 	f.close()
+	return _decode(raw_size, packed)
+
+
+## Без кешу ресурсів: кожен виклик дає свіжу копію, тож майданчики пропсів не ляжуть на поле двічі.
+static func _fetch_shipped(tag: String, k: String) -> Variant:
+	var path: String = _shipped_path(tag, k)
+	var bake: MapBake = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as MapBake if ResourceLoader.exists(path) else null
+	var value: Variant = _decode(bake.raw_size, bake.data) if bake != null else null
+	if value == null and not misses.has(tag):
+		misses.append(tag)
+		if OS.has_feature("template"):
+			push_warning("BuildCache: запеченого «%s» нема, дошка будується наживо" % tag)
+	return value
+
+
+static func _decode(raw_size: int, packed: PackedByteArray) -> Variant:
 	var bytes: PackedByteArray = packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
 	if bytes.size() != raw_size:
 		return null
@@ -49,6 +80,16 @@ static func fetch(tag: String, k: String) -> Variant:
 
 static func store(tag: String, k: String, value: Variant) -> void:
 	if k.is_empty():
+		return
+	if ship:
+		# У збірці res:// лише для читання; пишуть інструмент запікання й тести.
+		if not OS.has_feature("template"):
+			var bake := MapBake.new()
+			var raw: PackedByteArray = var_to_bytes(value)
+			bake.raw_size = raw.size()
+			bake.data = raw.compress(FileAccess.COMPRESSION_ZSTD)
+			DirAccess.make_dir_recursive_absolute(shipped_dir)
+			ResourceSaver.save(bake, _shipped_path(tag, k))
 		return
 	DirAccess.make_dir_recursive_absolute(dir)
 	var bytes: PackedByteArray = var_to_bytes(value)
