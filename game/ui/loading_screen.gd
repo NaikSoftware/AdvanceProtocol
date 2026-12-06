@@ -53,6 +53,7 @@ var value: float = 0.0
 var stage: int = 0
 
 @onready var _fade: CanvasGroup = %Fade
+@onready var _root: Control = %Root
 @onready var _art: TextureRect = %Art
 @onready var _caption: Label = %Caption
 @onready var _map_name: Label = %MapName
@@ -122,9 +123,17 @@ func _ready() -> void:
 	_hint.text = tr("loading_hint_%d" % (_hint_index % _HINT_COUNT + 1))
 	_hint_index += 1
 	_bar.draw.connect(_draw_bar)
+	# CanvasGroup — Node2D: його діти-Control не мають батьківського прямокутника, тож на весь екран
+	# розтягуємо корінь самі й стежимо за розміром вікна.
+	_fit_root()
+	get_viewport().size_changed.connect(_fit_root)
 	progress(0, 0.0)
 	if autostart:
 		_run()
+
+
+func _fit_root() -> void:
+	_root.size = get_viewport().get_visible_rect().size
 
 
 func _map_name_text(known: bool) -> String:
