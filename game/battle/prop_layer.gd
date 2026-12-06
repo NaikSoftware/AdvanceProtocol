@@ -1135,7 +1135,8 @@ func _place_or_fetch(p: _Placer, height: TerrainHeight, ship_parts: Array) -> vo
 			for r: Rect2 in cached["pads"]:
 				height.add_pad(r)
 		return
-	if k.is_empty():
+	# У збірці store нічого не пише, тож і знімок для нього (двічі весь стан шару) лише гаяв би час.
+	if k.is_empty() or OS.has_feature("template"):
 		p.place_all()
 		return
 	# Байти, а не самі значення: масиви й словники розстановка доповнює на місці, і знімок-посилання

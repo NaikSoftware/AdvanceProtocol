@@ -58,6 +58,7 @@ func _run() -> void:
 	if previews:
 		ok = await _preview(screen, map, name)
 	else:
+		BuildCache.mark_shipped(map.resource_path)
 		for f in DirAccess.get_files_at(BuildCache.shipped_dir):
 			if not before.has(f):
 				print("BAKE %s %s" % [name, f])

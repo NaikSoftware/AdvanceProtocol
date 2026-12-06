@@ -71,6 +71,22 @@ static func _fetch_shipped(tag: String, k: String) -> Variant:
 	return value
 
 
+## Чи запечено карту map_path у збірці. Ключі запеченого потребують побудованої дошки, тож відповідь
+## дає мітка, яку tools/bake_maps.gd кладе поряд із запеченим: дешево, ще до першого кадру.
+static func shipped(map_path: String) -> bool:
+	return ship and ResourceLoader.exists(_marker_path(map_path))
+
+
+static func mark_shipped(map_path: String) -> void:
+	DirAccess.make_dir_recursive_absolute(shipped_dir)
+	ResourceSaver.save(MapBake.new(), _marker_path(map_path))
+
+
+## Ресурс, а не порожній файл: інакше типовий фільтр експорту його б не запакував.
+static func _marker_path(map_path: String) -> String:
+	return "%s/map_%s.res" % [shipped_dir, map_path.get_file().get_basename()]
+
+
 static func _decode(raw_size: int, packed: PackedByteArray) -> Variant:
 	var bytes: PackedByteArray = packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
 	if bytes.size() != raw_size:

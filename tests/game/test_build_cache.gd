@@ -4,8 +4,10 @@ extends GutTest
 const TAG: String = "test_build_cache"
 
 
-const TEST_DIR: String = "user://build_cache_test"
-const SHIP_DIR: String = "user://bakes_test"
+## Номер процесу в імені: user:// спільний для всіх робочих копій проєкту, і паралельні прогони
+## інакше стирали б файли одне одного.
+var _test_dir: String = "user://build_cache_test_%d" % OS.get_process_id()
+var _ship_dir: String = "user://bakes_test_%d" % OS.get_process_id()
 var _saved_dir: String = ""
 var _saved_shipped_dir: String = ""
 var _saved_ship: bool = false
@@ -16,8 +18,8 @@ func before_each() -> void:
 	_saved_dir = BuildCache.dir
 	_saved_shipped_dir = BuildCache.shipped_dir
 	_saved_ship = BuildCache.ship
-	BuildCache.dir = TEST_DIR
-	BuildCache.shipped_dir = SHIP_DIR
+	BuildCache.dir = _test_dir
+	BuildCache.shipped_dir = _ship_dir
 	BuildCache.ship = false
 	BuildCache.misses.clear()
 	_clear()
@@ -25,6 +27,8 @@ func before_each() -> void:
 
 func after_each() -> void:
 	_clear()
+	for d: String in [_test_dir, _ship_dir]:
+		DirAccess.remove_absolute(d)
 	BuildCache.dir = _saved_dir
 	BuildCache.shipped_dir = _saved_shipped_dir
 	BuildCache.ship = _saved_ship
@@ -32,7 +36,7 @@ func after_each() -> void:
 
 
 func _clear() -> void:
-	for d: String in [TEST_DIR, SHIP_DIR]:
+	for d: String in [_test_dir, _ship_dir]:
 		if not DirAccess.dir_exists_absolute(d):
 			continue
 		for name in DirAccess.get_files_at(d):
@@ -41,9 +45,9 @@ func _clear() -> void:
 
 func _shipped(prefix: String) -> int:
 	var n := 0
-	if not DirAccess.dir_exists_absolute(SHIP_DIR):
+	if not DirAccess.dir_exists_absolute(_ship_dir):
 		return n
-	for name in DirAccess.get_files_at(SHIP_DIR):
+	for name in DirAccess.get_files_at(_ship_dir):
 		if name.begins_with(prefix) and name.ends_with(".res"):
 			n += 1
 	return n
@@ -51,7 +55,9 @@ func _shipped(prefix: String) -> int:
 
 func _files(prefix: String) -> int:
 	var n := 0
-	for name in DirAccess.get_files_at(TEST_DIR):
+	if not DirAccess.dir_exists_absolute(_test_dir):
+		return n
+	for name in DirAccess.get_files_at(_test_dir):
 		if name.begins_with(prefix) and name.ends_with(".bin"):
 			n += 1
 	return n
@@ -77,7 +83,7 @@ func test_old_files_of_a_tag_are_pruned() -> void:
 	for i in BuildCache.KEEP_PER_TAG + 3:
 		BuildCache.store(TAG, BuildCache.key([i], []), i)
 	var left := 0
-	for name in DirAccess.get_files_at(TEST_DIR):
+	for name in DirAccess.get_files_at(_test_dir):
 		if name.begins_with(TAG):
 			left += 1
 	assert_eq(left, BuildCache.KEEP_PER_TAG)
@@ -193,12 +199,12 @@ func test_missing_script_source_disables_the_cache() -> void:
 
 
 func test_stray_tmp_files_are_removed_on_store() -> void:
-	DirAccess.make_dir_recursive_absolute(TEST_DIR)
-	var f := FileAccess.open("%s/%s_dead.bin.1.tmp" % [TEST_DIR, TAG], FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(_test_dir)
+	var f := FileAccess.open("%s/%s_dead.bin.1.tmp" % [_test_dir, TAG], FileAccess.WRITE)
 	f.store_8(1)
 	f.close()
 	BuildCache.store(TAG, BuildCache.key(["a"], []), 1)
-	assert_false(FileAccess.file_exists("%s/%s_dead.bin.1.tmp" % [TEST_DIR, TAG]))
+	assert_false(FileAccess.file_exists("%s/%s_dead.bin.1.tmp" % [_test_dir, TAG]))
 	assert_eq(_files(TAG), 1)
 
 
@@ -277,10 +283,13 @@ func test_shipped_forest_ring_plan_is_equal() -> void:
 			board.tiles[y * board.width + x] = Terrain.Kind.FOREST
 	var plans: Array = []
 	for i in 2:
+		if i == 1:
+			BuildCache.misses.clear()
 		var f := ForestLayer.new()
 		add_child_autofree(f)
 		f.build(board, PackedByteArray(), 0, Vector2i(board.width, board.height), &"summer", 7)
 		plans.append(f.board_plan)
+	assert_eq(BuildCache.misses, PackedStringArray(), "другий план узято з запеченого")
 	assert_eq(_shipped("forest_ring_"), 1)
 	assert_gt((plans[0] as Array).size(), 0)
 	assert_eq(var_to_bytes(plans[0]), var_to_bytes(plans[1]))
@@ -340,8 +349,8 @@ func test_dev_footpaths_key_still_follows_the_walks() -> void:
 	assert_eq(_files("footpaths_"), 2)
 
 
-func _river_view() -> BoardView:
-	var m: MapData = load("res://maps/river.tres")
+func _view(path: String) -> BoardView:
+	var m: MapData = load(path)
 	var view := BoardView.new()
 	view.surface = m.surface
 	view.relief_seed = m.name_key.hash()
@@ -352,15 +361,28 @@ func _river_view() -> BoardView:
 	return view
 
 
-## Розстановка пропсів і рослин — найдовші етапи після рельєфу; із запеченого дошка мусить вийти та сама.
+## Розстановка пропсів і рослин — найдовші етапи після рельєфу; із запеченого дошка мусить вийти та сама
+## на кожній карті: розставник пише різні змінні шару залежно від того, що на карті є.
 func test_shipped_props_and_vegetation_build_the_same_board() -> void:
 	BuildCache.ship = true
-	var live: BoardView = _river_view()
-	assert_eq(_shipped("props_"), 1)
-	assert_eq(_shipped("vegetation_"), 1)
+	var maps: Array[String] = []
+	for f in DirAccess.get_files_at("res://maps"):
+		if f.ends_with(".tres"):
+			maps.append("res://maps/" + f)
+	assert_gt(maps.size(), 0)
+	for path in maps:
+		_clear()
+		BuildCache.misses.clear()
+		_check_shipped_board(path)
+
+
+func _check_shipped_board(path: String) -> void:
+	var live: BoardView = _view(path)
+	assert_eq(_shipped("props_"), 1, path)
+	assert_eq(_shipped("vegetation_"), 1, path)
 	BuildCache.misses.clear()
-	var shipped: BoardView = _river_view()
-	assert_eq(BuildCache.misses, PackedStringArray(), "усе взято з запеченого")
+	var shipped: BoardView = _view(path)
+	assert_eq(BuildCache.misses, PackedStringArray(), "%s: усе взято з запеченого" % path)
 	assert_eq(_h(shipped.props().all_instances()), _h(live.props().all_instances()))
 	assert_eq(_h([shipped.props().footpaths, shipped.props().trodden]), _h([live.props().footpaths, live.props().trodden]))
 	assert_eq(_h(shipped.vegetation().placements), _h(live.vegetation().placements))
@@ -372,9 +394,9 @@ func test_shipped_props_and_vegetation_build_the_same_board() -> void:
 	var skip := PackedStringArray(["layer", "world", "height"])
 	assert_eq(_h(BuildCache.dump_vars(shipped.props().get("_placer"), skip)), _h(BuildCache.dump_vars(live.props().get("_placer"), skip)))
 	var layer_names: Array = []
-	for name in DirAccess.get_files_at(SHIP_DIR):
+	for name in DirAccess.get_files_at(_ship_dir):
 		if name.begins_with("props_") or name.begins_with("vegetation_"):
-			var bake: MapBake = ResourceLoader.load("%s/%s" % [SHIP_DIR, name], "", ResourceLoader.CACHE_MODE_IGNORE)
+			var bake: MapBake = ResourceLoader.load("%s/%s" % [_ship_dir, name], "", ResourceLoader.CACHE_MODE_IGNORE)
 			var v: Variant = bytes_to_var(bake.data.decompress(bake.raw_size, FileAccess.COMPRESSION_ZSTD))
 			assert_true(var_to_bytes_with_objects(v) == var_to_bytes(v), "%s без об'єктів: var_to_bytes їх не зберігає" % name)
 			if name.begins_with("props_"):
@@ -382,6 +404,21 @@ func test_shipped_props_and_vegetation_build_the_same_board() -> void:
 	assert_gt(layer_names.size(), 0)
 	for name: String in layer_names:
 		assert_eq(_h(shipped.props().get(name)), _h(live.props().get(name)), name)
+	# Одразу, а не наприкінці тесту: шість дошок разом тримали б зайву пам'ять.
+	live.free()
+	shipped.free()
+
+
+## Мітка запеченої карти: екран завантаження питає її до першого кадру, не будуючи дошки.
+func test_shipped_needs_ship_mode_and_the_map_marker() -> void:
+	assert_false(BuildCache.shipped("res://maps/river.tres"), "у розробці запеченого нема")
+	BuildCache.ship = true
+	assert_false(BuildCache.shipped("res://maps/river.tres"), "без мітки")
+	BuildCache.mark_shipped("res://maps/river.tres")
+	assert_true(BuildCache.shipped("res://maps/river.tres"))
+	assert_false(BuildCache.shipped("res://maps/ridge.tres"), "мітка лише своєї карти")
+	BuildCache.ship = false
+	assert_false(BuildCache.shipped("res://maps/river.tres"))
 
 
 func _h(v: Variant) -> String:

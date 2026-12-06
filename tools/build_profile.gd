@@ -23,6 +23,8 @@ func _run() -> void:
 			continue
 		var data: MapData = load("res://maps/%s.tres" % map) as MapData
 		var board: Board = data.to_board()
+		if BuildCache.ship and not BuildCache.shipped(data.resource_path):
+			BuildCache.misses.append("map_" + map)
 		var view: BoardView = null
 		var screen: Node = null
 		var service: Node = null
