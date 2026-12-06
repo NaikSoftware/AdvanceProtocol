@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://game/ui/map_thumb.gd" id="2_thumb"]
 
 [node name="MapCard" type="Button"]
-custom_minimum_size = Vector2(262, 240)
+custom_minimum_size = Vector2(154, 168)
 toggle_mode = true
 focus_mode = 0
 flat = true
@@ -22,7 +22,7 @@ theme_override_constants/separation = 8
 
 [node name="Print" type="PanelContainer" parent="Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(256, 160)
+custom_minimum_size = Vector2(154, 96)
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"StartPaper"
@@ -39,6 +39,13 @@ visible = false
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"StartRing"
+
+[node name="RingInner" type="Panel" parent="Body/Print"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"StartRingInner"
 
 [node name="Caption" type="VBoxContainer" parent="Body"]
 layout_mode = 2
@@ -100,3 +107,4 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"HudDim"
+clip_text = true

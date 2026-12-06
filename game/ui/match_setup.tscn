@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/icons/chevron_left.svg" id="3_back"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/btn_cancel.svg" id="4_cancel"]
 [ext_resource type="Script" path="res://game/ui/map_thumb.gd" id="5_thumb"]
+[ext_resource type="Script" path="res://game/ui/dashed_frame.gd" id="6_dashed"]
 
 [sub_resource type="ButtonGroup" id="mode_group"]
 
@@ -124,14 +125,14 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 3
-vertical_scroll_mode = 3
+vertical_scroll_mode = 0
 
 [node name="CardsMargin" type="MarginContainer" parent="SafeArea/Frame/Strip"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/margin_left = 6
+theme_override_constants/margin_left = 4
 theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 6
+theme_override_constants/margin_right = 4
 theme_override_constants/margin_bottom = 8
 
 [node name="Cards" type="HBoxContainer" parent="SafeArea/Frame/Strip/CardsMargin"]
@@ -145,100 +146,105 @@ theme_type_variation = &"HudDim"
 text = "setup_hold_hint"
 horizontal_alignment = 2
 
-[node name="BottomRow" type="HBoxContainer" parent="SafeArea/Frame"]
+[node name="BottomMargin" type="MarginContainer" parent="SafeArea/Frame"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_right = 4
 
-[node name="Seat1" type="PanelContainer" parent="SafeArea/Frame/BottomRow"]
+[node name="BottomRow" type="HBoxContainer" parent="SafeArea/Frame/BottomMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Seat1" type="PanelContainer" parent="SafeArea/Frame/BottomMargin/BottomRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(168, 48)
+custom_minimum_size = Vector2(184, 48)
 layout_mode = 2
 theme_type_variation = &"StartSeat"
 
-[node name="Row" type="HBoxContainer" parent="SafeArea/Frame/BottomRow/Seat1"]
+[node name="Row" type="HBoxContainer" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat1"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
-[node name="Bar" type="ColorRect" parent="SafeArea/Frame/BottomRow/Seat1/Row"]
+[node name="Bar" type="ColorRect" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat1/Row"]
 custom_minimum_size = Vector2(6, 0)
 layout_mode = 2
 
-[node name="Name" type="Label" parent="SafeArea/Frame/BottomRow/Seat1/Row"]
+[node name="Name" type="Label" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat1/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_type_variation = &"HudHoldName"
 
-[node name="Silhouette" type="TextureRect" parent="SafeArea/Frame/BottomRow/Seat1/Row"]
-custom_minimum_size = Vector2(50, 22)
+[node name="Silhouette" type="TextureRect" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat1/Row"]
+custom_minimum_size = Vector2(32, 16)
 layout_mode = 2
 size_flags_vertical = 4
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Seat2" type="PanelContainer" parent="SafeArea/Frame/BottomRow"]
+[node name="Seat2" type="PanelContainer" parent="SafeArea/Frame/BottomMargin/BottomRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(168, 48)
+custom_minimum_size = Vector2(184, 48)
 layout_mode = 2
 theme_type_variation = &"StartSeat"
 
-[node name="Row" type="HBoxContainer" parent="SafeArea/Frame/BottomRow/Seat2"]
+[node name="Row" type="HBoxContainer" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat2"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
-[node name="Bar" type="ColorRect" parent="SafeArea/Frame/BottomRow/Seat2/Row"]
+[node name="Bar" type="ColorRect" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat2/Row"]
 custom_minimum_size = Vector2(6, 0)
 layout_mode = 2
 
-[node name="Name" type="Label" parent="SafeArea/Frame/BottomRow/Seat2/Row"]
+[node name="Name" type="Label" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat2/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_type_variation = &"HudHoldName"
 
-[node name="Silhouette" type="TextureRect" parent="SafeArea/Frame/BottomRow/Seat2/Row"]
-custom_minimum_size = Vector2(50, 22)
+[node name="Silhouette" type="TextureRect" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat2/Row"]
+custom_minimum_size = Vector2(32, 16)
 layout_mode = 2
 size_flags_vertical = 4
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Seat3" type="PanelContainer" parent="SafeArea/Frame/BottomRow"]
+[node name="Seat3" type="PanelContainer" parent="SafeArea/Frame/BottomMargin/BottomRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(168, 48)
+custom_minimum_size = Vector2(184, 48)
 layout_mode = 2
 theme_type_variation = &"StartSeatOff"
 
-[node name="Row" type="HBoxContainer" parent="SafeArea/Frame/BottomRow/Seat3"]
+[node name="Row" type="HBoxContainer" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
-[node name="Bar" type="ColorRect" parent="SafeArea/Frame/BottomRow/Seat3/Row"]
+[node name="Bar" type="ColorRect" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3/Row"]
 custom_minimum_size = Vector2(6, 0)
 layout_mode = 2
 
-[node name="Text" type="VBoxContainer" parent="SafeArea/Frame/BottomRow/Seat3/Row"]
+[node name="Text" type="VBoxContainer" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_override_constants/separation = 0
 
-[node name="Name" type="Label" parent="SafeArea/Frame/BottomRow/Seat3/Row/Text"]
+[node name="Name" type="Label" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3/Row/Text"]
 layout_mode = 2
 theme_type_variation = &"HudHoldName"
 
-[node name="Reason" type="Label" parent="SafeArea/Frame/BottomRow/Seat3/Row/Text"]
+[node name="Reason" type="Label" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3/Row/Text"]
 layout_mode = 2
 theme_type_variation = &"HudDim"
 
-[node name="Silhouette" type="TextureRect" parent="SafeArea/Frame/BottomRow/Seat3/Row"]
-custom_minimum_size = Vector2(50, 22)
+[node name="Silhouette" type="TextureRect" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3/Row"]
+custom_minimum_size = Vector2(32, 16)
 layout_mode = 2
 size_flags_vertical = 4
 expand_mode = 1
 stretch_mode = 5
 
-[node name="RemoveSeat3" type="Button" parent="SafeArea/Frame/BottomRow/Seat3/Row"]
+[node name="RemoveSeat3" type="Button" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3/Row"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
@@ -249,17 +255,24 @@ theme_override_constants/icon_max_width = 20
 icon = ExtResource("4_cancel")
 icon_alignment = 1
 
-[node name="AddSeat3" type="Button" parent="SafeArea/Frame/BottomRow/Seat3"]
+[node name="OpenSlot" type="Control" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("6_dashed")
+
+[node name="AddSeat3" type="Button" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3"]
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"HudIconButton"
 
-[node name="Spacer" type="Control" parent="SafeArea/Frame/BottomRow"]
+[node name="Spacer" type="Control" parent="SafeArea/Frame/BottomMargin/BottomRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="StartButton" type="Button" parent="SafeArea/Frame/BottomRow"]
+[node name="StartButton" type="Button" parent="SafeArea/Frame/BottomMargin/BottomRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(156, 56)
 layout_mode = 2
@@ -331,6 +344,51 @@ schematic_only = true
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HudTitle"
+
+[node name="Facts" type="HBoxContainer" parent="Preview/Margin/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="PreviewPips" type="HBoxContainer" parent="Preview/Margin/Box/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Pip0" type="ColorRect" parent="Preview/Margin/Box/Facts/PreviewPips"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Pip1" type="ColorRect" parent="Preview/Margin/Box/Facts/PreviewPips"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Pip2" type="ColorRect" parent="Preview/Margin/Box/Facts/PreviewPips"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PreviewPlayers" type="Label" parent="Preview/Margin/Box/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudLabel"
+
+[node name="PreviewSize" type="Label" parent="Preview/Margin/Box/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudNumber"
+
+[node name="PreviewSeason" type="Label" parent="Preview/Margin/Box/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudDim"
 
 [node name="Close" type="Label" parent="Preview/Margin/Box"]
 layout_mode = 2

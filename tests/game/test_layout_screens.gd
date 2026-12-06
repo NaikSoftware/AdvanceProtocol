@@ -287,9 +287,8 @@ func test_card_and_footer_are_one_centred_block_on_pc(p = use_parameters(_block_
 func test_table_top_bar_and_menu_icon_row_do_not_overlap(p = use_parameters(_repair_cases())) -> void:
 	TranslationServer.set_locale(p[1])
 	var table: Control = await _mount("res://game/ui/match_setup.tscn", p[0])
-	var bar: Array[Control] = []
-	for c in table.get_node("SafeArea/Frame/TopBar").get_children():
-		bar.append(c as Control)
+	var bar: Array[Control] = [table.get_node("%BackButton"), table.get_node("SafeArea/Frame/TopBar/Title"),
+			table.get_node("SafeArea/Frame/TopBar/Modes"), table.get_node("%OnlineReason")]
 	assert_eq(LayoutProbe.overlapping(bar), [] as Array[String], "стіл %s %s" % p)
 	var menu: Control = await _mount("res://game/ui/main_menu.tscn", p[0])
 	var top: Array[Control] = [menu.get_node("SafeArea/Layout/Title"), menu.get_node("SafeArea/Layout/IconRow")]

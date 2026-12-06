@@ -447,7 +447,7 @@ func test_map_cards_show_translated_names_and_keep_selection_on_locale_switch() 
 func test_three_players_offered_only_when_map_has_three_owners() -> void:
 	var setup: MatchSetup = (load("res://game/ui/match_setup.tscn") as PackedScene).instantiate()
 	add_child_autofree(setup)
-	assert_eq(setup.players(), 2, "поставні карти — лише на двох (фаза 5a)")
+	assert_eq(setup.players(), 2, "карта без третього спавну — лише на двох")
 	setup.set_players(3)
 	assert_eq(setup.players(), 2, "третє місце на карті без третього спавну ігнорується")
 	var service: Node = _service()
@@ -455,6 +455,13 @@ func test_three_players_offered_only_when_map_has_three_owners() -> void:
 	assert_eq(service.players, 2)
 	assert_true(MatchSetup.map_supports(load(THREE_PLAYER_MAP), 3), "карта з трьома власниками спавнів")
 	assert_false(MatchSetup.map_supports(load(_save_two_owner_map()), 3))
+
+
+func test_configure_refuses_three_players_on_a_map_without_a_third_spawn() -> void:
+	var setup: MatchSetup = (load("res://game/ui/match_setup.tscn") as PackedScene).instantiate()
+	add_child_autofree(setup)
+	setup._players = 3
+	assert_false(setup.configure_from_choice(_service()), "3 гравці на карті без третього — не стартує")
 
 
 func test_start_button_configures_the_service_and_removes_the_old_save() -> void:

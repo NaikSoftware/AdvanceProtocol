@@ -15,6 +15,11 @@ const MapCardScene: PackedScene = preload("res://game/ui/map_card.tscn")
 const MIN_PRINT: float = 96.0
 const MAX_PRINT: float = 220.0
 const _CARDS_MARGIN: float = 16.0
+## Поля стрічки зліва й справа: у них вміщається кільце вибору, яке виходить за картку.
+const _STRIP_SIDE: float = 4.0
+const _CARDS_GAP: float = 14.0
+## Найширша картка: одна карта в каталозі не розтягується на весь екран смугою.
+const _MAX_PRINT_ASPECT: float = 2.5
 const _SEAT_DIM: Color = Color(1, 1, 1, 0.55)
 
 ## null — автолоад; тести підставляють свій сервіс і шлях збереження.
@@ -30,6 +35,9 @@ var _cards: Dictionary = {}
 var _selected: String = ""
 var _players: int = 2
 var _held: MapCard = null
+## Довге втримання вже відкрило прев'ю: відпускання пальця після нього не вибирає картку.
+var _hold_fired: bool = false
+var _previewed: String = ""
 var _prev_quit_on_go_back: bool = true
 var _group := ButtonGroup.new()
 
@@ -93,23 +101,42 @@ func _populate_maps() -> void:
 		card.button_group = _group
 		_card_row.add_child(card)
 		card.show_map(path, map)
-		card.pressed.connect(select_map.bind(path))
+		card.pressed.connect(_on_card_pressed.bind(path))
 		card.button_down.connect(_on_card_down.bind(card))
 		card.button_up.connect(_hold_timer.stop)
 		_cards[path] = card
 
 
 ## Висота друку залежить від висоти стрічки, а та — від екрана; перераховується при кожній зміні.
+## Коли всі картки вміщаються, вони ділять ширину стрічки порівну: край у край, без порожньої смуги.
 func _fit_cards() -> void:
 	var h: float = clampf(_strip.size.y - _CARDS_MARGIN - MapCard.CAPTION_H, MIN_PRINT, MAX_PRINT)
+	var w: float = h * MapCard.PRINT_ASPECT
+	var n: int = _cards.size()
+	if n > 0:
+		var avail: float = _strip.size.x - 2.0 * _STRIP_SIDE - (n - 1) * _CARDS_GAP
+		if n * w <= avail + 8.0:
+			# Ціле число: контейнер округлює ширини, і дробова сума виходила б за стрічку.
+			w = minf(floorf(avail / n), h * _MAX_PRINT_ASPECT)
 	for card in _cards.values():
-		(card as MapCard).set_print_height(h)
+		(card as MapCard).set_print_size(Vector2(w, h))
 
 
 # --- Вибір ---------------------------------------------------------------
 
+func _on_card_pressed(path: String) -> void:
+	if _hold_fired:
+		# Відпускання після довгого втримання лише закриває жест: вибір лишається за тією, що була.
+		_hold_fired = false
+		if _selected != "":
+			(_cards[_selected] as MapCard).button_pressed = true
+		return
+	select_map(path)
+
+
 func select_map(path: String) -> void:
-	if not _cards.has(path):
+	# Повторний вибір тієї самої карти не чіпає місць: двоє на карті з трьома спавнами лишаються двома.
+	if not _cards.has(path) or path == _selected:
 		return
 	_selected = path
 	(_cards[path] as MapCard).button_pressed = true
@@ -180,9 +207,12 @@ func _sync_seats() -> void:
 	%Seat3.theme_type_variation = &"StartSeat" if _players == 3 else &"StartSeatOff"
 	%RemoveSeat3.visible = _players == 3
 	%AddSeat3.visible = addable
+	%OpenSlot.visible = addable
 	var reason: Label = %Seat3.get_node("Row/Text/Reason")
 	reason.visible = _players < 3
 	reason.text = tr("setup_seat_add") if addable else tr("setup_seat_two_only")
+	# Додати можна — підпис світлий і місце штрихове; «на двох» — тьмяне й глухе.
+	reason.theme_type_variation = &"HudLabel" if addable else &"HudDim"
 
 
 func _relabel() -> void:
@@ -190,6 +220,8 @@ func _relabel() -> void:
 		(_seat_parts(i)["name"] as Label).text = tr("results_player") % (i + 1)
 	if _selected != "":
 		_sync_seats()
+	if _preview.visible:
+		open_preview(_previewed)
 
 
 func _notification(what: int) -> void:
@@ -206,11 +238,13 @@ func _notification(what: int) -> void:
 
 func _on_card_down(card: MapCard) -> void:
 	_held = card
+	_hold_fired = false
 	_hold_timer.start()
 
 
 func _on_hold_timeout() -> void:
 	if _held != null:
+		_hold_fired = true
 		open_preview(_held.map_path)
 
 
@@ -224,7 +258,14 @@ func open_preview(path: String) -> void:
 	%PreviewSchematic.visible = has_art
 	if has_art:
 		%PreviewSchematic.show_map(path, map)
-	%PreviewName.text = tr(map.name_key) if map.name_key != "" else path.get_file().get_basename()
+	_previewed = path
+	%PreviewName.text = MapCard.display_name(path, map)
+	%PreviewSize.text = MapCard.size_text(map)
+	%PreviewPlayers.text = MapCard.players_text(map)
+	%PreviewSeason.text = MapCard.season_text(path)
+	%PreviewSeason.visible = %PreviewSeason.text != ""
+	for i in %PreviewPips.get_child_count():
+		(%PreviewPips.get_child(i) as ColorRect).color = MapCard.pip_color(map, i)
 	_preview.visible = true
 
 

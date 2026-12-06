@@ -361,10 +361,22 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.8902, 0.8745, 0.8275, 1)
-expand_margin_left = 5.0
-expand_margin_top = 5.0
-expand_margin_right = 5.0
-expand_margin_bottom = 5.0
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="s_ring_inner"]
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8902, 0.8745, 0.8275, 0.8)
+expand_margin_left = 1.0
+expand_margin_top = 1.0
+expand_margin_right = 1.0
+expand_margin_bottom = 1.0
 
 [resource]
 default_font = ExtResource("f_med")
@@ -761,6 +773,8 @@ StartPaper/base_type = &"PanelContainer"
 StartPaper/styles/panel = SubResource("s_paper")
 StartRing/base_type = &"Panel"
 StartRing/styles/panel = SubResource("s_ring")
+StartRingInner/base_type = &"Panel"
+StartRingInner/styles/panel = SubResource("s_ring_inner")
 StartPlateTitle/base_type = &"Label"
 StartPlateTitle/colors/font_color = Color(0.0706, 0.0824, 0.0863, 1)
 StartPlateTitle/font_sizes/font_size = 20

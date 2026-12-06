@@ -1,7 +1,7 @@
 class_name MainMenu
 extends Control
-## Task 3.2: головне меню. Пункти: Продовжити (лише за наявності збереження),
-## Новий матч, Налаштування, Про гру, Вийти (лише десктоп/Android).
+## Головне меню. Пункти: Продовжити (лише за наявності збереження), Новий бій, Налаштування,
+## Про гру, Вийти (лише десктоп/Android).
 ##
 ## Уся навігація — крізь SceneRouter (єдина точка перемикання сцен, §6).
 ##
@@ -175,8 +175,8 @@ func _sync_new_match_button() -> void:
 	var primary: bool = not _continue_button.visible
 	button.theme_type_variation = &"StartPrimaryButton" if primary else &"StartSecondaryButton"
 	button.custom_minimum_size.y = 64.0 if primary else 52.0
-	button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if primary else Node.AUTO_TRANSLATE_MODE_INHERIT
-	button.text = tr("menu_new_match").to_upper() if primary else "menu_new_match"
+	button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	button.text = tr("menu_new_match").to_upper() if primary else "+  " + tr("menu_new_match")
 
 
 func _on_continue_pressed() -> void:

@@ -8,6 +8,7 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SAVE="res://tests/fixtures/continue_save.json"
 FIXTURES="res://tests/fixtures"
 RIVER="res://maps/river.tres"
+CROSSROADS="res://maps/crossroads.tres"
 
 # shot <ім'я> <сцена> <розмір> <локаль> [аргументи ui_shot...]
 shot() {
@@ -30,6 +31,7 @@ for size in 985 800; do
 	shot table_3seats_removed "$TABLE" $size uk "maps_dir=$FIXTURES" "call=set_players:2"
 	shot table_river "$TABLE" $size uk "call=select_map:$RIVER"
 	shot preview "$TABLE" $size uk "call=open_preview:$RIVER"
+	shot preview_crossroads "$TABLE" $size uk "call=open_preview:$CROSSROADS"
 done
 shot menu_save "$MENU" 800 en "save_path=$SAVE"
 shot menu_nosave "$MENU" 800 en "save_path=user://none.json"

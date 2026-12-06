@@ -406,7 +406,10 @@ func test_continue_card_names_the_map_and_round_and_shows_the_thumbnail() -> voi
 	assert_true((menu.get_node("%ContinueButton") as Button).visible)
 	assert_eq((menu.get_node("%ContinueSub") as Label).text, "Річка, хід 7")
 	assert_true((menu.get_node("%ContinueThumb") as Control).get_parent().visible)
+	var thumb: MapThumb = menu.get_node("%ContinueThumb")
+	assert_not_null(thumb.texture, "знімок збереженої карти (river)")
 	assert_eq((menu.get_node("%NewMatchButton") as Button).theme_type_variation, &"StartSecondaryButton")
+	assert_eq((menu.get_node("%NewMatchButton") as Button).text, "+  Новий бій")
 
 	TranslationServer.set_locale("en")
 	menu.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)

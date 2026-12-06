@@ -101,7 +101,8 @@ func test_card_relabels_after_locale_switch() -> void:
 
 func test_one_card_per_map_and_first_is_preselected() -> void:
 	var setup: MatchSetup = _table()
-	assert_eq(setup._cards.size(), 3)
+	assert_eq(setup._cards.size(), setup._paths.size())
+	assert_eq(setup._paths.size(), _map_files("res://maps"))
 	assert_eq(setup.selected_map().name_key, (load(setup._paths[0]) as MapData).name_key)
 	assert_true((setup._cards[setup._paths[0]] as MapCard).button_pressed)
 	assert_true((setup.get_node("%ModeOnline") as Button).disabled, "онлайн поки недоступний")
@@ -152,12 +153,22 @@ func test_three_spawn_map_starts_at_three_and_seat_three_can_be_removed_and_adde
 	assert_eq(setup.players(), 3)
 
 
-func test_switching_maps_resets_the_player_count_to_capacity() -> void:
-	var setup: MatchSetup = _table(THREE_SEAT_DIR)
+func test_switching_maps_through_the_strip_resets_the_player_count_to_capacity() -> void:
+	var dir: String = _mixed_dir()
+	var setup: MatchSetup = _table(dir)
+	var three: String = dir + "/three_player_map.tres"
+	setup.select_map(three)
 	assert_eq(setup.players(), 3)
-	# Каталог з однією картою: повернення на двомісну перевіряємо прямим вибором стану.
-	setup._cards["res://maps/river.tres"] = _card(RIVER)
-	setup.select_map("res://maps/river.tres")
+	(setup._cards[dir + "/river.tres"] as MapCard).pressed.emit()
+	assert_eq(setup.players(), 2)
+	(setup._cards[three] as MapCard).pressed.emit()
+	assert_eq(setup.players(), 3)
+
+
+func test_selecting_the_selected_map_again_keeps_seat_three_removed() -> void:
+	var setup: MatchSetup = _table(THREE_SEAT_DIR)
+	setup.set_players(2)
+	setup.select_map(THREE_SEAT_MAP)
 	assert_eq(setup.players(), 2)
 
 
@@ -171,6 +182,163 @@ func test_long_press_opens_the_preview_of_that_card() -> void:
 	setup.get_node("%HoldTimer").timeout.emit()
 	assert_true(setup.get_node("%Preview").visible)
 	assert_eq((setup.get_node("%PreviewName") as Label).text, "Перехрестя")
+
+
+## Справжній натиск і відпускання пальця по картці у viewport-і з розміром телефона.
+func _mounted_table(dir: String) -> Array:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(985, 442)
+	add_child_autofree(vp)
+	var setup: MatchSetup = SetupScene.instantiate()
+	setup.maps_dir = dir
+	setup.match_service = autofree(load("res://game/autoload/match_service.gd").new())
+	setup.router = SpyRouter.new()
+	autofree(setup.router)
+	vp.add_child(setup)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [vp, setup]
+
+
+func _touch(vp: Viewport, p: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = p
+	ev.global_position = p
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	vp.push_input(ev, true)
+
+
+func test_real_tap_on_the_selected_card_keeps_seat_three_removed() -> void:
+	var m: Array = await _mounted_table(THREE_SEAT_DIR)
+	var setup: MatchSetup = m[1]
+	setup.set_players(2)
+	var at: Vector2 = (setup._cards[THREE_SEAT_MAP] as MapCard).get_global_rect().get_center()
+	_touch(m[0], at, true)
+	_touch(m[0], at, false)
+	assert_eq(setup.players(), 2)
+
+
+func test_real_long_press_previews_without_selecting_or_resetting_seats() -> void:
+	var dir: String = _mixed_dir()
+	var m: Array = await _mounted_table(dir)
+	var setup: MatchSetup = m[1]
+	var three: String = dir + "/three_player_map.tres"
+	setup.select_map(three)
+	setup.set_players(2)
+	var other: MapCard = setup._cards[dir + "/river.tres"]
+	var at: Vector2 = other.get_global_rect().get_center()
+	_touch(m[0], at, true)
+	setup.get_node("%HoldTimer").timeout.emit()
+	assert_true(setup.get_node("%Preview").visible)
+	_touch(m[0], at, false)
+	assert_eq(setup._selected, three, "довге втримання не міняє вибір")
+	assert_true((setup._cards[three] as MapCard).button_pressed)
+	assert_false(other.button_pressed)
+	assert_eq(setup.players(), 2)
+	# Після нього звичайний тап вибирає, як і раніше.
+	setup.close_preview()
+	_touch(m[0], at, true)
+	_touch(m[0], at, false)
+	assert_eq(setup._selected, dir + "/river.tres")
+
+
+func test_a_cancelled_hold_does_not_swallow_the_next_tap() -> void:
+	var dir: String = _mixed_dir()
+	var m: Array = await _mounted_table(dir)
+	var setup: MatchSetup = m[1]
+	var other: MapCard = setup._cards[dir + "/river.tres"]
+	var at: Vector2 = other.get_global_rect().get_center()
+	_touch(m[0], at, true)
+	setup.get_node("%HoldTimer").timeout.emit()
+	setup.close_preview()
+	_touch(m[0], Vector2(2, 2), false)
+	_touch(m[0], at, true)
+	_touch(m[0], at, false)
+	assert_eq(setup._selected, dir + "/river.tres")
+
+
+## Дві карти до карти з трьома спавнами: тимчасовий каталог із посиланнями на ті самі ресурси.
+func _mixed_dir() -> String:
+	var dir: String = "user://mixed_maps_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(dir)
+	for src: String in [RIVER, THREE_SEAT_MAP]:
+		DirAccess.copy_absolute(src, "%s/%s" % [dir, src.get_file()])
+	return dir
+
+
+func _map_files(dir: String) -> int:
+	var n: int = 0
+	for f in DirAccess.get_files_at(dir):
+		if f.trim_suffix(".remap").ends_with(".tres"):
+			n += 1
+	return n
+
+
+# --- Ширина стрічки ------------------------------------------------------------
+
+func test_cards_share_the_strip_width_edge_to_edge_when_all_fit() -> void:
+	for size: Vector2i in [Vector2i(800, 360), Vector2i(985, 442)]:
+		var vp := SubViewport.new()
+		vp.size = size
+		add_child_autofree(vp)
+		var setup: MatchSetup = SetupScene.instantiate()
+		setup.match_service = autofree(load("res://game/autoload/match_service.gd").new())
+		setup.router = SpyRouter.new()
+		autofree(setup.router)
+		vp.add_child(setup)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var strip: Rect2 = (setup.get_node("%Strip") as Control).get_global_rect()
+		assert_eq(strip.position.x, 24.0, "екран не ширший за вікно %s" % size)
+		assert_eq(strip.end.x, size.x - 24.0, "екран не ширший за вікно %s" % size)
+		var first: Rect2 = (setup._cards[setup._paths[0]] as MapCard).get_global_rect()
+		var last: Rect2 = (setup._cards[setup._paths[-1]] as MapCard).get_global_rect()
+		assert_almost_eq(first.position.x - strip.position.x, 4.0, 0.6, "ліве поле %s" % size)
+		assert_between(strip.end.x - last.end.x, 4.0, 4.0 + setup._cards.size(), "праве поле %s" % size)
+
+
+func test_long_press_preview_carries_the_same_meta_line_as_the_card() -> void:
+	var setup: MatchSetup = _table()
+	setup.open_preview(RIVER)
+	assert_eq((setup.get_node("%PreviewSize") as Label).text, "26×22")
+	assert_eq((setup.get_node("%PreviewPlayers") as Label).text, "2 гравці")
+	assert_eq((setup.get_node("%PreviewSeason") as Label).text, "ПІЗНЯ ОСІНЬ · ДОЩ")
+	var pips: Array = setup.get_node("%PreviewPips").get_children()
+	assert_eq((pips[1] as ColorRect).color, UnitView.PLAYER_COLORS[1])
+	assert_eq((pips[2] as ColorRect).color, Color("3a4043"))
+	TranslationServer.set_locale("en")
+	setup.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq((setup.get_node("%PreviewName") as Label).text, "River")
+
+
+func test_map_without_a_localised_name_shows_a_readable_fallback() -> void:
+	var card: MapCard = _card(THREE_SEAT_MAP)
+	assert_eq((card.get_node("%Name") as Label).text, "Three Player Map")
+
+
+func test_empty_seat_three_is_an_open_slot_only_when_it_can_be_added() -> void:
+	var setup: MatchSetup = _table(THREE_SEAT_DIR)
+	setup.set_players(2)
+	assert_true(setup.get_node("%OpenSlot").visible)
+	setup.set_players(3)
+	assert_false(setup.get_node("%OpenSlot").visible)
+	var two: MatchSetup = _table()
+	assert_false(two.get_node("%OpenSlot").visible, "двомісна карта — не відкрите місце")
+
+
+func test_all_seats_have_the_same_width_with_and_without_seat_three() -> void:
+	var m: Array = await _mounted_table(THREE_SEAT_DIR)
+	var setup: MatchSetup = m[1]
+	for n: int in [3, 2]:
+		setup.set_players(n)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var w1: float = (setup.get_node("%Seat1") as Control).size.x
+		assert_eq((setup.get_node("%Seat2") as Control).size.x, w1)
+		assert_eq((setup.get_node("%Seat3") as Control).size.x, w1)
 
 
 func test_scrolling_before_the_timeout_cancels_the_hold() -> void:
