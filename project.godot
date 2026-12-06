@@ -14,6 +14,10 @@ config/name="Advance Protocol"
 run/main_scene="res://game/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 run/low_processor_mode=true
+boot_splash/image="res://assets/ui/splash.png"
+boot_splash/bg_color=Color(0.0118, 0.0157, 0.0235, 1)
+boot_splash/stretch_mode=4
+boot_splash/minimum_display_time=0
 
 [autoload]
 
