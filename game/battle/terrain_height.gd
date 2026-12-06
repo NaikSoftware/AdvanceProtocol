@@ -12,6 +12,16 @@ extends RefCounted
 ## одну поверхню, а нормаль і затінення схилу беруться з гладкого поля (`gradient_image`).
 
 const M: float = 0.125
+## Скільки важких проходів по рядках _bake рахує BakeProgress (кожен крокує done на рядок).
+const _PROGRESS_PASSES: int = 3
+
+
+## Лічильник рядків запікання для смуги завантаження. Пише лише робочий потік (одне ціле),
+## читає лише головний — лише для показу, тож синхронізації не треба.
+class BakeProgress extends RefCounted:
+	var done: int = 0
+	var total: int = 0
+
 ## Відліків на клітинку за замовчуванням; для великих карт без кільця bake() зменшує, щоб рівномірний
 ## меш землі лишився в бюджеті трикутників (§8). Меш світу з кільцем густоту береже за рельєфом (GroundLod).
 const SAMPLES_PER_TILE: int = 7
@@ -197,12 +207,15 @@ var revision: int = 0
 ## deck_y(), bridge_groups() і image() далі говорять координатами дошки. course і roads лишаються
 ## в координатах світу: їх читають лише растри, а ті й так покривають увесь світ.
 ## cache — узяти поле з диска (BuildCache) і зберегти туди.
-static func bake(board: Board, p_margin: int, seed_value: int, surface: PackedByteArray = PackedByteArray(), ring: int = 0, cache: bool = false) -> TerrainHeight:
+static func bake(board: Board, p_margin: int, seed_value: int, surface: PackedByteArray = PackedByteArray(), ring: int = 0, cache: bool = false, progress: BakeProgress = null) -> TerrainHeight:
 	var cache_key: String = ""
 	if cache:
 		cache_key = _cache_key(board, p_margin, seed_value, surface, ring)
 		var cached: Variant = BuildCache.fetch("height", cache_key)
 		if cached is Dictionary:
+			if progress != null:
+				progress.total = 1
+				progress.done = 1
 			return _from_cache(cached, seed_value)
 	var t := TerrainHeight.new()
 	t.margin = p_margin
@@ -212,7 +225,10 @@ static func bake(board: Board, p_margin: int, seed_value: int, surface: PackedBy
 	# Бюджет трикутників рахує лише дошку: кільце має власний грубіший меш (Surroundings).
 	while t.samples > 2 and (board.width - 2 * ring) * (board.height - 2 * ring) * t.samples * t.samples * 2 > MAX_GROUND_TRIS:
 		t.samples -= 1
-	t._bake(board, seed_value, surface)
+	t._bake(board, seed_value, surface, progress)
+	if progress != null:
+		# Проходи, яких карта не потребує (без пагорбів), не крокують лічильник: добиваємо до повного.
+		progress.done = progress.total
 	if ring > 0:
 		t._to_board_coords(ring)
 		t._conform(ring)
@@ -227,8 +243,14 @@ const CACHE_SCRIPTS: PackedStringArray = [
 	"res://game/battle/surroundings.gd", "res://game/battle/ground_lod.gd", "res://core/terrain.gd", "res://core/map_data.gd", "res://core/board.gd"]
 
 
+## Підірваний міст для рельєфу той самий, що й цілий (_is_bridge, RoadCourse): «Продовжити» після
+## підриву бере те саме поле з кешу, а не пече його наново.
 static func _cache_key(board: Board, p_margin: int, seed_value: int, surface: PackedByteArray, ring: int) -> String:
-	return BuildCache.key([board.width, board.height, board.tiles, p_margin, seed_value, surface, ring, undulation_scale], CACHE_SCRIPTS)
+	var tiles: PackedInt32Array = board.tiles.duplicate()
+	for i in tiles.size():
+		if tiles[i] == Terrain.Kind.BRIDGE_DESTROYED:
+			tiles[i] = Terrain.Kind.BRIDGE
+	return BuildCache.key([board.width, board.height, tiles, p_margin, seed_value, surface, ring, undulation_scale], CACHE_SCRIPTS)
 
 
 func _to_cache() -> Dictionary:
@@ -485,13 +507,15 @@ func pick(origin: Vector3, dir: Vector3) -> Variant:
 	return null
 
 
-func _bake(board: Board, seed_value: int, surface: PackedByteArray) -> void:
+func _bake(board: Board, seed_value: int, surface: PackedByteArray, progress: BakeProgress = null) -> void:
 	var s: int = samples
 	var fs: float = float(s)
 	var bw: int = board_width
 	var bh: int = board_height
 	cols = (bw + 2 * margin) * s + 1
 	rows = (bh + 2 * margin) * s + 1
+	if progress != null:
+		progress.total = rows * _PROGRESS_PASSES
 
 	# Класи клітинок одним проходом: далі рахуємо лише з масивів, без Board.
 	_wgrid.resize(bw * bh)
@@ -568,6 +592,8 @@ func _bake(board: Board, seed_value: int, surface: PackedByteArray) -> void:
 	var warp_z2 := _nz(seed_value + 515, 0.5)
 	if has_hill or has_pad:
 		for j in rows:
+			if progress != null:
+				progress.done += 1
 			var z: float = -0.5 - margin + float(j) / fs
 			for i in cols:
 				var x: float = -0.5 - margin + float(i) / fs
@@ -663,6 +689,8 @@ func _bake(board: Board, seed_value: int, surface: PackedByteArray) -> void:
 			dg[k] = lerpf(lerpf(dc[uz * ucw + ux], dc[uz * ucw + ux + 1], tx), lerpf(dc[(uz + 1) * ucw + ux], dc[(uz + 1) * ucw + ux + 1], tx), tz)
 		_restore_land_clearance(dg, dc, dc0)
 		for j in rows:
+			if progress != null:
+				progress.done += 1
 			var z: float = -0.5 - margin + float(j) / fs
 			for i in cols:
 				var k: int = j * cols + i
@@ -683,6 +711,8 @@ func _bake(board: Board, seed_value: int, surface: PackedByteArray) -> void:
 		_fill_holes(dg)
 		wd = _inner_distance(dg)
 	for j in rows:
+		if progress != null:
+			progress.done += 1
 		var z: float = -0.5 - margin + float(j) / fs
 		for i in cols:
 			var x: float = -0.5 - margin + float(i) / fs

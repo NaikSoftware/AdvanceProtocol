@@ -71,8 +71,10 @@ func _scene() -> Node:
 	return get_tree().current_scene
 
 
+## Бій з'являється як поточна сцена лише після екрана завантаження, тож чекаємо довше.
 func _await_scene(type: Variant) -> bool:
-	return await _e2e.wait_until(func() -> bool: return is_instance_of(_scene(), type), "зміна сцени")
+	var frames: int = 3000 if type == BattleScreen else 120
+	return await _e2e.wait_until(func() -> bool: return is_instance_of(_scene(), type), "зміна сцени", frames)
 
 
 ## Меню з уже підставленим шляхом збереження (див. шапку); стає поточною сценою
@@ -195,7 +197,7 @@ func test_menu_to_battle_to_menu_flow() -> void:
 	assert_true(await _await_scene(MatchSetup), "2: екран налаштувань")
 	var setup: MatchSetup = _scene() as MatchSetup
 	setup.save_path = _save_path  # Старт стирає старе збереження — лише тестове
-	await _click(setup.get_node("%P2"))
+	await _click(setup._cards["res://maps/crossroads.tres"])
 	await _click(setup.get_node("%StartButton"))
 	assert_true(await _await_scene(BattleScreen), "2: бій")
 	_redirect_save()

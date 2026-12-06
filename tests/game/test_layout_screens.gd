@@ -10,8 +10,7 @@ const SCREENS: Array[String] = [
 ]
 ## Основний вміст меню на WIDE: той самий розмір, що на ПК, — не тягнеться.
 const CAPPED_CONTENT: Dictionary = {
-	"res://game/ui/main_menu.tscn": "SafeArea/Scroll/Row/MenuColumn",
-	"res://game/ui/match_setup.tscn": "SafeArea/Frame/Scroll/Center/Card",
+	"res://game/ui/main_menu.tscn": "SafeArea/Layout/MenuBlock",
 	"res://game/ui/settings_screen.tscn": "SafeArea/Frame/Scroll/Center/Card",
 	"res://game/ui/pause_menu.tscn": "Scroll/Center/Card",
 	"res://game/ui/results_screen.tscn": "SafeArea/Frame/Scroll/Center/Card",
@@ -20,8 +19,8 @@ const CAPPED_CONTENT: Dictionary = {
 ## Головні дії екрана: гравець не сміє їх шукати прокруткою. Для паузи —
 ## обидва стани картки (звичайний і підтвердження «Здатися»).
 const PRIMARY_ACTIONS: Dictionary = {
-	"res://game/ui/main_menu.tscn": ["%NewMatchButton"],
-	"res://game/ui/match_setup.tscn": ["%BackButton", "%StartButton"],
+	"res://game/ui/main_menu.tscn": ["%NewMatchButton", "%ContinueButton", "%SettingsButton", "%AboutButton"],
+	"res://game/ui/match_setup.tscn": ["%BackButton", "%StartButton", "%Seat1", "%Seat2", "%Seat3"],
 	"res://game/ui/settings_screen.tscn": ["%BackButton"],
 	"res://game/ui/results_screen.tscn": ["%ToMenuButton", "%RematchButton"],
 	"res://game/ui/pause_menu.tscn": ["%ResumeButton", "%SettingsButton", "%SaveQuitButton", "%SurrenderButton"],
@@ -74,6 +73,9 @@ func _setup(scene: String) -> Callable:
 	match scene:
 		"res://game/ui/results_screen.tscn":
 			return func(n: Node) -> void: n.match_service = _service
+		# Найважчий стан меню: картка «Продовжити» з мініатюрою й підписом.
+		"res://game/ui/main_menu.tscn":
+			return func(n: Node) -> void: n.save_path = "res://tests/fixtures/continue_save.json"
 	return Callable()
 
 
@@ -255,7 +257,7 @@ func test_primary_actions_never_need_scrolling(p = use_parameters(_primary_cases
 ## Картка з закріпленим футером на ПК і планшеті читається ОДНИМ блоком по
 ## центру: прокрутка вмикається лише тоді, коли вміст не влазить (телефони).
 const FOOTED_SCREENS: Array[String] = [
-	"res://game/ui/match_setup.tscn", "res://game/ui/settings_screen.tscn",
+	"res://game/ui/settings_screen.tscn",
 	"res://game/ui/results_screen.tscn",
 ]
 
@@ -279,3 +281,15 @@ func test_card_and_footer_are_one_centred_block_on_pc(p = use_parameters(_block_
 	assert_between(gap, 0.0, 16.0, "розрив картка→футер: " + where)
 	var block_centre: float = (card.position.y + footer.end.y) * 0.5
 	assert_almost_eq(block_centre, p[1].y * 0.5, 16.0, "блок по центру: " + where)
+
+
+## Верхня смуга столу і ряд значків меню: нічого не налазить одне на одне на жодному розмірі й мові.
+func test_table_top_bar_and_menu_icon_row_do_not_overlap(p = use_parameters(_repair_cases())) -> void:
+	TranslationServer.set_locale(p[1])
+	var table: Control = await _mount("res://game/ui/match_setup.tscn", p[0])
+	var bar: Array[Control] = [table.get_node("%BackButton"), table.get_node("SafeArea/Frame/TopBar/Title"),
+			table.get_node("SafeArea/Frame/TopBar/Modes"), table.get_node("%OnlineReason")]
+	assert_eq(LayoutProbe.overlapping(bar), [] as Array[String], "стіл %s %s" % p)
+	var menu: Control = await _mount("res://game/ui/main_menu.tscn", p[0])
+	var top: Array[Control] = [menu.get_node("SafeArea/Layout/Title"), menu.get_node("SafeArea/Layout/IconRow")]
+	assert_eq(LayoutProbe.overlapping(top), [] as Array[String], "меню %s %s" % p)

@@ -73,14 +73,12 @@ unit_class_engineer,Інженери,Engineers
 app_title,Протокол Наступу,Advance Protocol
 common_back,Назад,Back
 menu_continue,Продовжити,Continue
-menu_new_match,Новий матч,New match
+menu_new_match,Новий бій,New battle
 menu_settings,Налаштування,Settings
 menu_about,Про гру,About
 menu_quit,Вийти,Quit
-setup_title,Новий матч,New match
-setup_players,Гравці,Players
-setup_map,Карта,Map
-setup_start,Почати,Start
+setup_title,Новий бій,New battle
+setup_start,Почати бій,Start battle
 settings_title,Налаштування,Settings
 settings_language,Мова,Language
 settings_music,Музика,Music
@@ -130,3 +128,31 @@ mine_enemy,Ворожа міна,Enemy mine
 replay_turn,Хід %d · Гравець %d,Turn %d · Player %d
 replay_skip,Пропустити,Skip
 replay_rec,ЗАПИС,REC
+menu_continue_sub,"%s, хід %d","%s, turn %d"
+menu_continue_turn,Хід %d,Turn %d
+setup_mode_local,На одному пристрої,On one device
+setup_mode_online,Онлайн · згодом,Online · later
+setup_online_reason,Кожен на своєму телефоні.,Each on their own phone.
+setup_players_count,%d гравці,%d players
+setup_hold_hint,"Утримуйте картку, щоб роздивитися всю карту.",Hold a card to see the whole map.
+setup_seat_two_only,Карта на двох,Two-player map
+setup_seat_add,Додати,Add
+setup_preview_close,"Торкніться, щоб закрити.",Tap to close.
+map_season_summer,Кінець літа,Late summer
+map_season_early,Рання осінь,Early autumn
+map_season_late,Пізня осінь,Late autumn
+map_weather_rain,Дощ,Rain
+map_weather_clear,Ясно,Clear
+map_weather_overcast,Похмуро,Overcast
+loading_caption,Завантаження карти,Loading the map
+loading_stage_assets,Завантаження ресурсів,Loading assets
+loading_stage_terrain,"Рельєф, річки й дороги",Shaping the terrain
+loading_stage_buildings,Забудова й інфраструктура,Placing buildings
+loading_stage_fields,Поля й рослинність,Planting fields and hedges
+loading_stage_forest,Ліс,Growing the forest
+loading_stage_paths,Стежки,Wearing in the paths
+loading_stage_units,Розгортання підрозділів,Deploying units
+loading_stage_battlefield,Підготовка поля бою,Preparing the battlefield
+loading_hint_1,"Танк проламує ліс назавжди; інша техніка проходить лісом лише там, де він уже проламаний.","A tank breaks forest for good; other vehicles cross forest only where it is already broken."
+loading_hint_2,"У техніки броня тонша з борту й корми: заходьте з флангу.","Vehicle armour is thinner on the sides and rear: go for the flank."
+loading_hint_3,"Розвідана земля лишається розвіданою назавжди, навіть коли розвідника втрачено.","Scouted ground stays scouted for good, even after the scout is lost."

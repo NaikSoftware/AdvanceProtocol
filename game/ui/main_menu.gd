@@ -1,7 +1,7 @@
 class_name MainMenu
 extends Control
-## Task 3.2: головне меню. Пункти: Продовжити (лише за наявності збереження),
-## Новий матч, Налаштування, Про гру, Вийти (лише десктоп/Android).
+## Головне меню. Пункти: Продовжити (лише за наявності збереження), Новий бій, Налаштування,
+## Про гру, Вийти (лише десктоп/Android).
 ##
 ## Уся навігація — крізь SceneRouter (єдина точка перемикання сцен, §6).
 ##
@@ -26,6 +26,11 @@ var save_path: String = MatchService.SAVE_PATH
 ## кепуємо кадри й вимикаємо low-processor mode (інакше він може заморозити
 ## анімацію нижче цієї стелі); обидва відновлюються при виході зі сцени.
 const FRAME_CAP_FPS: int = 45
+
+## Назва крупна, але на вузькому телефоні не має залазити під іконки праворуч.
+const TITLE_SIZE: int = 56
+const TITLE_MIN_SIZE: int = 36
+const TITLE_GAP: float = 16.0
 const _LOW_PROCESSOR_PROPERTY: String = "low_processor_usage_mode"
 
 ## Смуга далеких пожеж на арт-фоні меню: x ≈ 48%..97%, y ≈ 33%..40%.
@@ -80,11 +85,14 @@ const SMOKE_LIFETIME: float = 11.0
 
 @onready var _continue_button: Button = %ContinueButton
 @onready var _quit_button: Button = %QuitButton
+@onready var _continue_thumb: MapThumb = %ContinueThumb
+@onready var _continue_sub: Label = %ContinueSub
 @onready var _about_panel: Control = %AboutPanel
 @onready var _fire_glow: Control = %FireGlow
 @onready var _smoke: Control = %Smoke
 @onready var _flash_timer: Timer = %FlashTimer
 
+var _prev_quit_on_go_back: bool = true
 var _prev_max_fps: int = 0
 var _has_low_processor_property: bool = false
 var _prev_low_processor_mode: bool = false
@@ -98,9 +106,14 @@ func _ready() -> void:
 	# «Продовжити» показуємо лише коли є що продовжувати — задісейблена кнопка
 	# лише смітить екран, тож ховаємо її повністю, якщо збереження немає.
 	_continue_button.visible = FileAccess.file_exists(save_path)
-	# «Вийти» не має сенсу у веб-збірці — там немає куди виходити.
-	_quit_button.visible = not OS.has_feature("web")
+	# «Вийти» не має сенсу у веб-збірці й на iOS — там немає куди виходити.
+	_quit_button.visible = not (OS.has_feature("web") or OS.has_feature("ios"))
 	_about_panel.visible = false
+	_fill_continue()
+	_sync_new_match_button()
+	# Android «назад» на кореневому екрані закриває «Про гру», а вже тоді виходить з гри.
+	_prev_quit_on_go_back = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
 
 	_continue_button.pressed.connect(_on_continue_pressed)
 	%NewMatchButton.pressed.connect(SceneRouter.goto_match_setup)
@@ -116,14 +129,76 @@ func _ready() -> void:
 	# ресайзі — інакше при зміні аспекту вікна вони злазять з намальованих пожеж.
 	_reposition_effects()
 	get_viewport().size_changed.connect(_reposition_effects)
+	(%Title.get_parent() as Control).resized.connect(fit_title)
+	%IconRow.resized.connect(fit_title)
+	fit_title.call_deferred()
 
 	_flash_rng.randomize()
 	_flash_timer.timeout.connect(_on_flash_timer_timeout)
 	_schedule_next_flash()
 
 
+## Найбільший кегль назви, за якого вона вміщається лівіше рядка іконок.
+func fit_title() -> void:
+	var title: Label = %Title
+	var room: float = (title.get_parent() as Control).size.x - %IconRow.size.x - TITLE_GAP
+	var font: Font = title.get_theme_font("font")
+	var text: String = tr(title.text)
+	var s: int = TITLE_SIZE
+	while s > TITLE_MIN_SIZE and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > room:
+		s -= 2
+	if title.get_theme_font_size("font_size") != s:
+		title.add_theme_font_size_override("font_size", s)
+
+
 func _exit_tree() -> void:
 	_restore_frame_rate()
+	if get_tree() != null:
+		get_tree().quit_on_go_back = _prev_quit_on_go_back
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_fill_continue()
+		_sync_new_match_button()
+		fit_title()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _about_panel.visible:
+			_about_panel.visible = false
+		else:
+			get_tree().quit()
+
+
+## Картка «Продовжити»: мініатюра карти й підпис «Річка, хід 7». Читає лише карту й номер раунду
+## (MatchService.peek_saved), тож хто ходить, меню не розкриває.
+func _fill_continue() -> void:
+	var peek: Dictionary = MatchService.peek_saved(save_path)
+	var map: MapData = null
+	var map_path: String = peek["map_path"]
+	if map_path != "" and ResourceLoader.exists(map_path):
+		map = load(map_path) as MapData
+	var paper: Control = _continue_thumb.get_parent()
+	paper.visible = map != null
+	var sub: String = ""
+	var turn: int = peek["turn"]
+	if map != null:
+		_continue_thumb.show_map(map_path, map)
+		var map_name: String = tr(map.name_key) if map.name_key != "" else map_path.get_file().get_basename()
+		sub = tr("menu_continue_sub") % [map_name, turn] if turn >= 0 else map_name
+	elif turn >= 0:
+		sub = tr("menu_continue_turn") % turn
+	_continue_sub.text = sub
+	_continue_sub.visible = sub != ""
+
+
+## Без збереження «Новий бій» — головна дія і займає місце «Продовжити»; зі збереженням — тиха друга.
+func _sync_new_match_button() -> void:
+	var button: Button = %NewMatchButton
+	var primary: bool = not _continue_button.visible
+	button.theme_type_variation = &"StartPrimaryButton" if primary else &"StartSecondaryButton"
+	button.custom_minimum_size.y = 64.0 if primary else 52.0
+	button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	button.text = tr("menu_new_match").to_upper() if primary else "+  " + tr("menu_new_match")
 
 
 func _on_continue_pressed() -> void:
@@ -137,6 +212,7 @@ func continue_saved(service: Node = MatchService, path: String = "") -> bool:
 	var ok: bool = service.load_saved(path if path != "" else save_path)
 	if not ok:
 		_continue_button.visible = false
+		_sync_new_match_button()
 	return ok
 
 

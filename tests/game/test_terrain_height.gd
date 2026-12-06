@@ -858,3 +858,30 @@ func test_gradient_image_holds_the_central_difference_of_the_field() -> void:
 		var c: Color = img.get_pixel(ij.x, ij.y)
 		assert_almost_eq(c.r, (t.at(x - e, z) - t.at(x + e, z)) / (2.0 * e), 2e-3, "R у %s" % ij)
 		assert_almost_eq(c.g, (t.at(x, z - e) - t.at(x, z + e)) / (2.0 * e), 2e-3, "G у %s" % ij)
+
+
+## Запікання на робочому потоці дає ті самі висоти, що й на головному, а лічильник рядків росте
+## монотонно до total: смуга завантаження читає його з іншого потоку.
+func test_worker_bake_equals_main_bake_and_reports_progress() -> void:
+	var m: MapData = load("res://maps/river.tres")
+	var board: Board = m.to_board()
+	var seed_value: int = m.name_key.hash()
+	var progress := TerrainHeight.BakeProgress.new()
+	var holder: Array = [null]
+	var task: int = WorkerThreadPool.add_task(func() -> void:
+		holder[0] = TerrainHeight.bake(board, 0, seed_value, PackedByteArray(), 0, false, progress))
+	var seen: Dictionary = {}
+	var last: int = 0
+	var monotonic: bool = true
+	while not WorkerThreadPool.is_task_completed(task):
+		var d: int = progress.done
+		monotonic = monotonic and d >= last
+		last = d
+		seen[d] = true
+	WorkerThreadPool.wait_for_task_completion(task)
+	var main_t := TerrainHeight.bake(board, 0, seed_value)
+	assert_eq((holder[0] as TerrainHeight).image().get_data(), main_t.image().get_data(), "робочий потік = головний")
+	assert_true(monotonic, "done не спадає")
+	assert_gt(progress.total, 0)
+	assert_eq(progress.done, progress.total, "після запікання done == total")
+	assert_gte(seen.size(), 20, "опитування бачить ≥ 20 різних значень, бачило %d" % seen.size())

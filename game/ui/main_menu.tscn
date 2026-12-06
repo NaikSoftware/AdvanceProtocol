@@ -1,12 +1,16 @@
 [gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://game/ui/main_menu.gd" id="1_menu"]
-[ext_resource type="Theme" path="res://game/ui/theme/ap_theme.tres" id="2_theme"]
+[ext_resource type="Theme" path="res://game/ui/theme/hud_theme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://assets/ui/menu_background.jpg" id="3_bg"]
 [ext_resource type="FontFile" path="res://assets/fonts/RussoOne-Regular.ttf" id="4_title"]
 [ext_resource type="Shader" path="res://game/ui/shaders/rain.gdshader" id="7_rain"]
 [ext_resource type="Shader" path="res://game/ui/shaders/puddle_ripples.gdshader" id="8_puddles"]
 [ext_resource type="Texture2D" path="res://assets/ui/puddle_mask.png" id="9_puddle_mask"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/settings.svg" id="10_settings"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/info.svg" id="11_info"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/power.svg" id="12_power"]
+[ext_resource type="Script" path="res://game/ui/map_thumb.gd" id="13_thumb"]
 
 [sub_resource type="Gradient" id="left_grad"]
 offsets = PackedFloat32Array(0, 1)
@@ -152,81 +156,147 @@ one_shot = true
 
 [node name="SafeArea" type="MarginContainer" parent="."]
 layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 12
+
+[node name="Layout" type="Control" parent="SafeArea"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="SafeArea/Layout"]
+unique_name_in_owner = true
+layout_mode = 1
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.9, 0.74, 1)
+theme_override_fonts/font = ExtResource("4_title")
+theme_override_font_sizes/font_size = 56
+text = "app_title"
+
+[node name="IconRow" type="HBoxContainer" parent="SafeArea/Layout"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -300.0
+offset_bottom = 56.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="SettingsButton" type="Button" parent="SafeArea/Layout/IconRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 56)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"StartIconButton"
+text = "menu_settings"
+icon = ExtResource("10_settings")
+icon_alignment = 1
+vertical_icon_alignment = 0
+
+[node name="AboutButton" type="Button" parent="SafeArea/Layout/IconRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 56)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"StartIconButton"
+text = "menu_about"
+icon = ExtResource("11_info")
+icon_alignment = 1
+vertical_icon_alignment = 0
+
+[node name="QuitButton" type="Button" parent="SafeArea/Layout/IconRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 56)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"StartIconButton"
+text = "menu_quit"
+icon = ExtResource("12_power")
+icon_alignment = 1
+vertical_icon_alignment = 0
+
+[node name="MenuBlock" type="VBoxContainer" parent="SafeArea/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -140.0
+offset_right = 340.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="ContinueButton" type="Button" parent="SafeArea/Layout/MenuBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 64)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"StartPrimaryButton"
+
+[node name="Row" type="HBoxContainer" parent="SafeArea/Layout/MenuBlock/ContinueButton"]
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 64
-theme_override_constants/margin_top = 40
-theme_override_constants/margin_right = 64
-theme_override_constants/margin_bottom = 40
-
-[node name="Scroll" type="ScrollContainer" parent="SafeArea"]
-layout_mode = 2
-mouse_filter = 1
-horizontal_scroll_mode = 0
-
-[node name="Row" type="HBoxContainer" parent="SafeArea/Scroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-mouse_filter = 2
-
-[node name="MenuColumn" type="VBoxContainer" parent="SafeArea/Scroll/Row"]
-custom_minimum_size = Vector2(360, 0)
-layout_mode = 2
-size_flags_horizontal = 0
-size_flags_vertical = 4
 theme_override_constants/separation = 12
-mouse_filter = 2
 
-[node name="Title" type="Label" parent="SafeArea/Scroll/Row/MenuColumn"]
+[node name="Paper" type="PanelContainer" parent="SafeArea/Layout/MenuBlock/ContinueButton/Row"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.9, 0.74, 1)
-theme_override_fonts/font = ExtResource("4_title")
-theme_override_font_sizes/font_size = 40
-text = "app_title"
-
-[node name="Gap" type="Control" parent="SafeArea/Scroll/Row/MenuColumn"]
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
+theme_type_variation = &"StartPaper"
 
-[node name="ContinueButton" type="Button" parent="SafeArea/Scroll/Row/MenuColumn"]
+[node name="ContinueThumb" type="TextureRect" parent="SafeArea/Layout/MenuBlock/ContinueButton/Row/Paper"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(88, 50)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("13_thumb")
+
+[node name="Text" type="VBoxContainer" parent="SafeArea/Layout/MenuBlock/ContinueButton/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="ContinueTitle" type="Label" parent="SafeArea/Layout/MenuBlock/ContinueButton/Row/Text"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"StartPlateTitle"
 text = "menu_continue"
+uppercase = true
 
-[node name="NewMatchButton" type="Button" parent="SafeArea/Scroll/Row/MenuColumn"]
+[node name="ContinueSub" type="Label" parent="SafeArea/Layout/MenuBlock/ContinueButton/Row/Text"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-size_flags_horizontal = 3
+mouse_filter = 2
+theme_type_variation = &"StartPlateSub"
+
+[node name="NewMatchButton" type="Button" parent="SafeArea/Layout/MenuBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 52)
+layout_mode = 2
+focus_mode = 0
+theme_type_variation = &"StartSecondaryButton"
 text = "menu_new_match"
-
-[node name="SettingsButton" type="Button" parent="SafeArea/Scroll/Row/MenuColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "menu_settings"
-
-[node name="AboutButton" type="Button" parent="SafeArea/Scroll/Row/MenuColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "menu_about"
-
-[node name="QuitButton" type="Button" parent="SafeArea/Scroll/Row/MenuColumn"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "menu_quit"
 
 [node name="Version" type="Label" parent="."]
 layout_mode = 1
@@ -242,7 +312,7 @@ offset_bottom = -20.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.4, 0.44, 0.48, 1)
+theme_override_colors/font_color = Color(0.56, 0.57, 0.54, 1)
 theme_override_font_sizes/font_size = 14
 text = "v0.1"
 horizontal_alignment = 2
@@ -265,27 +335,36 @@ grow_vertical = 2
 color = Color(0, 0, 0, 0.55)
 
 [node name="Card" type="PanelContainer" parent="AboutPanel"]
+theme_type_variation = &"HudPlateSolid"
 custom_minimum_size = Vector2(480, 0)
 layout_mode = 2
 
-[node name="Body" type="VBoxContainer" parent="AboutPanel/Card"]
+[node name="Pad" type="MarginContainer" parent="AboutPanel/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="Body" type="VBoxContainer" parent="AboutPanel/Card/Pad"]
 layout_mode = 2
 theme_override_constants/separation = 18
 
-[node name="AboutTitle" type="Label" parent="AboutPanel/Card/Body"]
+[node name="AboutTitle" type="Label" parent="AboutPanel/Card/Pad/Body"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.9, 0.74, 1)
-theme_override_font_sizes/font_size = 28
+theme_type_variation = &"HudTitle"
 text = "menu_about"
 
-[node name="AboutText" type="Label" parent="AboutPanel/Card/Body"]
+[node name="AboutText" type="Label" parent="AboutPanel/Card/Pad/Body"]
 layout_mode = 2
+theme_type_variation = &"HudLabel"
 text = "about_body"
 autowrap_mode = 2
 
-[node name="AboutBackButton" type="Button" parent="AboutPanel/Card/Body"]
+[node name="AboutBackButton" type="Button" parent="AboutPanel/Card/Pad/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(120, 56)
 layout_mode = 2
 size_flags_horizontal = 4
+theme_type_variation = &"HudPlateButton"
 text = "common_back"

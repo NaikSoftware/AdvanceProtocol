@@ -71,3 +71,19 @@ static func for_map_path(path: String) -> BattleLook:
 	if path != "" and ResourceLoader.exists(own):
 		return load(own) as BattleLook
 	return BattleLook.new()
+
+
+## Вигляд карти лише коли в неї є власний файл; null — без нього: типовий вигляд карті не
+## належить, тож ним не можна підписувати пору року.
+static func own_for_map_path(path: String) -> BattleLook:
+	var own: String = _DIR % path.get_file().get_basename()
+	if path != "" and ResourceLoader.exists(own):
+		return load(own) as BattleLook
+	return null
+
+
+## Погода для підпису: дощ, ясно чи похмуро. Лише вигляд, з ґрунтом (§3.12) не пов'язана.
+func weather() -> StringName:
+	if rain:
+		return &"rain"
+	return &"clear" if sky_clear >= 0.5 else &"overcast"

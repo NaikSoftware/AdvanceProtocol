@@ -396,9 +396,8 @@ func test_screen_tap_resolves_through_camera_rig_to_the_tapped_cell() -> void:
 # --- _ready(): запуск без ін'єкції --------------------------------------
 #
 # project.godot ставить цю сцену як run/main_scene, і жоден інший виклик
-# .setup() у грі поки не існує (SceneRouter.goto_battle() лише міняє сцену,
-# без точки ін'єкції MapData — Phase 3). Без цього тесту сцена, запущена
-# напряму, лишається інертною: порожня дошка, порожні _unit_views, null
+# .setup() у грі викликає лише завантажувач; сцена, запущена напряму, без нього
+# лишається інертною: порожня дошка, порожні _unit_views, null
 # _controller — і жоден тап по екрану нічого не робить.
 
 func test_fallback_entry_starts_a_default_match_from_the_shipped_map() -> void:
@@ -1852,7 +1851,7 @@ func test_replay_ends_on_real_state_and_first_unit() -> void:
 	add_child_autofree(service)
 	var screen: Node3D = _screen_after_enemy_turn(service)
 	_confirm_gate(screen)
-	assert_eq(Engine.time_scale, 2.5, "повтор іде прискорено")
+	assert_eq(Engine.time_scale, BattleScreen.REPLAY_SPEED, "повтор іде зі швидкістю повтору")
 	_drain(screen)
 	assert_null(screen._replay_state, "повтор скінчився")
 	assert_eq(screen._viewer(), 1)
@@ -1931,10 +1930,13 @@ func test_tap_during_replay_never_submits() -> void:
 	assert_eq(selections.size(), 0, "тап на повторі нічого не вибирає")
 	assert_eq(Engine.time_scale, 20.0, "тап прискорює поточний такт")
 	# Наступний такт знову на звичайній швидкості повтору.
-	_finish_all_processed_tweens()
-	_finish_all_processed_tweens()
+	# Такт — подія, потім пауза після неї: обидва твіни мають скінчитися, перш ніж почнеться наступний.
+	for _i in 4:
+		if Engine.time_scale != BattleScreen.REPLAY_FAST_FORWARD:
+			break
+		_finish_all_processed_tweens()
 	assert_true(screen._replay_state != null, "передумова: повтор на наступному такті")
-	assert_eq(Engine.time_scale, 2.5, "прискорення тапу — лише до кінця такту")
+	assert_eq(Engine.time_scale, BattleScreen.REPLAY_SPEED, "прискорення тапу — лише до кінця такту")
 
 
 func test_hold_during_replay_shows_no_rings() -> void:
@@ -1962,7 +1964,7 @@ func test_time_scale_restored_when_screen_exits_mid_replay() -> void:
 	add_child_autofree(service)
 	var screen: Node3D = _screen_after_enemy_turn(service)
 	_confirm_gate(screen)
-	assert_eq(Engine.time_scale, 2.5, "передумова: повтор іде")
+	assert_eq(Engine.time_scale, BattleScreen.REPLAY_SPEED, "передумова: повтор іде")
 	remove_child(screen)
 	assert_eq(Engine.time_scale, 1.0, "екран пішов посеред повтору — прискорення знято")
 	assert_null(screen._replay_state, "і поля повтору знято разом")

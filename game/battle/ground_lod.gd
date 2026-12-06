@@ -30,11 +30,14 @@ const TOL_FIT: float = 0.003
 const RING_GROWTH: float = 0.5
 
 static var _axes: Dictionary = {}
+## Пам'ять осей заповнює і робочий потік (запікання рельєфу), і головний (меш землі).
+static var _axes_lock := Mutex.new()
 
 
 ## Вершини уздовж ребра клітинки в номерах відліків (0..s) для рівнів від найгрубішого: [0, s], далі
 ## кожен рівень додає середину кожного відрізка (округлену вгору), поки не лишаться всі відліки.
 static func axes(s: int) -> Array[PackedInt32Array]:
+	_axes_lock.lock()
 	if not _axes.has(s):
 		var out: Array[PackedInt32Array] = []
 		var cur := PackedInt32Array([0, s])
@@ -49,7 +52,9 @@ static func axes(s: int) -> Array[PackedInt32Array]:
 			cur = next
 			out.append(cur)
 		_axes[s] = out
-	return _axes[s]
+	var cached: Array[PackedInt32Array] = _axes[s]
+	_axes_lock.unlock()
+	return cached
 
 
 ## Вершини ребра для клітинки з n квадами на бік (n — одне з чисел рівнів; інше — найближчий грубший).

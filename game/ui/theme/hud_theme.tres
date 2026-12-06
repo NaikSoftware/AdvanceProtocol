@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=27 format=3]
+[gd_resource type="Theme" load_steps=38 format=3]
 
 ; Тема HUD бою («Field Tablet»). Лише HUD: ap_theme.tres (меню, налаштування) не чіпаємо.
 ;
@@ -27,6 +27,12 @@
 ;   Пауза й гейт:   HudMenuButton, HudMenuButtonMuted, HudMenuPrimaryButton, HudMenuLabel, HudMenuDim,
 ;                   HudMenuNumber, HudMenuNumberTag — копії більшого набору (600/15, 500/13, суцільні
 ;                   плити): компактний HUD бою цих екранів не змінює.
+;   Меню і стіл (Start*): StartPrimaryButton (кісткова плита з зрізаним кутом; чорний текст),
+;                   StartSecondaryButton (тиха плита з рамкою), StartIconButton (значок над підписом),
+;                   StartSegment / StartSegmentMuted (перемикач режиму), StartSeat / StartSeatOff (місце
+;                   гравця; Off — порожнє), StartPaper (біла рамка знімка), StartRing (кільце вибору),
+;                   StartPlateTitle / StartPlateSub (текст на кістковій плиті), StartCardName.
+;
 ; Плити — 9-slice без фільтра: на кожному Control з плитою ставте texture_filter = NEAREST, а на іконках
 ; повертайте LINEAR (CanvasLayer не має texture_filter).
 
@@ -246,6 +252,138 @@ content_margin_left = 0.0
 content_margin_top = 8.0
 content_margin_right = 8.0
 content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxFlat" id="s_prim"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.8902, 0.8745, 0.8275, 1)
+border_width_bottom = 3
+border_color = Color(0.6627, 0.6471, 0.6078, 1)
+corner_radius_top_right = 12
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="s_prim_p"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.7961, 0.7804, 0.7333, 1)
+border_width_bottom = 3
+border_color = Color(0.6627, 0.6471, 0.6078, 1)
+corner_radius_top_right = 12
+corner_detail = 1
+
+[sub_resource type="StyleBoxFlat" id="s_sec"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.0706, 0.0824, 0.0863, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8902, 0.8745, 0.8275, 0.6)
+
+[sub_resource type="StyleBoxFlat" id="s_sec_p"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.1176, 0.1373, 0.1451, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8902, 0.8745, 0.8275, 0.6)
+
+[sub_resource type="StyleBoxFlat" id="s_seg"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 4.0
+bg_color = Color(0.1176, 0.1373, 0.1451, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8902, 0.8745, 0.8275, 1)
+
+[sub_resource type="StyleBoxFlat" id="s_seg_off"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 4.0
+bg_color = Color(0.0706, 0.0824, 0.0863, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2275, 0.2510, 0.2627, 1)
+
+[sub_resource type="StyleBoxFlat" id="s_seat"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 10.0
+content_margin_bottom = 0.0
+bg_color = Color(0.0706, 0.0824, 0.0863, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2275, 0.2510, 0.2627, 1)
+
+[sub_resource type="StyleBoxFlat" id="s_seat_off"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 10.0
+content_margin_bottom = 0.0
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2275, 0.2510, 0.2627, 1)
+
+[sub_resource type="StyleBoxFlat" id="s_seat_open"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 10.0
+content_margin_bottom = 0.0
+bg_color = Color(0, 0, 0, 0)
+
+[sub_resource type="StyleBoxFlat" id="s_paper"]
+content_margin_left = 3.0
+content_margin_top = 3.0
+content_margin_right = 3.0
+content_margin_bottom = 3.0
+bg_color = Color(0.8627, 0.8431, 0.7882, 1)
+
+[sub_resource type="StyleBoxFlat" id="s_ring"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.8902, 0.8745, 0.8275, 1)
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="s_ring_inner"]
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8902, 0.8745, 0.8275, 0.8)
+expand_margin_left = 1.0
+expand_margin_top = 1.0
+expand_margin_right = 1.0
+expand_margin_bottom = 1.0
 
 [resource]
 default_font = ExtResource("f_med")
@@ -556,3 +694,105 @@ HudCellButtonMuted/styles/focus = SubResource("q_cell")
 HudCellButtonMuted/styles/disabled = SubResource("q_cell")
 HudPlateQuiet/base_type = &"PanelContainer"
 HudPlateQuiet/styles/panel = SubResource("q_panel")
+StartPrimaryButton/base_type = &"Button"
+StartPrimaryButton/colors/font_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPrimaryButton/colors/font_hover_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPrimaryButton/colors/font_pressed_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPrimaryButton/colors/font_hover_pressed_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPrimaryButton/colors/font_focus_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPrimaryButton/colors/font_disabled_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPrimaryButton/font_sizes/font_size = 20
+StartPrimaryButton/fonts/font = ExtResource("f_bold")
+StartPrimaryButton/styles/normal = SubResource("s_prim")
+StartPrimaryButton/styles/hover = SubResource("s_prim")
+StartPrimaryButton/styles/pressed = SubResource("s_prim_p")
+StartPrimaryButton/styles/hover_pressed = SubResource("s_prim_p")
+StartPrimaryButton/styles/focus = SubResource("q_none")
+StartPrimaryButton/styles/disabled = SubResource("s_prim")
+StartSecondaryButton/base_type = &"Button"
+StartSecondaryButton/colors/font_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSecondaryButton/colors/font_hover_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSecondaryButton/colors/font_pressed_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSecondaryButton/colors/font_hover_pressed_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSecondaryButton/colors/font_focus_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSecondaryButton/colors/font_disabled_color = Color(0.5608, 0.5686, 0.5412, 1)
+StartSecondaryButton/font_sizes/font_size = 18
+StartSecondaryButton/fonts/font = ExtResource("f_semi")
+StartSecondaryButton/styles/normal = SubResource("s_sec")
+StartSecondaryButton/styles/hover = SubResource("s_sec")
+StartSecondaryButton/styles/pressed = SubResource("s_sec_p")
+StartSecondaryButton/styles/hover_pressed = SubResource("s_sec_p")
+StartSecondaryButton/styles/focus = SubResource("q_none")
+StartSecondaryButton/styles/disabled = SubResource("s_sec")
+StartIconButton/base_type = &"Button"
+StartIconButton/colors/font_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartIconButton/colors/font_hover_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartIconButton/colors/font_pressed_color = Color(0.8902, 0.8745, 0.8275, 0.7)
+StartIconButton/colors/font_hover_pressed_color = Color(0.8902, 0.8745, 0.8275, 0.7)
+StartIconButton/colors/font_focus_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartIconButton/colors/icon_normal_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartIconButton/colors/icon_hover_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartIconButton/colors/icon_focus_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartIconButton/colors/icon_pressed_color = Color(0.8902, 0.8745, 0.8275, 0.7)
+StartIconButton/colors/icon_hover_pressed_color = Color(0.8902, 0.8745, 0.8275, 0.7)
+StartIconButton/constants/h_separation = 4
+StartIconButton/constants/icon_max_width = 24
+StartIconButton/font_sizes/font_size = 14
+StartIconButton/fonts/font = ExtResource("f_semi")
+StartIconButton/styles/normal = SubResource("q_none")
+StartIconButton/styles/hover = SubResource("q_none")
+StartIconButton/styles/pressed = SubResource("q_none")
+StartIconButton/styles/hover_pressed = SubResource("q_none")
+StartIconButton/styles/focus = SubResource("q_none")
+StartIconButton/styles/disabled = SubResource("q_none")
+StartSegment/base_type = &"Button"
+StartSegment/colors/font_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSegment/colors/font_hover_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSegment/colors/font_pressed_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSegment/colors/font_hover_pressed_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSegment/colors/font_focus_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartSegment/font_sizes/font_size = 15
+StartSegment/fonts/font = ExtResource("f_semi")
+StartSegment/styles/normal = SubResource("s_seg")
+StartSegment/styles/hover = SubResource("s_seg")
+StartSegment/styles/pressed = SubResource("s_seg")
+StartSegment/styles/hover_pressed = SubResource("s_seg")
+StartSegment/styles/focus = SubResource("q_none")
+StartSegment/styles/disabled = SubResource("s_seg")
+StartSegmentMuted/base_type = &"Button"
+StartSegmentMuted/colors/font_color = Color(0.5608, 0.5686, 0.5412, 1)
+StartSegmentMuted/colors/font_hover_color = Color(0.5608, 0.5686, 0.5412, 1)
+StartSegmentMuted/colors/font_pressed_color = Color(0.5608, 0.5686, 0.5412, 1)
+StartSegmentMuted/colors/font_focus_color = Color(0.5608, 0.5686, 0.5412, 1)
+StartSegmentMuted/colors/font_disabled_color = Color(0.5608, 0.5686, 0.5412, 1)
+StartSegmentMuted/font_sizes/font_size = 15
+StartSegmentMuted/fonts/font = ExtResource("f_med")
+StartSegmentMuted/styles/normal = SubResource("s_seg_off")
+StartSegmentMuted/styles/hover = SubResource("s_seg_off")
+StartSegmentMuted/styles/pressed = SubResource("s_seg_off")
+StartSegmentMuted/styles/focus = SubResource("q_none")
+StartSegmentMuted/styles/disabled = SubResource("s_seg_off")
+StartSeat/base_type = &"PanelContainer"
+StartSeat/styles/panel = SubResource("s_seat")
+StartSeatOpen/base_type = &"PanelContainer"
+StartSeatOpen/styles/panel = SubResource("s_seat_open")
+StartSeatOff/base_type = &"PanelContainer"
+StartSeatOff/styles/panel = SubResource("s_seat_off")
+StartPaper/base_type = &"PanelContainer"
+StartPaper/styles/panel = SubResource("s_paper")
+StartRing/base_type = &"Panel"
+StartRing/styles/panel = SubResource("s_ring")
+StartRingInner/base_type = &"Panel"
+StartRingInner/styles/panel = SubResource("s_ring_inner")
+StartPlateTitle/base_type = &"Label"
+StartPlateTitle/colors/font_color = Color(0.0706, 0.0824, 0.0863, 1)
+StartPlateTitle/font_sizes/font_size = 20
+StartPlateTitle/fonts/font = ExtResource("f_bold")
+StartPlateSub/base_type = &"Label"
+StartPlateSub/colors/font_color = Color(0.0706, 0.0824, 0.0863, 0.75)
+StartPlateSub/font_sizes/font_size = 14
+StartPlateSub/fonts/font = ExtResource("f_semi")
+StartCardName/base_type = &"Label"
+StartCardName/colors/font_color = Color(0.8902, 0.8745, 0.8275, 1)
+StartCardName/font_sizes/font_size = 17
+StartCardName/fonts/font = ExtResource("f_semi")

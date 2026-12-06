@@ -354,8 +354,7 @@ func test_results_screen_shows_winner_and_rows_for_every_player() -> void:
 func test_setup_screen_choice_reaches_the_service() -> void:
 	var setup: MatchSetup = (load("res://game/ui/match_setup.tscn") as PackedScene).instantiate()
 	add_child_autofree(setup)
-	var options: OptionButton = setup.get_node("%MapOptions")
-	options.select(setup._map_paths.find(MAP_PATH))
+	setup.select_map(MAP_PATH)
 	var service: Node = _service()
 
 	assert_true(setup.configure_from_choice(service))
@@ -420,23 +419,23 @@ func test_surrender_in_three_player_match_hands_over_to_next_player() -> void:
 
 # --- Task 4.12b: назви карт у селекторі перекладені ------------------------------
 
-func test_map_selector_shows_translated_names_and_keeps_selection_on_locale_switch() -> void:
+func test_map_cards_show_translated_names_and_keep_selection_on_locale_switch() -> void:
 	var prev: String = TranslationServer.get_locale()
 	TranslationServer.set_locale("uk")
 	var setup: MatchSetup = (load("res://game/ui/match_setup.tscn") as PackedScene).instantiate()
 	add_child_autofree(setup)
-	var options: OptionButton = setup.get_node("%MapOptions")
-	var idx: int = setup._map_paths.find(MAP_PATH)
-	options.select(idx)
-	assert_eq(options.get_item_text(idx), "Річка")
-	assert_eq(options.get_item_text(setup._map_paths.find("res://maps/crossroads.tres")), "Перехрестя")
+	setup.select_map(MAP_PATH)
+	var river: MapCard = setup._cards[MAP_PATH]
+	var crossroads: MapCard = setup._cards["res://maps/crossroads.tres"]
+	assert_eq((river.get_node("%Name") as Label).text, "Річка")
+	assert_eq((crossroads.get_node("%Name") as Label).text, "Перехрестя")
 
 	TranslationServer.set_locale("en")
 	setup.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
 
-	assert_eq(options.get_item_text(idx), "River")
-	assert_eq(options.get_item_text(setup._map_paths.find("res://maps/crossroads.tres")), "Crossroads")
-	assert_eq(options.selected, idx, "вибір не злетів")
+	assert_eq((river.get_node("%Name") as Label).text, "River")
+	assert_eq((crossroads.get_node("%Name") as Label).text, "Crossroads")
+	assert_true(river.button_pressed, "вибір не злетів")
 	var service: Node = _service()
 	assert_true(setup.configure_from_choice(service))
 	assert_eq(service.map_path, MAP_PATH)
@@ -448,17 +447,20 @@ func test_map_selector_shows_translated_names_and_keeps_selection_on_locale_swit
 func test_three_players_offered_only_when_map_has_three_owners() -> void:
 	var setup: MatchSetup = (load("res://game/ui/match_setup.tscn") as PackedScene).instantiate()
 	add_child_autofree(setup)
-	assert_true((setup.get_node("%P3") as Button).disabled, "поставні карти — лише на двох (фаза 5a)")
-	setup._map_paths.assign([THREE_PLAYER_MAP])
-	(setup.get_node("%MapOptions") as OptionButton).select(0)
-	setup._sync_player_options()
-	assert_false((setup.get_node("%P3") as Button).disabled, "карта з трьома власниками спавнів")
-	setup._map_paths.assign([_save_two_owner_map()])
-	(setup.get_node("%MapOptions") as OptionButton).select(0)
-	setup._sync_player_options()
+	assert_eq(setup.players(), 2, "карта без третього спавну — лише на двох")
+	setup.set_players(3)
+	assert_eq(setup.players(), 2, "третє місце на карті без третього спавну ігнорується")
+	var service: Node = _service()
+	assert_true(setup.configure_from_choice(service))
+	assert_eq(service.players, 2)
+	assert_true(MatchSetup.map_supports(load(THREE_PLAYER_MAP), 3), "карта з трьома власниками спавнів")
+	assert_false(MatchSetup.map_supports(load(_save_two_owner_map()), 3))
 
-	assert_true((setup.get_node("%P3") as Button).disabled)
-	(setup.get_node("%P3") as Button).button_pressed = true
+
+func test_configure_refuses_three_players_on_a_map_without_a_third_spawn() -> void:
+	var setup: MatchSetup = (load("res://game/ui/match_setup.tscn") as PackedScene).instantiate()
+	add_child_autofree(setup)
+	setup._players = 3
 	assert_false(setup.configure_from_choice(_service()), "3 гравці на карті без третього — не стартує")
 
 

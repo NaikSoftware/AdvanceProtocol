@@ -386,3 +386,107 @@ func test_continue_button_shown_when_save_exists() -> void:
 	assert_true((menu.get_node("%ContinueButton") as Button).visible,
 		"за наявності збереження «Продовжити» має бути видимою")
 
+
+# --- Картка «Продовжити» і головна дія ----------------------------------------
+
+const FIXTURE_SAVE: String = "res://tests/fixtures/continue_save.json"
+
+
+func _with_locale(locale: String) -> String:
+	var prev: String = TranslationServer.get_locale()
+	TranslationServer.set_locale(locale)
+	return prev
+
+
+func test_continue_card_names_the_map_and_round_and_shows_the_thumbnail() -> void:
+	var prev: String = _with_locale("uk")
+	menu.save_path = FIXTURE_SAVE
+	add_child_autofree(menu)
+
+	assert_true((menu.get_node("%ContinueButton") as Button).visible)
+	assert_eq((menu.get_node("%ContinueSub") as Label).text, "Річка, хід 7")
+	assert_true((menu.get_node("%ContinueThumb") as Control).get_parent().visible)
+	var thumb: MapThumb = menu.get_node("%ContinueThumb")
+	assert_not_null(thumb.texture, "знімок збереженої карти (river)")
+	assert_eq((menu.get_node("%NewMatchButton") as Button).theme_type_variation, &"StartSecondaryButton")
+	assert_eq((menu.get_node("%NewMatchButton") as Button).text, "+  Новий бій")
+
+	TranslationServer.set_locale("en")
+	menu.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq((menu.get_node("%ContinueSub") as Label).text, "River, turn 7")
+	TranslationServer.set_locale(prev)
+
+
+func test_without_a_save_new_battle_is_the_primary_plate() -> void:
+	var prev: String = _with_locale("uk")
+	menu.save_path = _save_path
+	add_child_autofree(menu)
+
+	var button: Button = menu.get_node("%NewMatchButton")
+	assert_false((menu.get_node("%ContinueButton") as Button).visible)
+	assert_eq(button.theme_type_variation, &"StartPrimaryButton")
+	assert_eq(button.text, "НОВИЙ БІЙ")
+	TranslationServer.set_locale(prev)
+
+
+func test_continue_card_without_sidecar_shows_only_the_round() -> void:
+	var prev: String = _with_locale("uk")
+	# Збереження без сайдкара: карти поруч нема, лишається лише номер раунду.
+	var f := FileAccess.open(_save_path, FileAccess.WRITE)
+	f.store_string('{"turn_number": 7}')
+	f.close()
+	menu.save_path = _save_path
+	add_child_autofree(menu)
+
+	assert_eq((menu.get_node("%ContinueSub") as Label).text, "Хід 7")
+	assert_false((menu.get_node("%ContinueThumb") as Control).get_parent().visible)
+	TranslationServer.set_locale(prev)
+
+
+func test_back_closes_about_before_anything_else() -> void:
+	menu.save_path = _save_path
+	add_child_autofree(menu)
+	menu.get_node("%AboutButton").pressed.emit()
+	assert_true(menu.get_node("%AboutPanel").visible)
+
+	menu.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+
+	assert_false(menu.get_node("%AboutPanel").visible)
+
+
+
+func _menu_in(size: Vector2) -> Control:
+	var host := Control.new()
+	host.size = size
+	add_child_autofree(host)
+	menu.save_path = FIXTURE_SAVE
+	host.add_child(menu)
+	return host
+
+
+func test_title_is_large_on_a_wide_screen_and_shrinks_beside_the_icons_on_a_narrow_one() -> void:
+	for locale: String in ["uk", "en"]:
+		var prev: String = _with_locale(locale)
+		if locale != "uk":
+			menu = MainMenuScene.instantiate()
+		var host: Control = _menu_in(Vector2(1280, 720))
+		await wait_frames(3)
+		var title: Label = menu.get_node("%Title")
+		assert_eq(title.get_theme_font_size("font_size"), MainMenu.TITLE_SIZE, locale + ": на широкому екрані назва повного кеглю")
+
+		host.size = Vector2(800, 360)
+		await wait_frames(3)
+		var icons: Control = menu.get_node("%IconRow")
+		assert_lt(title.get_theme_font_size("font_size"), MainMenu.TITLE_SIZE, locale + ": на вузькому назва менша")
+		assert_lte(title.position.x + title.get_combined_minimum_size().x + MainMenu.TITLE_GAP, icons.position.x + 0.5,
+			locale + ": назва не заходить під іконки")
+		host.queue_free()
+		await wait_frames(1)
+		TranslationServer.set_locale(prev)
+
+
+func test_menu_block_sits_at_the_bottom() -> void:
+	_menu_in(Vector2(1280, 720))
+	await wait_frames(3)
+	var block: Control = menu.get_node("%MenuBlock")
+	assert_almost_eq(block.position.y + block.size.y, (block.get_parent() as Control).size.y, 1.0)
