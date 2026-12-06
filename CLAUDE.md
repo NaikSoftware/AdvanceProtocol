@@ -329,8 +329,11 @@ the `godot` MCP server defaults to `/usr/bin/godot` and fails with `ENOENT` othe
 $GODOT --path .                                   # run
 ./run_tests.sh                                    # tests (needs $GODOT)
 tools/godot_run.sh [--solo] <godot args>          # agents: ≤2 runs at once, 180 s each
-$GODOT --headless --path . --export-release "Android" build/advance-protocol.apk
+tools/export.sh Android build/advance-protocol.apk  # bakes every map, verifies, exports
 ```
+
+Map bakes (`maps/bakes/`) are export-time artefacts: `tools/export.sh` generates them before every
+export and deletes them after; they are never committed. A build without them builds each board live.
 
 ### Which tool drives what
 
