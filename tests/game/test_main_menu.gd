@@ -485,9 +485,17 @@ func test_title_is_large_on_a_wide_screen_and_shrinks_beside_the_icons_on_a_narr
 		TranslationServer.set_locale(prev)
 
 
-func test_menu_block_sits_at_mid_height() -> void:
-	_menu_in(Vector2(1280, 720))
-	await wait_frames(3)
-	var block: Control = menu.get_node("SafeArea/Layout/MenuBlock")
-	var layout: Control = block.get_parent()
-	assert_almost_eq(block.position.y + block.size.y * 0.5, layout.size.y * 0.5, 2.0)
+func test_menu_block_sits_just_under_the_title() -> void:
+	var sizes: Array[Vector2] = [Vector2(1280, 720), Vector2(800, 360)]
+	for i in sizes.size():
+		if i > 0:
+			menu = MainMenuScene.instantiate()
+		var host: Control = _menu_in(sizes[i])
+		await wait_frames(3)
+		var title: Label = menu.get_node("%Title")
+		var block: Control = menu.get_node("SafeArea/Layout/MenuBlock")
+		var gap: float = block.position.y - (title.position.y + title.size.y)
+		assert_between(gap, 12.0, 48.0, "%s: кнопки одразу під назвою" % sizes[i])
+		assert_lte(block.position.y + block.size.y, block.get_parent().size.y, "%s: блок у межах екрана" % sizes[i])
+		host.queue_free()
+		await wait_frames(1)
