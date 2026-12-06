@@ -209,12 +209,13 @@ func test_start_match_resets_the_log() -> void:
 
 # --- peek_saved: дані для картки меню без завантаження ---------------------
 
-const _PEEK_PATH: String = "user://test_peek_save.json"
+## Номер процесу в імені: user:// спільний для робочих копій, паралельні прогони стирали б файли одне одного.
+var _peek_path: String = "user://test_peek_save_%d.json" % OS.get_process_id()
 
 
 func _remove_peek_files() -> void:
 	for suffix in ["", ".map", ".replay"]:
-		DirAccess.remove_absolute(_PEEK_PATH + suffix)
+		DirAccess.remove_absolute(_peek_path + suffix)
 
 
 func test_peek_saved_reads_map_and_round_without_touching_the_service() -> void:
@@ -222,11 +223,11 @@ func test_peek_saved_reads_map_and_round_without_touching_the_service() -> void:
 	service.state.turn_number = 7
 	service.state.add_unit(5, 0, Vector2i(1, 1), 0)
 	service.state.add_unit(5, 1, Vector2i(6, 6), 0)
-	assert_eq(service.save_current(_PEEK_PATH), OK)
+	assert_eq(service.save_current(_peek_path), OK)
 	var before_mode: int = service.launch_mode
 	var before_state: BattleState = service.state
 
-	var peek: Dictionary = MatchService.peek_saved(_PEEK_PATH)
+	var peek: Dictionary = MatchService.peek_saved(_peek_path)
 
 	assert_eq(peek["map_path"], "res://maps/river.tres")
 	assert_eq(peek["turn"], 7)
@@ -244,8 +245,8 @@ func test_peek_saved_fixture_and_missing_files() -> void:
 
 
 func test_peek_saved_survives_garbage_json() -> void:
-	var f := FileAccess.open(_PEEK_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(_peek_path, FileAccess.WRITE)
 	f.store_string("{ not json")
 	f.close()
-	assert_eq(MatchService.peek_saved(_PEEK_PATH)["turn"], -1)
+	assert_eq(MatchService.peek_saved(_peek_path)["turn"], -1)
 	_remove_peek_files()

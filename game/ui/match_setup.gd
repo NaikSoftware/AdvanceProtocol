@@ -204,7 +204,8 @@ func _sync_seats() -> void:
 		sil.visible = on
 		(parts["name"] as Label).modulate = Color.WHITE if on else _SEAT_DIM
 	var addable: bool = cap == 3 and _players == 2
-	%Seat3.theme_type_variation = &"StartSeat" if _players == 3 else &"StartSeatOff"
+	# Вільне місце малює лише штрихова рамка: суцільна рамка плити поряд з нею подвоїлась би.
+	%Seat3.theme_type_variation = &"StartSeat" if _players == 3 else (&"StartSeatOpen" if addable else &"StartSeatOff")
 	%RemoveSeat3.visible = _players == 3
 	%AddSeat3.visible = addable
 	%OpenSlot.visible = addable

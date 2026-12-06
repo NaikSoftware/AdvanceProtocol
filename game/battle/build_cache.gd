@@ -59,10 +59,12 @@ static func fetch(tag: String, k: String) -> Variant:
 	return _decode(raw_size, packed)
 
 
-## Без кешу ресурсів: кожен виклик дає свіжу копію, тож майданчики пропсів не ляжуть на поле двічі.
+## Кожен виклик читає файл заново й дає свіжу копію, тож майданчики пропсів не ляжуть на поле двічі.
+## REPLACE, а не IGNORE: з робочого потоку другий IGNORE-запит того самого файлу повертає null
+## без помилки, і «Продовжити» запікало б рельєф наживо замість запеченого.
 static func _fetch_shipped(tag: String, k: String) -> Variant:
 	var path: String = _shipped_path(tag, k)
-	var bake: MapBake = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as MapBake if ResourceLoader.exists(path) else null
+	var bake: MapBake = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as MapBake if ResourceLoader.exists(path) else null
 	var value: Variant = _decode(bake.raw_size, bake.data) if bake != null else null
 	if value == null and not misses.has(tag):
 		misses.append(tag)

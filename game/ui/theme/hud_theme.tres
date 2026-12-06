@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=37 format=3]
+[gd_resource type="Theme" load_steps=38 format=3]
 
 ; Тема HUD бою («Field Tablet»). Лише HUD: ap_theme.tres (меню, налаштування) не чіпаємо.
 ;
@@ -346,6 +346,13 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.2275, 0.2510, 0.2627, 1)
+
+[sub_resource type="StyleBoxFlat" id="s_seat_open"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 10.0
+content_margin_bottom = 0.0
+bg_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="s_paper"]
 content_margin_left = 3.0
@@ -767,6 +774,8 @@ StartSegmentMuted/styles/focus = SubResource("q_none")
 StartSegmentMuted/styles/disabled = SubResource("s_seg_off")
 StartSeat/base_type = &"PanelContainer"
 StartSeat/styles/panel = SubResource("s_seat")
+StartSeatOpen/base_type = &"PanelContainer"
+StartSeatOpen/styles/panel = SubResource("s_seat_open")
 StartSeatOff/base_type = &"PanelContainer"
 StartSeatOff/styles/panel = SubResource("s_seat_off")
 StartPaper/base_type = &"PanelContainer"

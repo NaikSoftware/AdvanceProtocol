@@ -6,9 +6,13 @@ const COLOR: Color = Color(0.8902, 0.8745, 0.8275, 0.55)
 const DASH: float = 6.0
 const GAP: float = 5.0
 
+## Скільки рамка заходить за правий край вузла: вузол лежить у полі вмісту плити, а рамка має
+## обводити всю плиту, яка праворуч лишає внутрішній відступ.
+@export var outset_right: float = 0.0
+
 
 func _draw() -> void:
-	var r := Rect2(Vector2.ZERO, size).grow(-0.5)
+	var r := Rect2(Vector2.ZERO, size + Vector2(outset_right, 0.0)).grow(-0.5)
 	var corners: Array[Vector2] = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
 	for i in 4:
 		var a: Vector2 = corners[i]

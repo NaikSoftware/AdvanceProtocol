@@ -132,7 +132,7 @@ menu_continue_sub,"%s, хід %d","%s, turn %d"
 menu_continue_turn,Хід %d,Turn %d
 setup_mode_local,На одному пристрої,On one device
 setup_mode_online,Онлайн · згодом,Online · later
-setup_online_reason,Кожен грає на своєму телефоні. Зʼявиться в наступних оновленнях.,Each player on their own phone. Coming in a later update.
+setup_online_reason,Кожен на своєму телефоні — згодом.,Each on their own phone — coming later.
 setup_players_count,%d гравці,%d players
 setup_hold_hint,"Утримуйте картку, щоб роздивитися всю карту.",Hold a card to see the whole map.
 setup_seat_two_only,Карта на двох,Two-player map
@@ -154,5 +154,5 @@ loading_stage_paths,Стежки,Wearing in the paths
 loading_stage_units,Розгортання підрозділів,Deploying units
 loading_stage_battlefield,Підготовка поля бою,Preparing the battlefield
 loading_hint_1,"Танк проламує ліс назавжди; інша техніка проходить лісом лише там, де він уже проламаний.","A tank breaks forest for good; other vehicles cross forest only where it is already broken."
-loading_hint_2,"Постріл у борт чи в корму бʼє сильніше за постріл у лоб: заходьте з флангу.","A shot into the side or rear hits harder than one into the front: go for the flank."
+loading_hint_2,"У техніки броня тонша з борту й корми: заходьте з флангу.","Vehicle armour is thinner on the sides and rear: go for the flank."
 loading_hint_3,"Розвідана земля лишається розвіданою назавжди, навіть коли розвідника втрачено.","Scouted ground stays scouted for good, even after the scout is lost."

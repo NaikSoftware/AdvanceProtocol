@@ -8,16 +8,22 @@ const MatchServiceScript := preload("res://game/autoload/match_service.gd")
 const MAP_PATH: String = "res://tests/fixtures/three_player_map.tres"
 
 var _saved_scene: Node = null
+var _saved_ship: bool = false
+var _saved_shipped_dir: String = ""
 
 
 func before_each() -> void:
 	_saved_scene = get_tree().current_scene
+	_saved_ship = BuildCache.ship
+	_saved_shipped_dir = BuildCache.shipped_dir
 	LoadingScreen._threaded_ok = true
 
 
 func after_each() -> void:
 	LoadingScreen._threaded_ok = true
 	get_tree().current_scene = _saved_scene
+	BuildCache.ship = _saved_ship
+	BuildCache.shipped_dir = _saved_shipped_dir
 	UnitSilhouettes.reset_models()
 
 
@@ -63,6 +69,28 @@ func test_notches_sit_on_the_cumulative_boundaries() -> void:
 	assert_almost_eq(n[6], 0.99, 0.0001)
 
 
+func test_every_segment_keeps_a_visible_width() -> void:
+	var w: PackedFloat32Array = LoadingScreen.weights(false)
+	var e: PackedFloat32Array = LoadingScreen.segment_edges(w, 400.0)
+	assert_eq(e.size(), 9)
+	assert_eq(e[0], 0.0)
+	assert_almost_eq(e[8], 400.0, 0.001, "смуга вичерпується повністю")
+	for i in 8:
+		assert_gte(e[i + 1] - e[i], LoadingScreen.MIN_SEGMENT, "етап %d не вужчий за мінімум" % i)
+	# Останній етап важить 1 %: 7 + (400 - 8 * 7) * 0.01 = 10,44 px.
+	assert_almost_eq(e[8] - e[7], 7.0 + 344.0 * 0.01, 0.001)
+
+
+func test_bar_x_follows_the_segments_not_the_raw_share() -> void:
+	var w: PackedFloat32Array = LoadingScreen.weights(false)
+	var e: PackedFloat32Array = LoadingScreen.segment_edges(w, 400.0)
+	assert_eq(LoadingScreen.bar_x(w, 400.0, 0.0), 0.0)
+	assert_almost_eq(LoadingScreen.bar_x(w, 400.0, 0.12), e[1], 0.001, "межа першого етапу")
+	assert_almost_eq(LoadingScreen.bar_x(w, 400.0, 0.06), e[1] * 0.5, 0.001, "половина першого етапу")
+	assert_almost_eq(LoadingScreen.bar_x(w, 400.0, 0.99), e[7], 0.001)
+	assert_almost_eq(LoadingScreen.bar_x(w, 400.0, 1.0), 400.0, 0.001)
+
+
 func test_the_bar_never_goes_back() -> void:
 	var s: LoadingScreen = LoadingScene.instantiate()
 	s.autostart = false
@@ -85,8 +113,6 @@ func test_art_follows_the_map_look() -> void:
 
 
 func test_stored_bakes_pick_the_baked_table() -> void:
-	var saved_ship: bool = BuildCache.ship
-	var saved_dir: String = BuildCache.shipped_dir
 	BuildCache.ship = true
 	BuildCache.shipped_dir = "user://test_loading_bakes_%d" % OS.get_process_id()
 	var service: Node = MatchServiceScript.new()
@@ -107,8 +133,6 @@ func test_stored_bakes_pick_the_baked_table() -> void:
 
 	DirAccess.remove_absolute(BuildCache.shipped_dir + "/map_three_player_map.res")
 	DirAccess.remove_absolute(BuildCache.shipped_dir)
-	BuildCache.ship = saved_ship
-	BuildCache.shipped_dir = saved_dir
 
 
 func test_a_stalled_threaded_load_falls_back_to_the_sync_read() -> void:
@@ -156,12 +180,18 @@ func _labels(n: Node, out: Array[String]) -> void:
 
 
 ## Крутить кадри й гасить твін вицвітання вручну: реального часу не чекаємо.
-func _drive(loader: LoadingScreen, texts: Array[String]) -> BattleScreen:
+func _drive(loader: LoadingScreen, texts: Array[String], at_fade: Dictionary = {}) -> BattleScreen:
 	var done: Array[BattleScreen] = []
 	loader.handed_over.connect(func(b: BattleScreen) -> void: done.append(b))
 	for i in 6000:
 		_labels(loader, texts)
 		if loader.fade_tween != null and loader.fade_tween.is_valid():
+			if at_fade.is_empty():
+				# Гейт мусить бути під екраном до першого кроку вицвітання: інакше під ним видно дошку.
+				var gate: HandoverGate = loader.battle.get_node("%HandoverGate")
+				at_fade["visible"] = gate.visible
+				at_fade["alpha"] = gate.modulate.a
+				at_fade["fade_alpha"] = loader._fade.modulate.a
 			loader.fade_tween.custom_step(1.0)
 		await get_tree().process_frame
 		if not done.is_empty():
@@ -184,9 +214,13 @@ func test_new_match_reaches_the_gate_and_leaks_nothing() -> void:
 	loader.service = service
 	add_child(loader)
 	var texts: Array[String] = []
+	var at_fade: Dictionary = {}
 
-	var battle: BattleScreen = await _drive(loader, texts)
+	var battle: BattleScreen = await _drive(loader, texts, at_fade)
 	assert_not_null(battle, "перехід до бою відбувся")
+	assert_eq(at_fade["visible"], true, "гейт видно до початку вицвітання")
+	assert_eq(at_fade["alpha"], 1.0, "гейт непрозорий до початку вицвітання")
+	assert_almost_eq(at_fade["fade_alpha"], 1.0, 0.05, "екран завантаження ще повний")
 	autofree(battle)
 	assert_true(battle.get_node("%HandoverGate").visible)
 	assert_eq(get_tree().current_scene, battle)

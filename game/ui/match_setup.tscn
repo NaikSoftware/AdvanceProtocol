@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://game/ui/match_setup.gd" id="1_setup"]
 [ext_resource type="Theme" path="res://game/ui/theme/hud_theme.tres" id="2_theme"]
@@ -12,6 +12,15 @@
 [sub_resource type="Gradient" id="lamp_gradient"]
 offsets = PackedFloat32Array(0, 1)
 colors = PackedColorArray(0.1333, 0.1569, 0.1647, 1, 0.1333, 0.1569, 0.1647, 0)
+
+[sub_resource type="Gradient" id="top_fade_gradient"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.051, 0.0627, 0.0745, 0.7, 0.051, 0.0627, 0.0745, 0)
+
+[sub_resource type="GradientTexture2D" id="top_fade_texture"]
+gradient = SubResource("top_fade_gradient")
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
 
 [sub_resource type="GradientTexture2D" id="lamp_texture"]
 gradient = SubResource("lamp_gradient")
@@ -261,6 +270,7 @@ visible = false
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("6_dashed")
+outset_right = 10.0
 
 [node name="AddSeat3" type="Button" parent="SafeArea/Frame/BottomMargin/BottomRow/Seat3"]
 unique_name_in_owner = true
@@ -311,14 +321,15 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("5_thumb")
 
-[node name="TopBand" type="ColorRect" parent="Preview"]
+[node name="TopBand" type="TextureRect" parent="Preview"]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 64.0
 grow_horizontal = 2
 mouse_filter = 2
-color = Color(0.051, 0.0627, 0.0745, 0.62)
+texture = SubResource("top_fade_texture")
+expand_mode = 1
 
 [node name="BottomBand" type="ColorRect" parent="Preview"]
 layout_mode = 1
@@ -330,7 +341,7 @@ offset_top = -48.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-color = Color(0.051, 0.0627, 0.0745, 0.62)
+color = Color(0.051, 0.0627, 0.0745, 0.85)
 
 [node name="PreviewSchematic" type="TextureRect" parent="Preview"]
 unique_name_in_owner = true

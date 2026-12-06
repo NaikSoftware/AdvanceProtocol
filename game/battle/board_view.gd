@@ -194,8 +194,11 @@ static func _classes(board: Board) -> PackedByteArray:
 	return out
 
 
-## Прогрів поля висот на робочому потоці: чиста функція від дошки, насіння, поверхні й кільця,
-## тож безпечна поза головним потоком. Порожній Callable — поле вже відповідає дошці й запікати
+## Прогрів поля висот на робочому потоці. Не чиста: з кільцем > 0 `GroundLod.axes` дописує статичну
+## пам'ять осей (під м'ютексом, бо її читає й головний потік, коли будує землю), а
+## `TerrainHeight.bake(cache = true)` читає й пише диск через `BuildCache`. Безпечно, бо дерева
+## сцени, `_height` та інших полів вигляду завдання не торкається, а головний потік за час завдання
+## лише опитує лічильник `progress`. Порожній Callable — поле вже відповідає дошці й запікати
 ## нічого. Результат кладуть у prebaked_height до кроку TERRAIN з build_steps().
 func height_job(board: Board, progress: TerrainHeight.BakeProgress = null) -> Callable:
 	if board.width <= 0 or board.height <= 0:

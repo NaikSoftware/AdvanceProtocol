@@ -323,10 +323,12 @@ func test_empty_seat_three_is_an_open_slot_only_when_it_can_be_added() -> void:
 	var setup: MatchSetup = _table(THREE_SEAT_DIR)
 	setup.set_players(2)
 	assert_true(setup.get_node("%OpenSlot").visible)
+	assert_eq((setup.get_node("%Seat3") as Control).theme_type_variation, &"StartSeatOpen", "без суцільної рамки плити")
 	setup.set_players(3)
 	assert_false(setup.get_node("%OpenSlot").visible)
 	var two: MatchSetup = _table()
 	assert_false(two.get_node("%OpenSlot").visible, "двомісна карта — не відкрите місце")
+	assert_eq((two.get_node("%Seat3") as Control).theme_type_variation, &"StartSeatOff", "рамку плити зберігає лише глуха")
 
 
 func test_all_seats_have_the_same_width_with_and_without_seat_three() -> void:

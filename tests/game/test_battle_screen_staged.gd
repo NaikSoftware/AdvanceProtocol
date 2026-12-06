@@ -5,12 +5,39 @@ extends GutTest
 const BattleScreenScene := preload("res://game/battle/battle_screen.tscn")
 const MatchServiceScript := preload("res://game/autoload/match_service.gd")
 const MAP_PATH: String = "res://tests/fixtures/three_player_map.tres"
+const RIVER: String = "res://maps/river.tres"
+## Номер процесу в іменах: user:// спільний для робочих копій, паралельні прогони стирали б файли одне одного.
 var _test_save: String = "user://test_staged_save_%d.json" % OS.get_process_id()
+var _cache_a: String = "user://staged_cache_a_%d" % OS.get_process_id()
+var _cache_b: String = "user://staged_cache_b_%d" % OS.get_process_id()
+var _ship_dir: String = "user://staged_bakes_%d" % OS.get_process_id()
+var _saved_dir: String = ""
+var _saved_shipped_dir: String = ""
+var _saved_ship: bool = false
+
+
+func before_each() -> void:
+	_saved_dir = BuildCache.dir
+	_saved_shipped_dir = BuildCache.shipped_dir
+	_saved_ship = BuildCache.ship
+	BuildCache.dir = _cache_a
+	BuildCache.shipped_dir = _ship_dir
+	BuildCache.ship = false
+	BuildCache.misses.clear()
 
 
 func after_each() -> void:
-	for p in [_test_save, _test_save + ".map"]:
+	for p in [_test_save, _test_save + ".map", _test_save + ".replay"]:
 		DirAccess.remove_absolute(p)
+	for d: String in [_cache_a, _cache_b, _ship_dir]:
+		if DirAccess.dir_exists_absolute(d):
+			for f in DirAccess.get_files_at(d):
+				DirAccess.remove_absolute("%s/%s" % [d, f])
+			DirAccess.remove_absolute(d)
+	BuildCache.dir = _saved_dir
+	BuildCache.shipped_dir = _saved_shipped_dir
+	BuildCache.ship = _saved_ship
+	BuildCache.misses.clear()
 	UnitSilhouettes.reset_models()
 
 
@@ -31,12 +58,61 @@ func _height_bytes(screen: BattleScreen) -> PackedByteArray:
 	return screen._board_view._height.image().get_data()
 
 
+func _height_files(dir: String) -> int:
+	var n := 0
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			if f.begins_with("height_"):
+				n += 1
+	return n
+
+
+## Усе, що кроки побудови виносять із запечених результатів: рельєф, пропси, стежки, рослини.
+func _board_hash(screen: BattleScreen) -> int:
+	var view: BoardView = screen._board_view
+	return hash(var_to_bytes([
+		_height_bytes(screen), view.props().all_instances(), view.props().footpaths,
+		view.props().trodden, view.vegetation().placements]))
+
+
+## Шлях телефона: запечене лежить у shipped_dir, а дошка з нього має вийти тією самою, що й жива.
+func test_phone_path_builds_the_live_board_from_shipped_bakes() -> void:
+	BuildCache.ship = true
+	var live_service: Node = _service()
+	live_service.configure(RIVER, 2, 1)
+	var live: BattleScreen = _screen()
+	live.launch(live_service)
+	BuildCache.mark_shipped(RIVER)
+	assert_true(BuildCache.shipped(RIVER))
+	live_service.save_current(_test_save)
+	var live_hash: int = _board_hash(live)
+
+	BuildCache.misses.clear()
+	var service: Node = _service()
+	service.configure(RIVER, 2, 1)
+	var screen: BattleScreen = _screen()
+	assert_true(await screen.launch_staged(service, func(_s: int, _p: float) -> void: pass))
+	assert_eq(BuildCache.misses, PackedStringArray(), "новий матч: усе взято із запеченого")
+	assert_eq(_board_hash(screen), live_hash)
+
+	BuildCache.misses.clear()
+	var saved: Node = _service()
+	assert_true(saved.load_saved(_test_save))
+	var resumed: BattleScreen = _screen()
+	assert_true(await resumed.resume_staged(saved, func(_s: int, _p: float) -> void: pass))
+	assert_eq(BuildCache.misses, PackedStringArray(), "«Продовжити»: усе взято із запеченого")
+	assert_eq(_board_hash(resumed), live_hash)
+
+
 func test_launch_staged_gives_the_same_match_as_launch() -> void:
 	var sync_service: Node = _service()
 	sync_service.configure(MAP_PATH, 2, 5)
 	var sync_screen: BattleScreen = _screen()
 	sync_screen.launch(sync_service)
 
+	# Інший порожній кеш для поетапного прогону: робочий потік справді запікає рельєф, а не читає
+	# те, що щойно записав синхронний.
+	BuildCache.dir = _cache_b
 	var service: Node = _service()
 	service.configure(MAP_PATH, 2, 5)
 	var screen: BattleScreen = _screen()
@@ -48,6 +124,7 @@ func test_launch_staged_gives_the_same_match_as_launch() -> void:
 	assert_true(screen.get_node("%HandoverGate").visible)
 	assert_eq(BattleSerializer.to_dict(service.state), BattleSerializer.to_dict(sync_service.state))
 	assert_eq(service.launch_mode, MatchServiceScript.Launch.NONE)
+	assert_gt(_height_files(_cache_b), 0, "рельєф запечено, а не взято з кешу")
 	assert_eq(_height_bytes(screen), _height_bytes(sync_screen), "рельєф з робочого потоку = синхронне запікання")
 	screen.get_node("%HandoverGate").confirmed.emit()
 	sync_screen.get_node("%HandoverGate").confirmed.emit()

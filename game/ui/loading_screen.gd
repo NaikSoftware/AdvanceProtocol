@@ -31,6 +31,8 @@ const _BONE := Color(0.8902, 0.8745, 0.8275)
 const _PLATE := Color(0.0706, 0.0824, 0.0863)
 const _EDGE := Color(0.3412, 0.3686, 0.3804)
 const _CAP_W: float = 12.0
+## Найвужчий етап на смузі: частка в 1 % (поле бою) інакше лишала б від себе пасмо в 1–2 пікселі.
+const MIN_SEGMENT: float = 7.0
 
 ## Після зависання потоку решту сесії читаємо сцену синхронно.
 static var _threaded_ok: bool = true
@@ -96,6 +98,27 @@ static func notches(w: PackedFloat32Array) -> PackedFloat32Array:
 		s += w[i]
 		out.append(s)
 	return out
+
+
+## Межі етапів на смузі завдовжки `track`: кожен етап бере `MIN_SEGMENT` і ділить решту за вагами,
+## тож найкоротший етап лишається видимим. Усередині етапу заповнення рівномірне.
+static func segment_edges(w: PackedFloat32Array, track: float) -> PackedFloat32Array:
+	var edges := PackedFloat32Array([0.0])
+	var spare: float = track - MIN_SEGMENT * w.size()
+	for v in w:
+		edges.append(edges[-1] + MIN_SEGMENT + spare * v)
+	return edges
+
+
+## Місце на смузі для значення `v` (частка ваги, як у `bar_value`) за межами `segment_edges`.
+static func bar_x(w: PackedFloat32Array, track: float, v: float) -> float:
+	var edges: PackedFloat32Array = segment_edges(w, track)
+	var cum: float = 0.0
+	for i in w.size():
+		if v <= cum + w[i] or i == w.size() - 1:
+			return lerpf(edges[i], edges[i + 1], clampf((v - cum) / w[i], 0.0, 1.0))
+		cum += w[i]
+	return track
 
 
 ## Картина за виглядом карти: дощ, літо, інакше осінь. Карта без власного вигляду — осінь.
@@ -170,9 +193,10 @@ func _draw_bar() -> void:
 	while x < track:
 		_bar.draw_rect(Rect2(x0 + x, h * 0.5 - 1.0, minf(2.0, track - x), 2.0), _EDGE)
 		x += 5.0
-	_bar.draw_rect(Rect2(x0, 0, track * value, h), _BONE)
-	for n in notches(weights_in_use):
-		_bar.draw_rect(Rect2(x0 + track * n - 1.0, 0, 2.0, h), _PLATE)
+	_bar.draw_rect(Rect2(x0, 0, bar_x(weights_in_use, track, value), h), _BONE)
+	var edges: PackedFloat32Array = segment_edges(weights_in_use, track)
+	for i in range(1, edges.size() - 1):
+		_bar.draw_rect(Rect2(x0 + edges[i] - 1.0, 0, 2.0, h), _PLATE)
 
 
 ## Повертає типове значення рівно раз: бій бере «назад» на себе власним _ready.
