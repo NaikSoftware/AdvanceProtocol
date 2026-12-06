@@ -195,7 +195,7 @@ func test_menu_to_battle_to_menu_flow() -> void:
 	assert_true(await _await_scene(MatchSetup), "2: екран налаштувань")
 	var setup: MatchSetup = _scene() as MatchSetup
 	setup.save_path = _save_path  # Старт стирає старе збереження — лише тестове
-	await _click(setup.get_node("%P2"))
+	await _click(setup._cards["res://maps/crossroads.tres"])
 	await _click(setup.get_node("%StartButton"))
 	assert_true(await _await_scene(BattleScreen), "2: бій")
 	_redirect_save()
