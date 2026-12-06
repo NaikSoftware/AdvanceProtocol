@@ -144,3 +144,15 @@ map_season_late,Пізня осінь,Late autumn
 map_weather_rain,Дощ,Rain
 map_weather_clear,Ясно,Clear
 map_weather_overcast,Похмуро,Overcast
+loading_caption,Завантаження карти,Loading the map
+loading_stage_assets,Завантаження ресурсів,Loading assets
+loading_stage_terrain,"Рельєф, річки й дороги",Shaping the terrain
+loading_stage_buildings,Забудова й інфраструктура,Placing buildings
+loading_stage_fields,Поля й рослинність,Planting fields and hedges
+loading_stage_forest,Ліс,Growing the forest
+loading_stage_paths,Стежки,Wearing in the paths
+loading_stage_units,Розгортання підрозділів,Deploying units
+loading_stage_battlefield,Підготовка поля бою,Preparing the battlefield
+loading_hint_1,"Танк проламує ліс назавжди; інша техніка проходить лісом лише там, де він уже проламаний.","A tank breaks forest for good; other vehicles cross forest only where it is already broken."
+loading_hint_2,"Постріл у борт чи в корму б'є сильніше за постріл у лоб: заходьте з флангу.","A shot into the side or rear hits harder than one into the front: go for the flank."
+loading_hint_3,"Розвідана земля лишається розвіданою назавжди, навіть коли розвідника втрачено.","Scouted ground stays scouted for good, even after the scout is lost."

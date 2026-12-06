@@ -1,0 +1,225 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/ui/loading_screen.gd" id="1_script"]
+[ext_resource type="Theme" path="res://game/ui/theme/hud_theme.tres" id="2_theme"]
+
+[sub_resource type="Gradient" id="scrim_gradient"]
+offsets = PackedFloat32Array(0, 0.18, 0.5, 0.9)
+colors = PackedColorArray(0.0510, 0.0627, 0.0745, 0.42, 0.0510, 0.0627, 0.0745, 0.62, 0.0510, 0.0627, 0.0745, 0.76, 0.0510, 0.0627, 0.0745, 0.92)
+
+[sub_resource type="GradientTexture2D" id="scrim_texture"]
+gradient = SubResource("scrim_gradient")
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
+
+[sub_resource type="StyleBoxFlat" id="keyline"]
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8902, 0.8745, 0.8275, 0.22)
+
+[node name="LoadingScreen" type="Node"]
+script = ExtResource("1_script")
+
+[node name="Layer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="Fade" type="CanvasGroup" parent="Layer"]
+unique_name_in_owner = true
+
+[node name="Root" type="Control" parent="Layer/Fade"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_theme")
+
+[node name="Backdrop" type="ColorRect" parent="Layer/Fade/Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0510, 0.0627, 0.0745, 1)
+
+[node name="Art" type="TextureRect" parent="Layer/Fade/Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Scrim" type="TextureRect" parent="Layer/Fade/Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("scrim_texture")
+expand_mode = 1
+
+[node name="Body" type="VBoxContainer" parent="Layer/Fade/Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_right = -24.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Caption" type="Label" parent="Layer/Fade/Root/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudGateCaption"
+horizontal_alignment = 1
+
+[node name="Gap1" type="Control" parent="Layer/Fade/Root/Body"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="NameCenter" type="CenterContainer" parent="Layer/Fade/Root/Body"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Nameplate" type="PanelContainer" parent="Layer/Fade/Root/Body/NameCenter"]
+texture_filter = 1
+custom_minimum_size = Vector2(400, 84)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudPlateSolid"
+
+[node name="KeylineMargin" type="MarginContainer" parent="Layer/Fade/Root/Body/NameCenter/Nameplate"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 10
+
+[node name="Keyline" type="Panel" parent="Layer/Fade/Root/Body/NameCenter/Nameplate/KeylineMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("keyline")
+
+[node name="MapName" type="Label" parent="Layer/Fade/Root/Body/NameCenter/Nameplate"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudGatePlayer"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RuleTop" type="ColorRect" parent="Layer/Fade/Root/Body/NameCenter/Nameplate"]
+layout_mode = 2
+size_flags_vertical = 0
+custom_minimum_size = Vector2(0, 6)
+mouse_filter = 2
+color = Color(0.2275, 0.2510, 0.2627, 1)
+
+[node name="RuleBottom" type="ColorRect" parent="Layer/Fade/Root/Body/NameCenter/Nameplate"]
+layout_mode = 2
+size_flags_vertical = 8
+custom_minimum_size = Vector2(0, 6)
+mouse_filter = 2
+color = Color(0.2275, 0.2510, 0.2627, 1)
+
+[node name="Gap2" type="Control" parent="Layer/Fade/Root/Body"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PlateCenter" type="CenterContainer" parent="Layer/Fade/Root/Body"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ProgressPlate" type="PanelContainer" parent="Layer/Fade/Root/Body/PlateCenter"]
+texture_filter = 1
+custom_minimum_size = Vector2(400, 58)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudPlateSolid"
+
+[node name="Pad" type="MarginContainer" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 9
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="Column" type="VBoxContainer" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate/Pad"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="Row" type="HBoxContainer" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate/Pad/Column"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="StageLabel" type="Label" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate/Pad/Column/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HudLabel"
+text_overrun_behavior = 3
+
+[node name="CountLabel" type="Label" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate/Pad/Column/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudMenuNumber"
+horizontal_alignment = 2
+
+[node name="Spacer" type="Control" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate/Pad/Column"]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Bar" type="Control" parent="Layer/Fade/Root/Body/PlateCenter/ProgressPlate/Pad/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Lift" type="Control" parent="Layer/Fade/Root/Body"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Hint" type="Label" parent="Layer/Fade/Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -48.0
+offset_right = -24.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"HudMenuDim"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
