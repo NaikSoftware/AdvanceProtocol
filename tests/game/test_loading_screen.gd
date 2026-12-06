@@ -220,3 +220,16 @@ func test_resume_reaches_the_gate_and_leaks_nothing() -> void:
 	_assert_no_match_info(texts)
 	for p in [save, save + ".map", save + ".replay"]:
 		DirAccess.remove_absolute(p)
+
+
+func test_go_back_before_the_battle_exists_neither_quits_nor_routes() -> void:
+	get_tree().quit_on_go_back = true
+	var screen: LoadingScreen = LoadingScene.instantiate()
+	screen.autostart = false
+	add_child_autofree(screen)
+	assert_false(get_tree().quit_on_go_back, "поки бою немає, «назад» не виходить із гри")
+	screen.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert_null(screen.battle)
+	remove_child(screen)
+	assert_true(get_tree().quit_on_go_back, "вихід повертає типове значення")
+	screen.free()

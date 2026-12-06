@@ -51,6 +51,8 @@ var map_path: String = ""
 var weights_in_use: PackedFloat32Array
 var value: float = 0.0
 var stage: int = 0
+var _prev_quit_on_go_back: bool = true
+var _back_held: bool = false
 
 @onready var _fade: CanvasGroup = %Fade
 @onready var _root: Control = %Root
@@ -109,6 +111,10 @@ static func art_for(path: String) -> Texture2D:
 
 
 func _ready() -> void:
+	# Поки сцену бою читають, її власного _ready ще немає: «назад» інакше виходить із гри.
+	_prev_quit_on_go_back = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
+	_back_held = true
 	if service == null:
 		service = MatchService
 	# Нова гра без шляху вантажить типову карту (річка); збереження без сайдкара — невідому.
@@ -169,7 +175,15 @@ func _draw_bar() -> void:
 		_bar.draw_rect(Rect2(x0 + track * n - 1.0, 0, 2.0, h), _PLATE)
 
 
+## Повертає типове значення рівно раз: бій бере «назад» на себе власним _ready.
+func _release_go_back() -> void:
+	if _back_held and get_tree() != null:
+		get_tree().quit_on_go_back = _prev_quit_on_go_back
+	_back_held = false
+
+
 func _exit_tree() -> void:
+	_release_go_back()
 	# Бій, який не передано (карта зламана, вихід посеред завантаження), нікому більше звільнити.
 	if battle != null and is_instance_valid(battle) and get_tree().current_scene != battle:
 		battle.queue_free()
@@ -185,6 +199,7 @@ func _run() -> void:
 	progress(BattleScreen.LoadStage.ASSETS, 0.9)
 	await get_tree().process_frame
 	battle = packed.instantiate() as BattleScreen
+	_release_go_back()
 	get_tree().root.add_child(battle)
 	battle.use_router()
 	var report := Callable(self, "progress")
