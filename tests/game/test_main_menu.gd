@@ -453,3 +453,41 @@ func test_back_closes_about_before_anything_else() -> void:
 
 	assert_false(menu.get_node("%AboutPanel").visible)
 
+
+
+func _menu_in(size: Vector2) -> Control:
+	var host := Control.new()
+	host.size = size
+	add_child_autofree(host)
+	menu.save_path = FIXTURE_SAVE
+	host.add_child(menu)
+	return host
+
+
+func test_title_is_large_on_a_wide_screen_and_shrinks_beside_the_icons_on_a_narrow_one() -> void:
+	for locale: String in ["uk", "en"]:
+		var prev: String = _with_locale(locale)
+		if locale != "uk":
+			menu = MainMenuScene.instantiate()
+		var host: Control = _menu_in(Vector2(1280, 720))
+		await wait_frames(3)
+		var title: Label = menu.get_node("%Title")
+		assert_eq(title.get_theme_font_size("font_size"), MainMenu.TITLE_SIZE, locale + ": на широкому екрані назва повного кеглю")
+
+		host.size = Vector2(800, 360)
+		await wait_frames(3)
+		var icons: Control = menu.get_node("%IconRow")
+		assert_lt(title.get_theme_font_size("font_size"), MainMenu.TITLE_SIZE, locale + ": на вузькому назва менша")
+		assert_lte(title.position.x + title.get_combined_minimum_size().x + MainMenu.TITLE_GAP, icons.position.x + 0.5,
+			locale + ": назва не заходить під іконки")
+		host.queue_free()
+		await wait_frames(1)
+		TranslationServer.set_locale(prev)
+
+
+func test_menu_block_sits_at_mid_height() -> void:
+	_menu_in(Vector2(1280, 720))
+	await wait_frames(3)
+	var block: Control = menu.get_node("SafeArea/Layout/MenuBlock")
+	var layout: Control = block.get_parent()
+	assert_almost_eq(block.position.y + block.size.y * 0.5, layout.size.y * 0.5, 2.0)

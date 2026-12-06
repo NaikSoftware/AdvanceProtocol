@@ -26,6 +26,11 @@ var save_path: String = MatchService.SAVE_PATH
 ## кепуємо кадри й вимикаємо low-processor mode (інакше він може заморозити
 ## анімацію нижче цієї стелі); обидва відновлюються при виході зі сцени.
 const FRAME_CAP_FPS: int = 45
+
+## Назва крупна, але на вузькому телефоні не має залазити під іконки праворуч.
+const TITLE_SIZE: int = 56
+const TITLE_MIN_SIZE: int = 36
+const TITLE_GAP: float = 16.0
 const _LOW_PROCESSOR_PROPERTY: String = "low_processor_usage_mode"
 
 ## Смуга далеких пожеж на арт-фоні меню: x ≈ 48%..97%, y ≈ 33%..40%.
@@ -124,10 +129,26 @@ func _ready() -> void:
 	# ресайзі — інакше при зміні аспекту вікна вони злазять з намальованих пожеж.
 	_reposition_effects()
 	get_viewport().size_changed.connect(_reposition_effects)
+	(%Title.get_parent() as Control).resized.connect(fit_title)
+	%IconRow.resized.connect(fit_title)
+	fit_title.call_deferred()
 
 	_flash_rng.randomize()
 	_flash_timer.timeout.connect(_on_flash_timer_timeout)
 	_schedule_next_flash()
+
+
+## Найбільший кегль назви, за якого вона вміщається лівіше рядка іконок.
+func fit_title() -> void:
+	var title: Label = %Title
+	var room: float = (title.get_parent() as Control).size.x - %IconRow.size.x - TITLE_GAP
+	var font: Font = title.get_theme_font("font")
+	var text: String = tr(title.text)
+	var s: int = TITLE_SIZE
+	while s > TITLE_MIN_SIZE and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > room:
+		s -= 2
+	if title.get_theme_font_size("font_size") != s:
+		title.add_theme_font_size_override("font_size", s)
 
 
 func _exit_tree() -> void:
@@ -140,6 +161,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_fill_continue()
 		_sync_new_match_button()
+		fit_title()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _about_panel.visible:
 			_about_panel.visible = false

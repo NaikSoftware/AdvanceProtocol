@@ -172,14 +172,16 @@ layout_mode = 2
 mouse_filter = 2
 
 [node name="Title" type="Label" parent="SafeArea/Layout"]
+unique_name_in_owner = true
 layout_mode = 1
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.9, 0.74, 1)
 theme_override_fonts/font = ExtResource("4_title")
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 56
 text = "app_title"
 
 [node name="IconRow" type="HBoxContainer" parent="SafeArea/Layout"]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
@@ -227,15 +229,16 @@ vertical_icon_alignment = 0
 [node name="MenuBlock" type="VBoxContainer" parent="SafeArea/Layout"]
 custom_minimum_size = Vector2(340, 0)
 layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_top = -140.0
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_top = -70.0
 offset_right = 340.0
-grow_vertical = 0
+offset_bottom = 70.0
+grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
-alignment = 2
+alignment = 1
 
 [node name="ContinueButton" type="Button" parent="SafeArea/Layout/MenuBlock"]
 unique_name_in_owner = true
