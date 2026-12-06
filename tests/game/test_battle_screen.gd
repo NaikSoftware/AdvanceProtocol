@@ -396,9 +396,8 @@ func test_screen_tap_resolves_through_camera_rig_to_the_tapped_cell() -> void:
 # --- _ready(): запуск без ін'єкції --------------------------------------
 #
 # project.godot ставить цю сцену як run/main_scene, і жоден інший виклик
-# .setup() у грі поки не існує (SceneRouter.goto_battle() лише міняє сцену,
-# без точки ін'єкції MapData — Phase 3). Без цього тесту сцена, запущена
-# напряму, лишається інертною: порожня дошка, порожні _unit_views, null
+# .setup() у грі викликає лише завантажувач; сцена, запущена напряму, без нього
+# лишається інертною: порожня дошка, порожні _unit_views, null
 # _controller — і жоден тап по екрану нічого не робить.
 
 func test_fallback_entry_starts_a_default_match_from_the_shipped_map() -> void:

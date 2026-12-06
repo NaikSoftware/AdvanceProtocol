@@ -204,12 +204,17 @@ func _hand_over() -> void:
 	progress(BattleScreen.LoadStage.BATTLEFIELD, 0.0)
 	await get_tree().process_frame
 	battle.reveal_gate()
+	# Вхід гейта тримаємо до початку вицвітання: два важкі кадри під екраном з'їли б його.
+	var gate: HandoverGate = battle.get_node("%HandoverGate")
+	gate.entrance_tween.pause()
 	progress(BattleScreen.LoadStage.BATTLEFIELD, 1.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	# Підписи під вицвітанням вийшли б двічі: екран і гейт розмовляють однією мовою.
 	for l: Label in [_caption, _map_name, _stage_label, _count_label, _hint]:
 		l.visible = false
+	if gate.entrance_tween.is_valid():
+		gate.entrance_tween.play()
 	fade_tween = create_tween()
 	fade_tween.tween_property(_fade, "modulate:a", 0.0, FADE_S) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

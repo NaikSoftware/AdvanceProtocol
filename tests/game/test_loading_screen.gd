@@ -6,7 +6,6 @@ extends GutTest
 const LoadingScene := preload("res://game/ui/loading_screen.tscn")
 const MatchServiceScript := preload("res://game/autoload/match_service.gd")
 const MAP_PATH: String = "res://tests/fixtures/three_player_map.tres"
-const SAVE_FIXTURE: String = "res://tests/fixtures/continue_save.json"
 
 var _saved_scene: Node = null
 
@@ -73,7 +72,7 @@ func test_the_bar_never_goes_back() -> void:
 	s.progress(1, 0.9)
 	assert_eq(s.value, v, "частка, що менша за досягнуту, смугу не відводить")
 	s.progress(2, 0.75)
-	assert_gt(s.value, v)
+	assert_eq(s.value, LoadingScreen.bar_value(s.weights_in_use, 2, 0.75))
 
 
 func test_art_follows_the_map_look() -> void:
@@ -86,10 +85,30 @@ func test_art_follows_the_map_look() -> void:
 
 
 func test_stored_bakes_pick_the_baked_table() -> void:
-	var s: LoadingScreen = LoadingScene.instantiate()
-	s.autostart = false
-	add_child_autofree(s)
-	assert_eq(s.weights_in_use, LoadingScreen.weights(BuildCache.shipped(s.map_path)))
+	var saved_ship: bool = BuildCache.ship
+	var saved_dir: String = BuildCache.shipped_dir
+	BuildCache.ship = true
+	BuildCache.shipped_dir = "user://test_loading_bakes_%d" % OS.get_process_id()
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	service.configure(MAP_PATH, 2, 5)
+	var plain: LoadingScreen = LoadingScene.instantiate()
+	plain.autostart = false
+	plain.service = service
+	add_child_autofree(plain)
+	assert_eq(plain.weights_in_use, LoadingScreen.weights(false), "без мітки — таблиця незапеченої")
+
+	BuildCache.mark_shipped(MAP_PATH)
+	var baked: LoadingScreen = LoadingScene.instantiate()
+	baked.autostart = false
+	baked.service = service
+	add_child_autofree(baked)
+	assert_eq(baked.weights_in_use, LoadingScreen.weights(true), "з міткою — таблиця запеченої")
+
+	DirAccess.remove_absolute(BuildCache.shipped_dir + "/map_three_player_map.res")
+	DirAccess.remove_absolute(BuildCache.shipped_dir)
+	BuildCache.ship = saved_ship
+	BuildCache.shipped_dir = saved_dir
 
 
 func test_a_stalled_threaded_load_falls_back_to_the_sync_read() -> void:

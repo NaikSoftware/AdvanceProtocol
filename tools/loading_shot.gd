@@ -41,6 +41,8 @@ func _ready() -> void:
 	loader.handed_over.connect(func(b: BattleScreen) -> void: handed.append(b))
 	var t0: int = Time.get_ticks_msec()
 	var last_stage: int = -1
+	var last_us: int = Time.get_ticks_usec()
+	var worst_ms: float = 0.0
 	while handed.is_empty() and Time.get_ticks_msec() - t0 < 150000:
 		await get_tree().process_frame
 		if not is_instance_valid(loader):
@@ -48,19 +50,29 @@ func _ready() -> void:
 		if loader.stage != last_stage:
 			last_stage = loader.stage
 			print("loading_shot: етап %d, %d мс" % [last_stage, Time.get_ticks_msec() - t0])
-		var img: Image = null
+		# Кадр читаємо після малювання, інакше знімок відстає на кадр від того, що показує стан.
+		var key: String = ""
 		if not shots.has("early") and loader.stage == 0 and Engine.get_process_frames() > 4:
-			img = get_viewport().get_texture().get_image()
-			shots["early"] = img
-		elif not shots.has("mid") and loader.stage >= 2:
-			shots["mid"] = get_viewport().get_texture().get_image()
+			key = "early"
+		elif not shots.has("mid") and loader.stage >= 3:
+			key = "mid"
 		elif not shots.has("full") and loader.value >= 0.999 and loader.fade_tween == null:
-			shots["full"] = get_viewport().get_texture().get_image()
+			key = "full"
 		elif not shots.has("fade") and loader.fade_tween != null and loader.fade_tween.is_valid() \
-				and (loader.get_node("%Fade") as CanvasGroup).modulate.a <= 0.64:
-			shots["fade"] = get_viewport().get_texture().get_image()
+				and (loader.get_node("%Fade") as CanvasGroup).modulate.a <= 0.36:
+			key = "fade"
+		if loader.fade_tween != null:
+			worst_ms = maxf(worst_ms, float(Time.get_ticks_usec() - last_us) / 1000.0)
+		last_us = Time.get_ticks_usec()
+		if key != "":
+			await RenderingServer.frame_post_draw
+			shots[key] = get_viewport().get_texture().get_image()
+			if key == "fade":
+				print("loading_shot: вицвітання, альфа завантажувача %.3f" % (loader.get_node("%Fade") as CanvasGroup).modulate.a)
+	print("loading_shot: найдовший кадр під час вицвітання, мс: %.1f" % worst_ms)
 	if not handed.is_empty():
 		await get_tree().create_timer(0.8).timeout
+		await RenderingServer.frame_post_draw
 		shots["gate"] = get_viewport().get_texture().get_image()
 	for k: String in shots:
 		(shots[k] as Image).save_jpg("%s/%s_%s.jpg" % [out_dir, prefix, k], 0.92)
