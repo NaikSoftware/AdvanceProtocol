@@ -144,6 +144,21 @@ func load_saved(path: String) -> bool:
 	return true
 
 
+## Дані для картки «Продовжити» в меню: карта з сайдкара і номер раунду зі збереження. Нічого не
+## завантажує й не міняє в сервісі (load_saved стирає завершені збереження); хто ходить, не читає.
+## turn -1 — збереження не прочиталось.
+static func peek_saved(path: String) -> Dictionary:
+	var out: Dictionary = {"map_path": "", "turn": -1}
+	if FileAccess.file_exists(path + ".map"):
+		out["map_path"] = FileAccess.get_file_as_string(path + ".map")
+	if FileAccess.file_exists(path):
+		# parse(), не parse_string(): той на зламаному тексті пише помилку рушія, яку GUT рахує падінням.
+		var json := JSON.new()
+		if json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary:
+			out["turn"] = int((json.data as Dictionary).get("turn_number", -1))
+	return out
+
+
 ## Сайдкар — файл на диску: зламаний чи відсутній дає порожній журнал, тобто «повтору нема».
 func _load_replay(sidecar: String) -> ReplayLog:
 	if FileAccess.file_exists(sidecar):

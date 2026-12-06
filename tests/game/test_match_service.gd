@@ -205,3 +205,47 @@ func test_start_match_resets_the_log() -> void:
 	service.start_match(Board.create(8, 8, Terrain.GroundState.DRY), 2, 1)
 	assert_eq(service.replay_log.to_dict()["commands"].size(), 0)
 	assert_eq(service.replay_log.to_dict()["snapshots"].size(), 0)
+
+
+# --- peek_saved: дані для картки меню без завантаження ---------------------
+
+const _PEEK_PATH: String = "user://test_peek_save.json"
+
+
+func _remove_peek_files() -> void:
+	for suffix in ["", ".map", ".replay"]:
+		DirAccess.remove_absolute(_PEEK_PATH + suffix)
+
+
+func test_peek_saved_reads_map_and_round_without_touching_the_service() -> void:
+	service.configure("res://maps/river.tres", 2, 5)
+	service.state.turn_number = 7
+	service.state.add_unit(5, 0, Vector2i(1, 1), 0)
+	service.state.add_unit(5, 1, Vector2i(6, 6), 0)
+	assert_eq(service.save_current(_PEEK_PATH), OK)
+	var before_mode: int = service.launch_mode
+	var before_state: BattleState = service.state
+
+	var peek: Dictionary = MatchService.peek_saved(_PEEK_PATH)
+
+	assert_eq(peek["map_path"], "res://maps/river.tres")
+	assert_eq(peek["turn"], 7)
+	assert_eq(service.map_path, "res://maps/river.tres")
+	assert_eq(service.launch_mode, before_mode)
+	assert_same(service.state, before_state)
+	_remove_peek_files()
+
+
+func test_peek_saved_fixture_and_missing_files() -> void:
+	var peek: Dictionary = MatchService.peek_saved("res://tests/fixtures/continue_save.json")
+	assert_eq(peek["turn"], 7)
+	assert_eq(peek["map_path"], "res://maps/river.tres")
+	assert_eq(MatchService.peek_saved("user://no_such_save.json"), {"map_path": "", "turn": -1})
+
+
+func test_peek_saved_survives_garbage_json() -> void:
+	var f := FileAccess.open(_PEEK_PATH, FileAccess.WRITE)
+	f.store_string("{ not json")
+	f.close()
+	assert_eq(MatchService.peek_saved(_PEEK_PATH)["turn"], -1)
+	_remove_peek_files()
