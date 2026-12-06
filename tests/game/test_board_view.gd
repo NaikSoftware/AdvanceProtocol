@@ -580,3 +580,41 @@ func test_build_clears_the_canopy_copy() -> void:
 	assert_eq(_texel(4, 1), [0, 0, 0, 0])
 	assert_null(view.forest()._contour_edges, "без контуру крона лінію не шукає")
 	assert_eq(view.forest().contour_rings.size(), 0)
+
+
+func _child_names(v: Node3D) -> Array[String]:
+	var out: Array[String] = []
+	for c in v.get_children():
+		out.append(String(c.name))
+	out.sort()
+	return out
+
+
+func test_build_steps_run_in_six_steps_and_match_build() -> void:
+	var other: Node3D = BoardViewScene.instantiate()
+	add_child_autofree(other)
+	view.build(_two_kind_board())
+	var steps: Array[Callable] = other.build_steps(_two_kind_board())
+	assert_eq(steps.size(), 6, "шість кроків")
+	for step in steps:
+		step.call()
+	assert_eq(_child_names(other), _child_names(view), "ті самі вузли")
+	assert_eq(other._height.image().get_data(), view._height.image().get_data(), "те саме поле висот")
+
+
+func test_height_job_is_empty_once_the_field_fits_and_runs_otherwise() -> void:
+	var board: Board = _two_kind_board()
+	var job: Callable = view.height_job(board)
+	assert_true(job.is_valid(), "свіжа дошка потребує запікання")
+	view.build(board)
+	assert_false(view.height_job(board).is_valid(), "поле вже відповідає дошці")
+	assert_true(job.call() is TerrainHeight, "завдання повертає поле")
+
+
+func test_prebaked_height_is_used_as_is_and_consumed() -> void:
+	var board: Board = _two_kind_board()
+	var baked: TerrainHeight = view.height_job(board).call()
+	view.prebaked_height = baked
+	view.build(board)
+	assert_same(view._height, baked, "те саме поле, без другого запікання")
+	assert_null(view.prebaked_height, "спожите")

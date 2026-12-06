@@ -115,6 +115,9 @@ var _ring: int = 0
 var _board_size: Vector2i = Vector2i.ZERO
 ## Карта висот поточної дошки; ця ж поверхня — TerrainHeight.active для всіх, хто лежить на землі.
 var _height: TerrainHeight
+## Поле висот, спечене заздалегідь (height_job на робочому потоці): наступний крок TERRAIN бере його
+## замість власного запікання й обнуляє.
+var prebaked_height: TerrainHeight
 var _height_signature: String = ""
 ## Клас кожної клітинки (вода/пагорб/дорога/майданчик/інше), з яких складається рельєф: міст
 ## ціле/підірваний — той самий клас, тож перебудова мосту карту не перебакує.
@@ -191,7 +194,61 @@ static func _classes(board: Board) -> PackedByteArray:
 	return out
 
 
+## Прогрів поля висот на робочому потоці: чиста функція від дошки, насіння, поверхні й кільця,
+## тож безпечна поза головним потоком. Порожній Callable — поле вже відповідає дошці й запікати
+## нічого. Результат кладуть у prebaked_height до кроку TERRAIN з build_steps().
+func height_job(board: Board, progress: TerrainHeight.BakeProgress = null) -> Callable:
+	if board.width <= 0 or board.height <= 0:
+		return Callable()
+	var plan: Dictionary = _plan(board)
+	if _height != null and plan["signature"] == _height_signature and _height_kind_classes == _classes(board):
+		return Callable()
+	var world: Board = plan["world"]
+	var world_surface: PackedByteArray = plan["world_surface"]
+	var ring: int = plan["ring"]
+	var seed_value: int = relief_seed
+	return func() -> TerrainHeight:
+		return TerrainHeight.bake(world, 0, seed_value, world_surface, ring, true, progress)
+
+
+## Усе, що кроки побудови й height_job беруть від дошки: кільце, світ, його поверхня й підпис поля.
+func _plan(board: Board) -> Dictionary:
+	var ring: int = Surroundings.ring_of(ring_map) if board.width > 0 and board.height > 0 else 0
+	return {
+		"ring": ring,
+		"world": Surroundings.world_board(board, ring_map) if ring > 0 else board,
+		"world_surface": Surroundings.world_surface(ring_map) if ring > 0 else surface,
+		"signature": "%d:%d:%d:%d:%d" % [board.width, board.height, relief_seed, hash(surface), ring],
+	}
+
+
 func build(board: Board) -> void:
+	for step in build_steps(board):
+		step.call()
+
+
+## Побудова дошки впорядкованим списком кроків: build() проганяє їх підряд, а завантажувач — із
+## кадром між ними. Без await всередині, щоб синхронні виклики (тести, setup()) лишились
+## синхронними. Кроки ділять ctx: те, що крок виніс, наступний бере звідси.
+func build_steps(board: Board) -> Array[Callable]:
+	var ctx: Dictionary = _plan(board)
+	var steps: Array[Callable] = []
+	steps.append(func() -> void:
+		_build_terrain(board, ctx))
+	steps.append(func() -> void:
+		_build_buildings(board, ctx))
+	steps.append(func() -> void:
+		_build_fields(board, ctx))
+	steps.append(func() -> void:
+		_build_forest(board, ctx))
+	steps.append(func() -> void:
+		_build_paths(board, ctx))
+	steps.append(func() -> void:
+		_build_finish(board, ctx))
+	return steps
+
+
+func _build_terrain(board: Board, ctx: Dictionary) -> void:
 	# free(), не queue_free(): відкладене звільнення лишає щойно відкріплений
 	# вузол «сиротою» до наступного кадру, а тести це фіксують як витік.
 	for child in get_children():
@@ -212,6 +269,8 @@ func build(board: Board) -> void:
 		for x in board.width:
 			_kind_by_cell[Vector2i(x, y)] = board.kind_at(Vector2i(x, y))
 
+	_ring = ctx["ring"]
+	_board_size = Vector2i(board.width, board.height)
 	if _ground == null:
 		_ground = GroundSurface.new()
 		_ground.name = "Ground"
@@ -222,18 +281,22 @@ func build(board: Board) -> void:
 	# ними вирівнювання землі.
 	# Світ — дошка разом із кільцем автора: рельєф, вода й дороги течуть крізь нього одним
 	# запіканням.
-	var ring: int = Surroundings.ring_of(ring_map) if board.width > 0 and board.height > 0 else 0
-	var world: Board = Surroundings.world_board(board, ring_map) if ring > 0 else board
-	_ring = ring
-	_board_size = Vector2i(board.width, board.height)
-	var world_surface: PackedByteArray = Surroundings.world_surface(ring_map) if ring > 0 else surface
-	var signature: String = "%d:%d:%d:%d:%d" % [board.width, board.height, relief_seed, hash(surface), ring]
+	var ring: int = ctx["ring"]
+	var world: Board = ctx["world"]
+	var world_surface: PackedByteArray = ctx["world_surface"]
+	var signature: String = ctx["signature"]
 	if board.width <= 0 or board.height <= 0:
 		_height = null
+	elif prebaked_height != null:
+		# Поле щойно спечене на робочому потоці (height_job): беремо його як є, без другого запікання.
+		_height = prebaked_height
+		_height_signature = signature
+		_height_kind_classes = _classes(board)
 	elif _height == null or signature != _height_signature or _height_kind_classes != _classes(board):
 		_height = TerrainHeight.bake(world, 0, relief_seed, world_surface, ring, true)
 		_height_signature = signature
 		_height_kind_classes = _classes(board)
+	prebaked_height = null
 	TerrainHeight.active = _height
 	_ground.build(world, 0, world_surface, _height, ring)
 	if scar_map != null and _ground.material_override is ShaderMaterial:
@@ -246,6 +309,11 @@ func build(board: Board) -> void:
 	var kinds: Image = _ground.kind_image()
 	_water.build(world, 0, null if kinds.is_empty() else ImageTexture.create_from_image(kinds), _height, ring)
 
+
+func _build_buildings(board: Board, ctx: Dictionary) -> void:
+	var ring: int = ctx["ring"]
+	var world: Board = ctx["world"]
+	var world_surface: PackedByteArray = ctx["world_surface"]
 	if _props == null:
 		_props = PropLayer.new()
 		_props.name = "Props"
@@ -266,6 +334,13 @@ func build(board: Board) -> void:
 	_props.build(world, ring, _board_size, _height, _map_key(), _half_dir(board), fields, spawns, ship_parts)
 	# Майданчики під будівлями змінили поле висот: меш землі лягає на нього.
 	_ground.refit(_height, _board_size, ring)
+	ctx["fields"] = fields
+	ctx["ship_parts"] = ship_parts
+
+
+func _build_fields(board: Board, ctx: Dictionary) -> void:
+	var fields: Array[Rect2] = ctx["fields"]
+	var ship_parts: Array = ctx["ship_parts"]
 	_vegetation = VegetationLayer.new()
 	_vegetation.name = "Vegetation"
 	_vegetation.cast_shadows = structure_shadows
@@ -273,6 +348,12 @@ func build(board: Board) -> void:
 	_vegetation.build(board, _height, fields, relief_seed, season, _props, VillageLayout.for_map(_map_key()).get("homes", []), ship_parts)
 	_water.set_reeds(VegetationLayer.reed_mask(_vegetation.placements, Vector2i(board.width, board.height)),
 			Vector2i(board.width, board.height))
+
+
+func _build_forest(board: Board, ctx: Dictionary) -> void:
+	var ring: int = ctx["ring"]
+	var world: Board = ctx["world"]
+	var world_surface: PackedByteArray = ctx["world_surface"]
 	if _forest == null:
 		_forest = ForestLayer.new()
 		_forest.name = "Forest"
@@ -283,9 +364,17 @@ func build(board: Board) -> void:
 	_forest.fences.assign(VegetationLayer.obstacles(_props)["fences"])
 	if board.width > 0 and board.height > 0:
 		_forest.build(world, world_surface, ring, _board_size, season, relief_seed)
+
+
+func _build_paths(board: Board, ctx: Dictionary) -> void:
+	var ship_parts: Array = ctx["ship_parts"]
 	# Стежки публічні (§3.5): маска зносу не залежить від туману й ставиться разом із землею.
 	if _ground.material_override is ShaderMaterial and not _props.footpaths.is_empty():
 		Footpaths.apply(_ground.material_override, Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
+
+
+func _build_finish(board: Board, ctx: Dictionary) -> void:
+	var ring: int = ctx["ring"]
 	if ring > 0:
 		# Під найнижчою точкою землі: усередині кільця його закриває земля, за ним — лише він.
 		add_child(Surroundings.skirt(Vector2i(board.width, board.height), _height.min_height() - 0.5))
