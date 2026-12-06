@@ -230,11 +230,15 @@ vertical_icon_alignment = 0
 unique_name_in_owner = true
 custom_minimum_size = Vector2(340, 0)
 layout_mode = 1
-offset_top = 116.0
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -140.0
 offset_right = 340.0
-offset_bottom = 256.0
+grow_vertical = 0
 mouse_filter = 2
 theme_override_constants/separation = 12
+alignment = 2
 
 [node name="ContinueButton" type="Button" parent="SafeArea/Layout/MenuBlock"]
 unique_name_in_owner = true

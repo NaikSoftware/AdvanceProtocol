@@ -31,8 +31,6 @@ const FRAME_CAP_FPS: int = 45
 const TITLE_SIZE: int = 56
 const TITLE_MIN_SIZE: int = 36
 const TITLE_GAP: float = 16.0
-## Кнопки стоять одразу під назвою, хоч який кегль їй дісталося.
-const MENU_GAP: float = 28.0
 const _LOW_PROCESSOR_PROPERTY: String = "low_processor_usage_mode"
 
 ## Смуга далеких пожеж на арт-фоні меню: x ≈ 48%..97%, y ≈ 33%..40%.
@@ -133,7 +131,6 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_reposition_effects)
 	(%Title.get_parent() as Control).resized.connect(fit_title)
 	%IconRow.resized.connect(fit_title)
-	%Title.resized.connect(fit_title)
 	fit_title.call_deferred()
 
 	_flash_rng.randomize()
@@ -141,7 +138,7 @@ func _ready() -> void:
 	_schedule_next_flash()
 
 
-## Найбільший кегль назви, за якого вона вміщається лівіше рядка іконок; кнопки — одразу під нею.
+## Найбільший кегль назви, за якого вона вміщається лівіше рядка іконок.
 func fit_title() -> void:
 	var title: Label = %Title
 	var room: float = (title.get_parent() as Control).size.x - %IconRow.size.x - TITLE_GAP
@@ -152,10 +149,6 @@ func fit_title() -> void:
 		s -= 2
 	if title.get_theme_font_size("font_size") != s:
 		title.add_theme_font_size_override("font_size", s)
-	var block: Control = %MenuBlock
-	var h: float = block.offset_bottom - block.offset_top
-	block.offset_top = title.position.y + title.get_combined_minimum_size().y + MENU_GAP
-	block.offset_bottom = block.offset_top + h
 
 
 func _exit_tree() -> void:
