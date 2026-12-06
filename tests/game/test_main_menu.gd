@@ -386,3 +386,67 @@ func test_continue_button_shown_when_save_exists() -> void:
 	assert_true((menu.get_node("%ContinueButton") as Button).visible,
 		"за наявності збереження «Продовжити» має бути видимою")
 
+
+# --- Картка «Продовжити» і головна дія ----------------------------------------
+
+const FIXTURE_SAVE: String = "res://tests/fixtures/continue_save.json"
+
+
+func _with_locale(locale: String) -> String:
+	var prev: String = TranslationServer.get_locale()
+	TranslationServer.set_locale(locale)
+	return prev
+
+
+func test_continue_card_names_the_map_and_round_and_shows_the_thumbnail() -> void:
+	var prev: String = _with_locale("uk")
+	menu.save_path = FIXTURE_SAVE
+	add_child_autofree(menu)
+
+	assert_true((menu.get_node("%ContinueButton") as Button).visible)
+	assert_eq((menu.get_node("%ContinueSub") as Label).text, "Річка, хід 7")
+	assert_true((menu.get_node("%ContinueThumb") as Control).get_parent().visible)
+	assert_eq((menu.get_node("%NewMatchButton") as Button).theme_type_variation, &"StartSecondaryButton")
+
+	TranslationServer.set_locale("en")
+	menu.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_eq((menu.get_node("%ContinueSub") as Label).text, "River, turn 7")
+	TranslationServer.set_locale(prev)
+
+
+func test_without_a_save_new_battle_is_the_primary_plate() -> void:
+	var prev: String = _with_locale("uk")
+	menu.save_path = _save_path
+	add_child_autofree(menu)
+
+	var button: Button = menu.get_node("%NewMatchButton")
+	assert_false((menu.get_node("%ContinueButton") as Button).visible)
+	assert_eq(button.theme_type_variation, &"StartPrimaryButton")
+	assert_eq(button.text, "НОВИЙ БІЙ")
+	TranslationServer.set_locale(prev)
+
+
+func test_continue_card_without_sidecar_shows_only_the_round() -> void:
+	var prev: String = _with_locale("uk")
+	# Збереження без сайдкара: карти поруч нема, лишається лише номер раунду.
+	var f := FileAccess.open(_save_path, FileAccess.WRITE)
+	f.store_string('{"turn_number": 7}')
+	f.close()
+	menu.save_path = _save_path
+	add_child_autofree(menu)
+
+	assert_eq((menu.get_node("%ContinueSub") as Label).text, "Хід 7")
+	assert_false((menu.get_node("%ContinueThumb") as Control).get_parent().visible)
+	TranslationServer.set_locale(prev)
+
+
+func test_back_closes_about_before_anything_else() -> void:
+	menu.save_path = _save_path
+	add_child_autofree(menu)
+	menu.get_node("%AboutButton").pressed.emit()
+	assert_true(menu.get_node("%AboutPanel").visible)
+
+	menu.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+
+	assert_false(menu.get_node("%AboutPanel").visible)
+

@@ -1,0 +1,102 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/ui/map_card.gd" id="1_card"]
+[ext_resource type="Script" path="res://game/ui/map_thumb.gd" id="2_thumb"]
+
+[node name="MapCard" type="Button"]
+custom_minimum_size = Vector2(262, 240)
+toggle_mode = true
+focus_mode = 0
+flat = true
+script = ExtResource("1_card")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Print" type="PanelContainer" parent="Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(256, 160)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"StartPaper"
+
+[node name="Thumb" type="TextureRect" parent="Body/Print"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_thumb")
+
+[node name="Ring" type="Panel" parent="Body/Print"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"StartRing"
+
+[node name="Caption" type="VBoxContainer" parent="Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Name" type="Label" parent="Body/Caption"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"StartCardName"
+
+[node name="Facts" type="HBoxContainer" parent="Body/Caption"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Pips" type="HBoxContainer" parent="Body/Caption/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Pip0" type="ColorRect" parent="Body/Caption/Facts/Pips"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Pip1" type="ColorRect" parent="Body/Caption/Facts/Pips"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Pip2" type="ColorRect" parent="Body/Caption/Facts/Pips"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Players" type="Label" parent="Body/Caption/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudLabel"
+
+[node name="Spacer" type="Control" parent="Body/Caption/Facts"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Size" type="Label" parent="Body/Caption/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudNumber"
+
+[node name="Season" type="Label" parent="Body/Caption"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudDim"
