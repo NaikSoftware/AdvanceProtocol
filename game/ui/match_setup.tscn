@@ -300,6 +300,54 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.051, 0.0627, 0.0745, 1)
 
+[node name="PreviewArt" type="TextureRect" parent="Preview"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_thumb")
+
+[node name="TopBand" type="ColorRect" parent="Preview"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 64.0
+grow_horizontal = 2
+mouse_filter = 2
+color = Color(0.051, 0.0627, 0.0745, 0.62)
+
+[node name="BottomBand" type="ColorRect" parent="Preview"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -48.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.051, 0.0627, 0.0745, 0.62)
+
+[node name="PreviewSchematic" type="TextureRect" parent="Preview"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 150)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -174.0
+offset_top = 72.0
+offset_right = -24.0
+offset_bottom = 222.0
+grow_horizontal = 0
+mouse_filter = 2
+script = ExtResource("5_thumb")
+schematic_only = true
+
 [node name="Margin" type="MarginContainer" parent="Preview"]
 layout_mode = 1
 anchors_preset = 15
@@ -316,34 +364,16 @@ theme_override_constants/margin_bottom = 12
 [node name="Box" type="VBoxContainer" parent="Preview/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="Pair" type="HBoxContainer" parent="Preview/Margin/Box"]
-layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 2
-theme_override_constants/separation = 14
-
-[node name="PreviewArt" type="TextureRect" parent="Preview/Margin/Box/Pair"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 2.0
-mouse_filter = 2
-script = ExtResource("5_thumb")
-
-[node name="PreviewSchematic" type="TextureRect" parent="Preview/Margin/Box/Pair"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-script = ExtResource("5_thumb")
-schematic_only = true
 
 [node name="PreviewName" type="Label" parent="Preview/Margin/Box"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HudTitle"
+
+[node name="Spacer" type="Control" parent="Preview/Margin/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
 
 [node name="Facts" type="HBoxContainer" parent="Preview/Margin/Box"]
 layout_mode = 2
@@ -390,8 +420,10 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"HudDim"
 
-[node name="Close" type="Label" parent="Preview/Margin/Box"]
+[node name="Close" type="Label" parent="Preview/Margin/Box/Facts"]
 layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
 theme_type_variation = &"HudDim"
 text = "setup_preview_close"
 

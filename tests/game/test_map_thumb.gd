@@ -12,17 +12,17 @@ func _water_block() -> MapData:
 	return m
 
 
-func test_schematic_image_is_eight_pixels_per_tile() -> void:
+func test_schematic_image_is_thirty_two_pixels_per_tile() -> void:
 	var m: MapData = load("res://maps/river.tres")
 	var img: Image = MapThumb.schematic_image(m)
-	assert_eq(img.get_width(), m.width * 8)
-	assert_eq(img.get_height(), m.height * 8)
+	assert_eq(img.get_width(), m.width * 32)
+	assert_eq(img.get_height(), m.height * 32)
 
 
 func test_uniform_water_block_keeps_the_water_colour() -> void:
 	var img: Image = MapThumb.schematic_image(_water_block())
-	var c: Color = img.get_pixel(12, 12)
-	var want := Color("808789")
+	var c: Color = img.get_pixel(48, 48)
+	var want := Color("6e777b")
 	assert_almost_eq(c.r, want.r, 0.03)
 	assert_almost_eq(c.g, want.g, 0.03)
 	assert_almost_eq(c.b, want.b, 0.03)
@@ -70,3 +70,13 @@ func test_art_is_filtered_with_mipmaps_so_a_downscaled_bake_does_not_alias() -> 
 	var tex: Texture2D = load(MapThumb.art_path("res://maps/river.tres"))
 	assert_gt(tex.get_image().get_mipmap_count(), 0, "знімок імпортується з мипмапами")
 	thumb.free()
+
+
+func test_schematic_cell_edge_is_hard() -> void:
+	var m := MapData.new()
+	m.width = 2
+	m.height = 1
+	m.tiles = PackedInt32Array([5, 1])
+	var img: Image = MapThumb.schematic_image(m)
+	assert_eq(img.get_pixel(31, 16), img.get_pixel(0, 16), "остання колонка клітинки — її колір")
+	assert_ne(img.get_pixel(31, 16), img.get_pixel(32, 16), "межа клітинок без переходу")

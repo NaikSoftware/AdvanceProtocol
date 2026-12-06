@@ -1,14 +1,14 @@
 class_name MapThumb
 extends TextureRect
 ## Картинка карти для картки вибору, прев'ю й «Продовжити»: готовий знімок дошки з камери гри,
-## а коли його нема — схема, яку малює сам клас. Схема повернута на 45°, як бачить камера, і
-## розмита кубічним масштабуванням: розкреслена по клітинках вона читалась би як сітка, а карта
-## ховає клітинки (CLAUDE.md §8). Жодних спавнів і ґрунту на ній нема: вони не для вибору карти.
+## а коли його нема — схема, яку малює сам клас. Схема повернута на 45°, як бачить камера; кожна
+## клітинка — квадрат 32 px з різким краєм, а м'якість краю дає лише лінійний фільтр при повороті.
+## Жодних спавнів і ґрунту на ній нема: вони не для вибору карти.
 
 const ART_DIR: String = "res://assets/ui/maps/%s.jpg"
 const INK: Color = Color(0.051, 0.063, 0.075)
-## Пікселів схеми на клітинку: з 1 піксель/клітинка кубічне масштабування дає м'які краї.
-const SCHEMATIC_SCALE: int = 8
+## Пікселів схеми на клітинку: на екрані клітинка ≈ 12 px, тож джерела з запасом, і край лишається різким.
+const SCHEMATIC_SCALE: int = 32
 ## Частка меншої сторони, яку займає ромб схеми.
 const DIAMOND_FILL: float = 0.9
 
@@ -49,7 +49,7 @@ func show_map(path: String, map: MapData) -> void:
 	queue_redraw()
 
 
-## 1 піксель на клітинку кольором виду з поправкою на підтип, далі кубічне масштабування.
+## Клітинка кольором виду з поправкою на підтип; найближчий сусід, щоб краї лишались різкими.
 static func schematic_image(map: MapData) -> Image:
 	var img: Image = Image.create(map.width, map.height, false, Image.FORMAT_RGB8)
 	for y in map.height:
@@ -57,7 +57,7 @@ static func schematic_image(map: MapData) -> Image:
 			var i: int = y * map.width + x
 			var sub: int = map.surface[i] if i < map.surface.size() else 0
 			img.set_pixel(x, y, _tile_color(map.tiles[i], sub))
-	img.resize(map.width * SCHEMATIC_SCALE, map.height * SCHEMATIC_SCALE, Image.INTERPOLATE_CUBIC)
+	img.resize(map.width * SCHEMATIC_SCALE, map.height * SCHEMATIC_SCALE, Image.INTERPOLATE_NEAREST)
 	return img
 
 
@@ -74,7 +74,7 @@ static func _tile_color(kind: int, sub: int) -> Color:
 		Terrain.Kind.MARSH:
 			return Color("5f6652")
 		Terrain.Kind.WATER:
-			return Color("808789")
+			return Color("6e777b")
 		Terrain.Kind.BUILDING:
 			return Color("756b63")
 		Terrain.Kind.RUBBLE:
