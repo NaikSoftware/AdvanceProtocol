@@ -76,9 +76,11 @@ func test_drone_strike_through_button() -> void:
 	await _e2e.settle()
 	assert_eq(_board_view().circles(BoardView.LAYER_TARGETS),
 		[{"center": SQUAD, "radius": DroneCommand.RANGE, "color": TargetOverlay.DRONE_RING_COLOR}], "коло дрона")
-	assert_true(_e2e.screen.unit_view_for(tank.id)._crosshair.visible, "танк — приціл")
-	assert_true(_e2e.screen.unit_view_for(_state().unit_at(INF).id)._forbidden.visible, "піхота — заборонена")
-	assert_false(_e2e.screen.unit_view_for(tank.id)._forbidden.visible)
+	assert_true(_e2e.screen.unit_view_for(tank.id).is_targeted(), "танк — приціл")
+	assert_true(_e2e.screen.unit_view_for(_state().unit_at(INF).id).is_forbidden(), "піхота — заборонена")
+	assert_false(_e2e.screen.unit_view_for(tank.id).is_forbidden())
+	assert_true(_board_view().marks().has({"center": INF, "shape": BoardView.MARK_CROSS, "color": UnitView.FORBIDDEN_COLOR}),
+		"хрест лежить на землі під піхотою")
 	_e2e.tap(TANK)
 	await _e2e.settle()
 	assert_eq((_e2e.hud().get_node("%PreviewDroneDamageValue") as Label).text, "120–180")
@@ -90,7 +92,7 @@ func test_drone_strike_through_button() -> void:
 	assert_eq(tank.hp, 279)
 	assert_eq(_e2e.events_of(Events.ShotRetaliated).size(), 0, "танк: дальність 4 < 5")
 	assert_eq(_board_view().contour_segments(BoardView.LAYER_TARGETS), [], "кільце знято після удару")
-	assert_false(_e2e.screen.unit_view_for(_state().unit_at(INF).id)._forbidden.visible)
+	assert_false(_e2e.screen.unit_view_for(_state().unit_at(INF).id).is_forbidden())
 
 
 func test_drone_on_infantry_shows_reason_and_does_nothing() -> void:
@@ -153,13 +155,17 @@ func test_armed_drone_does_not_survive_the_handover_gate() -> void:
 	await _arm()
 	var inf_id: int = _state().unit_at(INF).id
 	assert_ne(_board_view().circles(BoardView.LAYER_TARGETS), [], "передумова: озброєно")
+	assert_ne(_board_view().marks(), [] as Array[Dictionary], "передумова: мітки режиму дрона лежать")
 	await _e2e.end_turn()
 	assert_true(_e2e.gate().is_visible_in_tree(), "гейт показано")
 	assert_eq(_board_view().circles(BoardView.LAYER_TARGETS), [])
+	assert_eq(_board_view().marks(), [] as Array[Dictionary], "мітки режиму дрона не переживають гейт")
 	assert_false((_e2e.hud().get_node("%DroneStrip") as Control).is_visible_in_tree(), "смужка озброєння знята")
 	await _e2e.confirm_gate()
 	assert_eq(_board_view().circles(BoardView.LAYER_TARGETS), [])
+	assert_eq(_board_view().marks(), [] as Array[Dictionary])
 	var inf_view: UnitView = _e2e.screen.unit_view_for(inf_id)
 	if inf_view != null:
-		assert_false(inf_view._forbidden.visible)
+		assert_false(inf_view.is_forbidden())
+	assert_false(_board_view().marks().any(func(m: Dictionary) -> bool: return m["shape"] == BoardView.MARK_CROSS), "хреста на землі нема")
 	assert_false(_button().is_visible_in_tree(), "нічого не вибрано у гравця, що зайшов")

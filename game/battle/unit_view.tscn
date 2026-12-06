@@ -7,34 +7,6 @@ script = ExtResource("1_view")
 
 [node name="Silhouette" type="Node3D" parent="."]
 
-[node name="Crosshair" type="Sprite3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
-visible = false
-billboard = 1
-no_depth_test = true
-pixel_size = 0.025
-
-[node name="Forbidden" type="Sprite3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
-visible = false
-billboard = 1
-no_depth_test = true
-pixel_size = 0.025
-
-[node name="Threatened" type="Sprite3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
-visible = false
-billboard = 1
-no_depth_test = true
-pixel_size = 0.02
-
-[node name="DroneThreatened" type="Sprite3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
-visible = false
-billboard = 1
-no_depth_test = true
-pixel_size = 0.016
-
 [node name="HpBar" type="Sprite3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
 billboard = 1

@@ -159,6 +159,34 @@ func test_faded_plant_colour_gets_the_unit_point() -> void:
 	veg.set_reveal_cells([])
 
 
+## Мітки цілей доходять і до розчинених вузлів, що з'явились після них (_refade): матеріали кольору спільні на
+## процес, тож кожен вузол бере картку свого шару, а не ту, що лишилась від попередньої.
+func test_faded_plants_created_later_get_the_marks() -> void:
+	var view: BoardView = _view("river")
+	var veg: VegetationLayer = view.vegetation()
+	var cell: Vector2i = veg.placements[0]["cell"]
+	view.draw_marks([{"center": cell, "shape": BoardView.MARK_RING, "color": Color("ff7a4a")}] as Array[Dictionary])
+	veg.set_reveal_cells([cell])
+	var colour: Array = veg.get_children().filter(func(n: Node) -> bool: return String(n.name).ends_with("_c_faded"))
+	assert_gt(colour.size(), 0, "передумова: розчинений вузол кольору")
+	var tex: Texture2D = view.forest()._mark_tex
+	assert_not_null(tex, "передумова: мітки опубліковано")
+	for n: GeometryInstance3D in colour:
+		var m := n.material_override as ShaderMaterial
+		assert_true(m.get_shader_parameter("marks_on"))
+		assert_same(m.get_shader_parameter("mark_cells"), tex)
+		assert_true(m.get_shader_parameter("use_height"), "ґрунт — з висот дошки")
+		assert_same(m.get_shader_parameter("height_map"), TerrainHeight.active.texture())
+	veg.set_reveal_cells([])
+	view.draw_marks([] as Array[Dictionary])
+	veg.set_reveal_cells([cell])
+	var again: Array = veg.get_children().filter(func(n: Node) -> bool: return String(n.name).ends_with("_c_faded"))
+	assert_gt(again.size(), 0, "передумова: вузли розчинено знову")
+	for n: GeometryInstance3D in again:
+		assert_false((n.material_override as ShaderMaterial).get_shader_parameter("marks_on"), "старої картки не лишилось")
+	veg.set_reveal_cells([])
+
+
 ## Ставок: очерет плямами на 25–40 % довжини урізу (з розмахом куртин), 3–5 плям, не далі 1 м від урізу.
 func test_pond_reeds_patchy_and_hug_the_shore(p = use_parameters(["crossroads", "ridge"])) -> void:
 	var view: BoardView = _view(p)

@@ -873,6 +873,24 @@ func _update_fade_points() -> void:
 			ForestLayer.set_fade_points((ch as GeometryInstance3D).material_override as ShaderMaterial, _fading.keys())
 
 
+## Картка міток цілей (BoardView.mark_cells): розчинена рослина над міткою прозора; null — міток немає.
+func set_mark_cells(tex: Texture2D) -> void:
+	_mark_tex = tex
+	for ch in get_children():
+		if String(ch.name).ends_with("_c_faded"):
+			_wire_marks((ch as GeometryInstance3D).material_override as ShaderMaterial)
+
+
+var _mark_tex: Texture2D
+
+
+func _wire_marks(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("marks_on", _mark_tex != null)
+	mat.set_shader_parameter("mark_cells", _mark_tex)
+	mat.set_shader_parameter("mark_lift", BoardView._CONTOUR_Y)
+	ForestLayer.wire_height(mat)
+
+
 func drawn_nodes() -> Array[StringName]:
 	return _drawn
 
@@ -1020,6 +1038,7 @@ func _refade() -> void:
 	for ch in get_children():
 		if String(ch.name).ends_with("_c_faded"):
 			ForestLayer.set_fade_points((ch as GeometryInstance3D).material_override as ShaderMaterial, _fading.keys())
+			_wire_marks((ch as GeometryInstance3D).material_override as ShaderMaterial)
 
 
 ## Прохід глибини без next_pass (колір — окремим вузлом); один на матеріал.

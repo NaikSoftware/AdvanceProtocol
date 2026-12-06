@@ -885,6 +885,35 @@ func test_unit_screen_box_contains_the_projected_unit_and_its_hp_bar() -> void:
 	assert_true(box.has_point(rig.unproject(bar.global_position)), "смуга HP — частина прямокутника юніта")
 
 
+## Мітки цілей лежать на землі в клітинці юніта (BoardView.draw_marks): плита, що обходить ціль чи
+## позначений юніт, обходить і всю клітинку під ним, а не лише модель.
+func test_unit_screen_box_with_marks_covers_the_ground_mark() -> void:
+	var state: BattleState = _state()
+	var u: Unit = state.add_unit(5, 1, Vector2i(6, 6), 0)
+	var rig: IsoCameraRig = _rig_for(Vector2i(6, 6))
+	var view: UnitView = UnitViewScene.instantiate()
+	add_child_autofree(view)
+	view.bind(u)
+	view.global_position = IsoCameraRig.cell_to_world(u.pos)
+	var cell: Rect2 = UnitScreenBox.cell_rect(u.pos, rig)
+	assert_false(UnitScreenBox.with_crosshair(view, rig).encloses(cell), "передумова: без мітки — лише модель")
+	view.set_targeted(true)
+	assert_eq(UnitScreenBox.with_crosshair(view, rig), UnitScreenBox.of(view, rig).merge(cell))
+	assert_eq(UnitScreenBox.with_marks(view, rig), UnitScreenBox.of(view, rig).merge(cell))
+	view.set_targeted(false)
+	view.set_threatened(true)
+	assert_eq(UnitScreenBox.with_crosshair(view, rig), UnitScreenBox.of(view, rig), "огляд — не ціль прев'ю")
+	assert_eq(UnitScreenBox.with_marks(view, rig), UnitScreenBox.of(view, rig).merge(cell))
+	view.set_threatened(false)
+	view.set_drone_threatened(true)
+	assert_eq(UnitScreenBox.with_marks(view, rig), UnitScreenBox.of(view, rig).merge(cell), "квадрат дрона")
+	view.set_drone_threatened(false)
+	view.set_forbidden(true)
+	assert_eq(UnitScreenBox.with_marks(view, rig), UnitScreenBox.of(view, rig).merge(cell), "хрест заборони")
+	view.set_forbidden(false)
+	assert_eq(UnitScreenBox.with_marks(view, rig), UnitScreenBox.of(view, rig), "без міток — лише модель")
+
+
 ## Відділення без стоячих (останній упав, вигляд ще не прибрано): порожній меш бійців не дає ні помилки
 ## рушія, ні рамки, що тягнеться до кута екрана.
 func test_unit_screen_box_skips_a_squad_with_no_one_standing() -> void:

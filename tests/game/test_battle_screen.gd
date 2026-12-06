@@ -992,10 +992,13 @@ func _finish_all_processed_tweens() -> void:
 # готового прев'ю InputController — жодного перерахунку дальності, видимості
 # чи шкоди тут немає й не сміє з'явитись (§6 CLAUDE.md).
 
+## Приціл — мітка кольору прицілу на землі в клітинці юніта (BoardView.draw_marks), а не лише стан вузла.
 func _crosshair_visible(screen: Node3D, unit_id: int) -> bool:
-	var view: Node3D = screen.unit_view_for(unit_id)
+	var view: UnitView = screen.unit_view_for(unit_id)
 	assert_not_null(view, "передумова: вузол юніта %d мусить бути на дошці" % unit_id)
-	return view._crosshair.visible
+	var on_board: bool = (screen.get_node("%BoardView") as BoardView).marks().has({"center": view.cell(), "shape": BoardView.MARK_RING, "color": UnitView.AIM_COLOR})
+	assert_eq(on_board, view.is_targeted(), "мітка на дошці й стан вузла збігаються")
+	return on_board
 
 
 ## Танки стоять поруч: обидва в ромбі огляду один одного і в межах пострілу,
@@ -1025,6 +1028,48 @@ func test_shot_preview_marks_exactly_the_target_and_nobody_else() -> void:
 
 	assert_true(_crosshair_visible(screen, target.id), "прев'ю пострілу мусить поставити приціл на ціль")
 	assert_false(_crosshair_visible(screen, shooter.id), "і ні на кого більше — стрілець не ціль")
+
+
+## Позначки огляду лягають на землю під позначеними юнітами кольором кільця гармати; прицілена ціль
+## носить колір прицілу, хоч би й була в позначках. Рішення, кого позначено, — з InputController.
+func test_inspection_marks_lie_on_the_board_and_the_aim_wins() -> void:
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	var screen: Node3D = _screen_with_two_adjacent_tanks(service)
+	var shooter: Unit = service.state.units_of(0)[0]
+	var target: Unit = service.state.units_of(1)[0]
+	var board: BoardView = screen.get_node("%BoardView")
+	screen._on_inspected({"center": target.pos, "marked": [shooter.id], "drone_marked": []})
+	assert_eq(board.marks(), [{"center": shooter.pos, "shape": BoardView.MARK_RING, "color": UnitView.THREAT_COLOR}] as Array[Dictionary])
+	screen._on_inspected({"center": shooter.pos, "marked": [target.id], "drone_marked": []})
+	screen.input_controller().tap_cell(shooter.pos)
+	screen.input_controller().tap_cell(target.pos)
+	assert_eq(board.marks(), [{"center": target.pos, "shape": BoardView.MARK_RING, "color": UnitView.AIM_COLOR}] as Array[Dictionary], "одна мітка, колір прицілу")
+	screen._rebuild_units_for_active_player()
+	assert_eq(board.marks(), [{"center": target.pos, "shape": BoardView.MARK_RING, "color": UnitView.THREAT_COLOR}] as Array[Dictionary],
+		"перебудова вузлів знімає приціл, а позначки огляду переживають її")
+	screen._on_inspected({})
+	assert_eq(board.marks(), [] as Array[Dictionary])
+
+
+## Режим дрона: ціль — кільце прицілу, заборонена ціль — хрест, обидва на землі; зміна цілей знімає хрест.
+## Огляд штурмового відділення кладе квадрат дрона поруч із кільцем гармати. Рішення — з Targeting.
+func test_drone_marks_lie_on_the_board() -> void:
+	var service: Node = MatchServiceScript.new()
+	add_child_autofree(service)
+	var screen: Node3D = _screen_with_two_adjacent_tanks(service)
+	var shooter: Unit = service.state.units_of(0)[0]
+	var target: Unit = service.state.units_of(1)[0]
+	var board: BoardView = screen.get_node("%BoardView")
+	screen._on_drone_armed(shooter.pos, 5, {target.id: "", shooter.id: "drone_reason"})
+	assert_eq(board.marks(), [{"center": shooter.pos, "shape": BoardView.MARK_CROSS, "color": UnitView.FORBIDDEN_COLOR},
+		{"center": target.pos, "shape": BoardView.MARK_RING, "color": UnitView.AIM_COLOR}] as Array[Dictionary])
+	screen._clear_forbidden_marks()
+	screen._clear_all_crosshairs()
+	assert_eq(board.marks(), [] as Array[Dictionary], "хрест знято разом із режимом")
+	screen._on_inspected({"center": shooter.pos, "marked": [target.id], "drone_marked": [target.id]})
+	assert_eq(board.marks(), [{"center": target.pos, "shape": BoardView.MARK_SQUARE, "color": UnitView.DRONE_THREAT_COLOR},
+		{"center": target.pos, "shape": BoardView.MARK_RING, "color": UnitView.THREAT_COLOR}] as Array[Dictionary])
 
 
 func test_cancel_pending_clears_the_crosshair() -> void:

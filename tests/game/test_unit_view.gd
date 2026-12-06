@@ -530,10 +530,10 @@ func test_drone_icon_never_overlaps_a_neighbours_bar_or_label() -> void:
 				assert_false(own.intersects(icon_n), tag + ": значок на його значку")
 
 
-## Позначки юніта (лічильник дронів, прицільні знаки) — інтерфейс, а не фарба на землі: серед прозорих
-## вони після ліній дошки (контури, кільця дальності зі світлою смугою), тож лінії й смуга їх не перефарбовують.
+## Значок над юнітом (лічильник дронів) — інтерфейс, а не фарба на землі: серед прозорих він після ліній
+## дошки (контури, кільця дальності зі світлою смугою), тож лінії й смуга його не перефарбовують.
 func test_unit_marks_draw_after_the_board_lines() -> void:
-	for n: SpriteBase3D in [view._drone_icon, view._crosshair, view._forbidden, view._threatened, view._drone_threatened]:
+	for n: SpriteBase3D in [view._drone_icon]:
 		assert_eq(n.render_priority, UnitView.MARK_PRIORITY, n.name)
 	assert_gt(UnitView.MARK_PRIORITY, BoardView.CONTOUR_PRIORITY)
 	assert_lt(UnitView.MARK_PRIORITY, UnitView.OVERLAY_PRIORITY, "смужка здоров'я лишається зверху")
@@ -589,52 +589,63 @@ func test_debug_facing_arrow_has_a_single_build_call_site() -> void:
 ## перевіряється лише сам перемикач і те, що свіжий вузол ніколи не
 ## народжується вже прицільованим.
 func test_crosshair_is_hidden_by_default_and_after_bind() -> void:
-	assert_false(view._crosshair.visible, "свіжий вузол не мусить бути прицільований")
+	assert_false(view.is_targeted(), "свіжий вузол не мусить бути прицільований")
 	view.set_targeted(true)
 	view.bind(_unit(5))
-	assert_false(view._crosshair.visible, "bind() мусить лишати приціл згашеним — новий юніт не ціль")
+	assert_false(view.is_targeted(), "bind() мусить лишати приціл згашеним — новий юніт не ціль")
 
 
 func test_set_targeted_toggles_the_crosshair() -> void:
 	view.bind(_unit(5))
 	view.set_targeted(true)
-	assert_true(view._crosshair.visible, "позначена ціль мусить показувати приціл")
+	assert_true(view.is_targeted(), "позначена ціль мусить показувати приціл")
 	view.set_targeted(false)
-	assert_false(view._crosshair.visible, "знята позначка мусить гасити приціл")
+	assert_false(view.is_targeted(), "знята позначка мусить гасити приціл")
 
 
-## Приціл читається поверх корпусу, але мусить лишатись нижче HP-бару й
-## лічильника дронів — ті вже підняті над силуетом саме заради читабельності
-## (§1.5), і накладання перетворило б обидва на кашу на телефоні.
-func test_crosshair_sits_below_hp_bar_and_drone_icon() -> void:
+## Мітки цілей лежать на землі під юнітом (BoardView.draw_marks), а не висять над ним: у вузлі юніта
+## ні прицілу, ні позначок огляду, ні хреста нема, лише стан, з якого екран бою збирає мітки дошки.
+func test_ground_marks_are_not_nodes_of_the_unit() -> void:
+	for n: String in ["Crosshair", "Threatened", "Forbidden", "DroneThreatened"]:
+		assert_null(view.get_node_or_null(n), n)
+
+
+## Мітки юніта для дошки — у порядку малювання: квадрат дрона, кільце, хрест. Юніт у обох списках огляду
+## несе і кільце, і квадрат.
+func test_ground_marks_list_every_shape_of_the_unit() -> void:
+	var u: Unit = _unit(5)
+	view.bind(u)
+	assert_eq(view.ground_marks(), [] as Array[Dictionary], "без позначок — без міток")
+	view.set_threatened(true)
+	view.set_drone_threatened(true)
+	assert_eq(view.ground_marks(), [
+		{"center": u.pos, "shape": BoardView.MARK_SQUARE, "color": UnitView.DRONE_THREAT_COLOR},
+		{"center": u.pos, "shape": BoardView.MARK_RING, "color": UnitView.THREAT_COLOR}] as Array[Dictionary])
+	view.set_threatened(false)
+	view.set_drone_threatened(false)
+	view.set_forbidden(true)
+	assert_eq(view.ground_marks(), [{"center": u.pos, "shape": BoardView.MARK_CROSS, "color": UnitView.FORBIDDEN_COLOR}] as Array[Dictionary])
+
+
+## Одна мітка на юніта: прицілена ціль, що водночас у позначках огляду, носить колір прицілу — постріл,
+## який гравець ось-ось підтвердить, важливіший за прогноз.
+func test_mark_color_prefers_the_aim() -> void:
 	view.bind(_unit(5))
-	assert_true(view._crosshair.position.y < view._hp_bar.position.y, "приціл мусить лишатись нижче HP-бару")
-	# значок дронів намальований вище свого вузла на зсув `offset`: порівнюємо намальоване
-	var icon_y: float = view._drone_icon.position.y + view._drone_icon.offset.y * view._drone_icon.pixel_size
-	assert_true(view._crosshair.position.y < icon_y, "приціл мусить лишатись нижче лічильника дронів")
+	assert_eq(view.mark_color(), Color(0, 0, 0, 0), "без позначок — без мітки")
+	view.set_threatened(true)
+	assert_eq(view.mark_color(), UnitView.THREAT_COLOR)
+	view.set_targeted(true)
+	assert_eq(view.mark_color(), UnitView.AIM_COLOR)
+	view.set_threatened(false)
+	assert_eq(view.mark_color(), UnitView.AIM_COLOR)
+	assert_eq(UnitView.AIM_COLOR, Color("ff7a4a"))
+	assert_eq(UnitView.THREAT_COLOR, TargetOverlay.GUN_RING_COLOR)
 
 
-## Приціл несе колір влучання: гравець читає його як «сюди прилетить».
-func test_crosshair_uses_the_hit_colour() -> void:
-	view.bind(_unit(5))
-	assert_eq(view._crosshair.modulate, Color("ff7a4a"), "приціл мусить нести колір влучання")
-
-
-## Форма, а не пляма: процедурна текстура мусить лишати центр порожнім (крізь
-## приціл видно сам силует, який гравець і намагається впізнати, §1.5) і при
-## цьому щось таки малювати. Порожня чи суцільна текстура — обидві помилки
-## виглядають на дошці як «приціл не працює», і жоден інший тест їх не ловить.
-func test_crosshair_texture_is_a_ring_not_a_blob() -> void:
-	var image: Image = view._crosshair.texture.get_image()
-	assert_eq(image.get_pixel(image.get_width() / 2, image.get_height() / 2).a, 0.0, "центр прицілу мусить лишатись прозорим")
-	var opaque: int = 0
-	for y in image.get_height():
-		for x in image.get_width():
-			if image.get_pixel(x, y).a > 0.5:
-				opaque += 1
-	var total: int = image.get_width() * image.get_height()
-	assert_true(opaque > 0, "текстура прицілу не мусить бути порожньою")
-	assert_true(opaque < total / 2, "і не мусить бути залитим квадратом")
+func test_cell_is_the_bound_unit_position() -> void:
+	var u: Unit = _unit(5)
+	view.bind(u)
+	assert_eq(view.cell(), u.pos)
 
 
 ## Кольори вершин меша тіла: колір власника живе в них, а не в спільному матеріалі.
@@ -1010,7 +1021,6 @@ func test_views_of_same_owner_share_textures_and_materials() -> void:
 	add_child_autofree(other)
 	view.bind(_unit(5, 0))
 	other.bind(_unit(5, 0))
-	assert_same(view._crosshair.texture, other._crosshair.texture)
 	assert_same(view._hp_bar.texture, other._hp_bar.texture)
 	assert_same(view._hull_material, other._hull_material)
 	assert_same(view.get_node("Silhouette/Hull").mesh, other.get_node("Silhouette/Hull").mesh, "той самий власник — той самий меш")
@@ -1083,21 +1093,21 @@ func test_silhouette_fits_one_tile() -> void:
 		root.free()
 
 
-## Task 10: заборонена ціль дрона (піхота) — окрема позначка, не приціл.
+## Заборонена ціль дрона (піхота) — окрема позначка, не приціл.
 func test_set_forbidden_toggles_its_own_mark_and_bind_clears_it() -> void:
 	view.bind(_unit(0))
-	assert_false(view._forbidden.visible, "свіжий вузол не позначений")
+	assert_false(view.is_forbidden(), "свіжий вузол не позначений")
 	view.set_forbidden(true)
-	assert_true(view._forbidden.visible)
-	assert_false(view._crosshair.visible, "заборона — не приціл")
+	assert_true(view.is_forbidden())
+	assert_false(view.is_targeted(), "заборона — не приціл")
 	view.set_forbidden(false)
-	assert_false(view._forbidden.visible)
+	assert_false(view.is_forbidden())
 	view.set_forbidden(true)
 	view.bind(_unit(0))
-	assert_false(view._forbidden.visible, "bind() знімає позначку — режим дрона перебудову не переживає")
+	assert_false(view.is_forbidden(), "bind() знімає позначку — режим дрона перебудову не переживає")
 
 
-## Task 14: позначки огляду — гармата й дрон окремо, різні форма й колір, і юніт
+## Позначки огляду — гармата й дрон окремо, різні форма й колір, і юніт
 ## у обох списках показує обидві.
 func test_gun_and_drone_threat_marks_are_independent_and_distinct() -> void:
 	view.bind(_unit(5))
@@ -1108,10 +1118,10 @@ func test_gun_and_drone_threat_marks_are_independent_and_distinct() -> void:
 	view.set_threatened(false)
 	assert_false(view.is_threatened())
 	assert_true(view.is_drone_threatened(), "дронова позначка не залежить від гарматної")
-	assert_ne(view._threatened.texture, view._drone_threatened.texture, "різна форма")
-	assert_ne(view._threatened.modulate, view._drone_threatened.modulate, "різний колір")
-	assert_ne(view._drone_threatened.texture, view._forbidden.texture, "не хрест заборони")
-	assert_ne(view._threatened.transform.origin, view._drone_threatened.transform.origin, "не накладаються")
+	# Кольори — відповідних кілець огляду; хрест заборони — свій, «сюди не можна».
+	assert_eq(UnitView.DRONE_THREAT_COLOR, TargetOverlay.DRONE_RING_COLOR)
+	assert_ne(UnitView.THREAT_COLOR, UnitView.DRONE_THREAT_COLOR, "різний колір")
+	assert_eq(UnitView.FORBIDDEN_COLOR, Color("d23c3c"))
 
 
 ## Фаза 5a: юніти живуть на власному шарі рендеру — освітлення й відбиття
@@ -1127,7 +1137,7 @@ func test_unit_meshes_are_on_the_unit_layer_only() -> void:
 		if n is VisualInstance3D:
 			found += 1
 			assert_eq((n as VisualInstance3D).layers, expected, "%s мусить бути лише на шарі юнітів" % n.name)
-	assert_gt(found, 4, "передумова: силует і позначки справді знайдено")
+	assert_gte(found, 4, "передумова: силует, смуга, напис і значок справді знайдено")
 
 
 # --- Юніт на рельєфі ----------------------------------------------------

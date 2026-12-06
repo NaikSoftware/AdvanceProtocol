@@ -34,23 +34,23 @@ static func _empty_mesh(vi: VisualInstance3D) -> bool:
 	return vi is MeshInstance3D and ((vi as MeshInstance3D).mesh == null or (vi as MeshInstance3D).mesh.get_surface_count() == 0)
 
 
-## Модель + приціл: те, що має лишатися вільним від плити, коли юніт — ціль прев'ю.
+## Модель + мітка прицілу: те, що має лишатися вільним від плити, коли юніт — ціль прев'ю. Мітка лежить
+## на землі в межах клітинки юніта (BoardView.draw_marks), тож вільною лишається вся клітинка.
 static func with_crosshair(view: Node3D, rig: IsoCameraRig) -> Rect2:
 	var box: Rect2 = of(view, rig)
-	var ch := view.get_node_or_null("Crosshair") as VisualInstance3D
-	if ch != null and ch.visible:
-		box = box.merge(part_rect(ch, rig))
+	var unit := view as UnitView
+	if unit != null and unit.is_targeted():
+		box = box.merge(cell_rect(unit.cell(), rig))
 	return box
 
 
-## Юніт разом з усіма позначками на ньому (приціл, хрест, загроза, загроза дрона): тег обходить їх
-## як перешкоду. Лише видимі — сховані на екрані нічого не закривають.
+## Юніт разом з мітками на землі під ним (кільце, квадрат дрона, хрест — усі в межах клітинки): тег обходить
+## їх як перешкоду.
 static func with_marks(view: Node3D, rig: IsoCameraRig) -> Rect2:
 	var box: Rect2 = of(view, rig)
-	for mark_name: String in ["Crosshair", "Forbidden", "Threatened", "DroneThreatened"]:
-		var mark := view.get_node_or_null(mark_name) as VisualInstance3D
-		if mark != null and mark.visible:
-			box = box.merge(part_rect(mark, rig))
+	var unit := view as UnitView
+	if unit != null and not unit.ground_marks().is_empty():
+		box = box.merge(cell_rect(unit.cell(), rig))
 	return box
 
 
@@ -129,7 +129,7 @@ static func cell_poly(cell: Vector2i, rig: IsoCameraRig) -> PackedVector2Array:
 	return out
 
 
-## Екранний прямокутник однієї частини юніта. Смуга HP, напис, значок дрона й приціл — білборди:
+## Екранний прямокутник однієї частини юніта. Смуга HP, напис і значки дрона — білборди:
 ## на екрані вони завжди повернуті до камери, тож їхній AABB, спроєктований як є, виходить
 ## вужчим за намальоване (і міняється від повороту юніта). Для них проєкція — центр ± пів-розміру
 ## вздовж осей камери; для моделі — кути AABB.

@@ -63,6 +63,27 @@ const _CONTOUR_Y: float = 0.04
 ## Покриття настилу на 6.4 см над deck_y (TerrainHeight, коментар SEAT_TOP): риска трохи вище за нього.
 const _CONTOUR_Y_BRIDGE: float = 0.09
 const _CONTOUR_BRIDGE_SHADER: Shader = preload("res://game/battle/shaders/contour_bridge.gdshader")
+## Форми міток цілей під юнітом (draw_marks): квадрат загрози дрона, кільце прицілу й загроз гармати, хрест
+## забороненої цілі. Номер — порядок малювання (кільце над квадратом, де вони торкаються) і стовпець у
+## картці для крон; ті самі UM_SQUARE, UM_RING, UM_CROSS у unit_mark.gdshaderinc (тест звіряє).
+const MARK_SQUARE: int = 0
+const MARK_RING: int = 1
+const MARK_CROSS: int = 2
+const _MARK_SHAPES: int = 3
+## Розміри — ті самі UM_RADIUS, UM_LINE_W, UM_HALO_W, UM_SQUARE_HALF і UM_CROSS_HALF (тест звіряє). Кільце й
+## квадрат у межах клітинки; підкладку шейдер обрізає на UM_CELL_IN (0,4925) від центру по осі на будь-якому зумі.
+const MARK_RADIUS: float = 0.44
+const MARK_LINE_W: float = 0.055
+const MARK_HALO_W: float = 0.105
+const MARK_SQUARE_HALF: float = 0.44
+const MARK_CROSS_HALF: float = 0.30
+## Сітка мітки сягає від центру на стільки: підкладка з згладжуванням на найдальшому зумі, углиб
+## ракурсу найпологішої камери (38°), де піксель на ґрунті найдовший.
+const MARK_REACH: float = 0.6
+## Мітка — над контурами й кільцем серед прозорих того самого пріоритету: вона про юніта, а не про
+## місцевість. Більший за будь-яку різницю відстаней на дошці.
+const MARK_SORT_OFFSET: float = 100.0
+const _MARK_SHADER: Shader = preload("res://game/battle/shaders/unit_mark.gdshader")
 
 ## Косметичний підтип клітинок (MapData.surface); лише вигляд землі, тримається між перебудовами.
 var surface: PackedByteArray = PackedByteArray()
@@ -133,6 +154,13 @@ var _contour_nodes: Dictionary = {}
 ## (draw_circles) і їхні вузли — той самий прийом, що й у контурів.
 var _circles: Dictionary = {}
 var _circle_nodes: Dictionary = {}
+## Мітки цілей {center: Vector2i, shape: int, color: Color} (draw_marks) і їхній один вузол.
+var _marks: Array[Dictionary] = []
+var _mark_node: MeshInstance3D
+## Картка міток для крон (mark_cells): клітинка дошки — тексель.
+var _mark_image: Image
+## Та сама картка текстурою — для крон і кілець дальності; null — міток нема.
+var _mark_tex: ImageTexture
 ## Усі шари контурів, зведені в картку ребер для крон лісу (ForestLayer.set_contour_edges): крона
 ## закрила б стрічку на землі, тож лінію під собою малює сама. Одна текстура на розмір дошки.
 var _edge_image: Image
@@ -177,6 +205,8 @@ func build(board: Board) -> void:
 	_contour_nodes.clear()
 	_circles.clear()
 	_circle_nodes.clear()
+	_marks.clear()
+	_mark_node = null
 
 	for y in board.height:
 		for x in board.width:
@@ -269,6 +299,7 @@ func build(board: Board) -> void:
 	# Ліс переживає build(), а контури й кола щойно зняті: крони не мусять тримати старі лінії.
 	_publish_contours()
 	_publish_circles()
+	_publish_marks()
 
 	# Розмір дошки сталий у межах партії, тож коробку задаємо лише раз; перезйомку
 	# після перебудови просить rebuild_tiles явно (_request_probe_capture).
@@ -412,6 +443,7 @@ static func _stroke_end(edges: Dictionary, seg: Dictionary, toward: Vector2i) ->
 func rebuild_tiles(board: Board) -> void:
 	var kept: Dictionary = _contour_segments.duplicate()
 	var kept_circles: Dictionary = _circles.duplicate()
+	var kept_marks: Array[Dictionary] = _marks.duplicate()
 	build(board)
 	_request_probe_capture()
 	for layer: int in kept:
@@ -422,6 +454,7 @@ func rebuild_tiles(board: Board) -> void:
 		var circles: Array[Dictionary] = []
 		circles.assign(kept_circles[layer])
 		draw_circles(circles, layer)
+	draw_marks(kept_marks)
 
 
 ## Кільце дальності (§3.13, docs/ui/overlays.md): одне геометричне коло, не контур
@@ -444,6 +477,8 @@ func draw_circles(circles: Array[Dictionary], layer: int) -> void:
 		sm.set_shader_parameter(&"ring_color", c["color"])
 		sm.set_shader_parameter(&"radius", r)
 		sm.set_shader_parameter(&"grad_gain", _grad_gain(c["color"]))
+		sm.set_shader_parameter(&"ring_center", Vector2(centre.x, centre.z))
+		_wire_ring_marks(sm)
 		var mi := MeshInstance3D.new()
 		mi.name = "Circle%d_%d" % [layer, nodes.size()]
 		mi.mesh = _ring_grid_mesh(centre, Vector2(maxf(r - RING_GRAD_W - RING_INNER_MARGIN, 0.0), r + RING_OUTER))
@@ -458,6 +493,116 @@ func draw_circles(circles: Array[Dictionary], layer: int) -> void:
 	_circle_nodes[layer] = nodes
 	_publish_circles()
 	_publish_line_rect()
+
+
+## Мітки цілей під юнітами (§3.13, docs/ui/overlays.md): на ґрунті в клітинці кожного позначеного юніта —
+## кільце з чотирма рисками, квадрат загрози дрона чи хрест забороненої цілі (shape: MARK_*); на одному юніті
+## їх може бути кілька. Кого позначено, якою формою й кольором, вирішено до виклику (Targeting крізь
+## battle_screen); тут лише геометрія. Усі мітки — один меш у одному вузлі: огляд позначає до десятка
+## юнітів, і вузол на юніта коштував би виклик малювання на кожного (§8). Замінює попередні мітки.
+func draw_marks(marks: Array[Dictionary]) -> void:
+	if _mark_node != null and is_instance_valid(_mark_node):
+		_mark_node.free()
+	_mark_node = null
+	_marks = marks.duplicate()
+	_publish_marks()
+	_publish_line_rect()
+	if marks.is_empty():
+		return
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var th: TerrainHeight = TerrainHeight.active
+	# Прозорі трикутники одного меша змішуються в порядку індексів: квадрат першим, кільце над ним.
+	var ordered: Array[Dictionary] = marks.duplicate()
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["shape"]) < int(b["shape"]))
+	for m: Dictionary in ordered:
+		var cell: Vector2i = m["center"]
+		var centre: Vector3 = IsoCameraRig.cell_to_world(cell)
+		# На мосту — рівно на настилі, а не в руслі під ним. Без зсуву глибини, як у лінії зони
+		# (contour_bridge.gdshader): мітка лежить під самим юнітом, і зсув вивів би її дугу поверх корпусу.
+		var on_deck: bool = th != null and th.is_deck(cell)
+		var patch: Array = _ring_grid_mesh(centre, Vector2(0.0, _mark_reach(m["shape"]))).surface_get_arrays(0)
+		var base: int = verts.size()
+		for v: Vector3 in patch[Mesh.ARRAY_VERTEX]:
+			var x: float = centre.x + v.x
+			var z: float = centre.z + v.z
+			# Висота — з ground_y, як у стрічки контуру й у самого юніта (UnitView._pose): одна поверхня на всіх.
+			var y: float = th.deck_y(cell) + _CONTOUR_Y_BRIDGE if on_deck else maxf(TerrainHeight.ground_y(x, z), TerrainHeight.WATER_LEVEL) + _CONTOUR_Y
+			verts.append(Vector3(x, y, z))
+			uvs.append(Vector2(v.x, v.z))
+			uv2s.append(Vector2(float(m["shape"]), 0.0))
+			colors.append(m["color"])
+		for i: int in patch[Mesh.ARRAY_INDEX]:
+			indices.append(base + i)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var sm := ShaderMaterial.new()
+	sm.shader = _MARK_SHADER
+	# Пріоритет ліній дошки, а не значків юніта: розчинена крона (PropLayer.FADE_DEPTH_PRIORITY) пише
+	# глибину після нього, і мітка під нею лишається видно крізь її прозорість.
+	sm.render_priority = CONTOUR_PRIORITY
+	mesh.surface_set_material(0, sm)
+	_mark_node = MeshInstance3D.new()
+	_mark_node.name = "UnitMarks"
+	_mark_node.mesh = mesh
+	_mark_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mark_node.layers = 1 << (OVERLAY_LAYER - 1)
+	_mark_node.sorting_offset = MARK_SORT_OFFSET
+	add_child(_mark_node)
+
+
+func marks() -> Array[Dictionary]:
+	return _marks
+
+
+## Сітка мітки сягає від центру на стільки. Сторона квадрата там, де кільце, тож його кут бере той самий запас
+## по кожній осі, що й бік кільця.
+static func _mark_reach(shape: int) -> float:
+	return MARK_REACH * (sqrt(2.0) if shape == MARK_SQUARE else 1.0)
+
+
+## Картка міток для крон лісу: три текселі на клітинку дошки в ряд (x · 3 + форма), у кожному — колір мітки
+## цієї форми (sRGB, альфа 1), без мітки — нуль.
+func mark_cells() -> Image:
+	return _mark_image
+
+
+func _publish_marks() -> void:
+	if _board_size.x <= 0 or _board_size.y <= 0:
+		return
+	var size := Vector2i(_board_size.x * _MARK_SHAPES, _board_size.y)
+	if _mark_image == null or _mark_image.get_size() != size:
+		_mark_image = Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	_mark_image.fill(Color(0, 0, 0, 0))
+	for m: Dictionary in _marks:
+		var c: Vector2i = m["center"]
+		if Rect2i(Vector2i.ZERO, _board_size).has_point(c):
+			_mark_image.set_pixel(c.x * _MARK_SHAPES + int(m["shape"]), c.y, Color(m["color"], 1.0))
+	_mark_tex = null if _marks.is_empty() else ImageTexture.create_from_image(_mark_image)
+	if _forest != null:
+		_forest.set_mark_cells(_mark_tex)
+	if _vegetation != null:
+		_vegetation.set_mark_cells(_mark_tex)
+	for nodes: Array in _circle_nodes.values():
+		for n: Node in nodes:
+			if is_instance_valid(n):
+				_wire_ring_marks((n as MeshInstance3D).material_override as ShaderMaterial)
+
+
+## Кільце дальності гасне в межах мітки (fire_ring.gdshader): мітка бере гору, де юніт стоїть на кільці.
+func _wire_ring_marks(sm: ShaderMaterial) -> void:
+	sm.set_shader_parameter(&"marks_on", _mark_tex != null)
+	sm.set_shader_parameter(&"mark_cells", _mark_tex)
 
 
 ## Сітка під кільце: клітинки сітки висот (TerrainHeight, SAMPLES_PER_TILE на тайл), що перетинають
@@ -662,6 +807,10 @@ func _publish_line_rect() -> void:
 			var reach: float = float(c["radius"]) + RING_OUTER + 0.05
 			lo = lo.min(centre - Vector2.ONE * reach)
 			hi = hi.max(centre + Vector2.ONE * reach)
+	for m: Dictionary in _marks:
+		var reach: float = _mark_reach(m["shape"])
+		lo = lo.min(Vector2(m["center"]) - Vector2.ONE * reach)
+		hi = hi.max(Vector2(m["center"]) + Vector2.ONE * reach)
 	# Без ліній — порожня рамка: жоден відрізок променя її не перетинає.
 	_forest.set_line_rect(ForestLayer.EMPTY_RECT if lo.x > hi.x else Vector4(lo.x, lo.y, hi.x, hi.y))
 
