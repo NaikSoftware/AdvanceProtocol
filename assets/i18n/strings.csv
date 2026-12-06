@@ -132,7 +132,7 @@ menu_continue_sub,"%s, хід %d","%s, turn %d"
 menu_continue_turn,Хід %d,Turn %d
 setup_mode_local,На одному пристрої,On one device
 setup_mode_online,Онлайн · згодом,Online · later
-setup_online_reason,Кожен на своєму телефоні — згодом.,Each on their own phone — coming later.
+setup_online_reason,Кожен на своєму телефоні.,Each on their own phone.
 setup_players_count,%d гравці,%d players
 setup_hold_hint,"Утримуйте картку, щоб роздивитися всю карту.",Hold a card to see the whole map.
 setup_seat_two_only,Карта на двох,Two-player map

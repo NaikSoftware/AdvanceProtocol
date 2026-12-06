@@ -90,16 +90,6 @@ static func bar_value(w: PackedFloat32Array, at_stage: int, part: float) -> floa
 	return s
 
 
-## Позиції рисок між етапами (на одну менше, ніж етапів).
-static func notches(w: PackedFloat32Array) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	var s: float = 0.0
-	for i in w.size() - 1:
-		s += w[i]
-		out.append(s)
-	return out
-
-
 ## Межі етапів на смузі завдовжки `track`: кожен етап бере `MIN_SEGMENT` і ділить решту за вагами,
 ## тож найкоротший етап лишається видимим. Усередині етапу заповнення рівномірне.
 static func segment_edges(w: PackedFloat32Array, track: float) -> PackedFloat32Array:

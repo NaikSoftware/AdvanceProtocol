@@ -15,6 +15,8 @@ static var shipped_dir: String = "res://maps/bakes"
 ## Теги, яких не знайшлося серед запеченого: інструмент перевірки читає їх, бо в редакторі store
 ## мовчки дописав би відсутній файл.
 static var misses: PackedStringArray = PackedStringArray()
+## Теги, взяті із запеченого: без них тест не відрізнить «прочитано» від «ніхто й не питав».
+static var hits: PackedStringArray = PackedStringArray()
 ## Файлів на тег: три карти й запас на варіанти; найстаріші витісняються.
 const KEEP_PER_TAG: int = 8
 
@@ -60,12 +62,14 @@ static func fetch(tag: String, k: String) -> Variant:
 
 
 ## Кожен виклик читає файл заново й дає свіжу копію, тож майданчики пропсів не ляжуть на поле двічі.
-## REPLACE, а не IGNORE: з робочого потоку другий IGNORE-запит того самого файлу повертає null
-## без помилки, і «Продовжити» запікало б рельєф наживо замість запеченого.
+## REPLACE, а не IGNORE: у Godot 4.7.2 з робочого потоку другий IGNORE-запит того самого файлу
+## повертає null без помилки, і «Продовжити» запікало б рельєф наживо замість запеченого.
 static func _fetch_shipped(tag: String, k: String) -> Variant:
 	var path: String = _shipped_path(tag, k)
 	var bake: MapBake = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as MapBake if ResourceLoader.exists(path) else null
 	var value: Variant = _decode(bake.raw_size, bake.data) if bake != null else null
+	if value != null and not hits.has(tag):
+		hits.append(tag)
 	if value == null and not misses.has(tag):
 		misses.append(tag)
 		if OS.has_feature("template"):

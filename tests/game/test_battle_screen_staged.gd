@@ -38,6 +38,7 @@ func after_each() -> void:
 	BuildCache.shipped_dir = _saved_shipped_dir
 	BuildCache.ship = _saved_ship
 	BuildCache.misses.clear()
+	BuildCache.hits.clear()
 	UnitSilhouettes.reset_models()
 
 
@@ -75,6 +76,25 @@ func _board_hash(screen: BattleScreen) -> int:
 		view.props().trodden, view.vegetation().placements]))
 
 
+## Теги всього, що запікання поклало в shipped_dir (без мітки карти).
+func _shipped_tags() -> PackedStringArray:
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(_ship_dir):
+		if f.begins_with("map_") or not f.ends_with(".res"):
+			continue
+		var tag: String = f.get_basename().rsplit("_", true, 1)[0]
+		if not out.has(tag):
+			out.append(tag)
+	out.sort()
+	return out
+
+
+func _sorted(a: PackedStringArray) -> PackedStringArray:
+	var out := a.duplicate()
+	out.sort()
+	return out
+
+
 ## Шлях телефона: запечене лежить у shipped_dir, а дошка з нього має вийти тією самою, що й жива.
 func test_phone_path_builds_the_live_board_from_shipped_bakes() -> void:
 	BuildCache.ship = true
@@ -86,21 +106,27 @@ func test_phone_path_builds_the_live_board_from_shipped_bakes() -> void:
 	assert_true(BuildCache.shipped(RIVER))
 	live_service.save_current(_test_save)
 	var live_hash: int = _board_hash(live)
+	var tags: PackedStringArray = _shipped_tags()
+	assert_true(tags.has("height"), "передумова: рельєф запечено")
 
 	BuildCache.misses.clear()
+	BuildCache.hits.clear()
 	var service: Node = _service()
 	service.configure(RIVER, 2, 1)
 	var screen: BattleScreen = _screen()
 	assert_true(await screen.launch_staged(service, func(_s: int, _p: float) -> void: pass))
 	assert_eq(BuildCache.misses, PackedStringArray(), "новий матч: усе взято із запеченого")
+	assert_eq(_sorted(BuildCache.hits), tags, "новий матч: кожне запечене справді прочитано")
 	assert_eq(_board_hash(screen), live_hash)
 
 	BuildCache.misses.clear()
+	BuildCache.hits.clear()
 	var saved: Node = _service()
 	assert_true(saved.load_saved(_test_save))
 	var resumed: BattleScreen = _screen()
 	assert_true(await resumed.resume_staged(saved, func(_s: int, _p: float) -> void: pass))
 	assert_eq(BuildCache.misses, PackedStringArray(), "«Продовжити»: усе взято із запеченого")
+	assert_eq(_sorted(BuildCache.hits), tags, "«Продовжити»: кожне запечене справді прочитано")
 	assert_eq(_board_hash(resumed), live_hash)
 
 

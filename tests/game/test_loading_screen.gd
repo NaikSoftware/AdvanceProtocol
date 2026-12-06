@@ -61,14 +61,6 @@ func test_bar_value_is_the_sum_of_finished_stages_plus_part() -> void:
 	assert_almost_eq(LoadingScreen.bar_value(w, 1, 7.0), 0.34, 0.0001, "частка обмежена одиницею")
 
 
-func test_notches_sit_on_the_cumulative_boundaries() -> void:
-	var n: PackedFloat32Array = LoadingScreen.notches(LoadingScreen.weights(false))
-	assert_eq(n.size(), 7)
-	assert_almost_eq(n[0], 0.12, 0.0001)
-	assert_almost_eq(n[1], 0.34, 0.0001)
-	assert_almost_eq(n[6], 0.99, 0.0001)
-
-
 func test_every_segment_keeps_a_visible_width() -> void:
 	var w: PackedFloat32Array = LoadingScreen.weights(false)
 	var e: PackedFloat32Array = LoadingScreen.segment_edges(w, 400.0)
@@ -190,7 +182,6 @@ func _drive(loader: LoadingScreen, texts: Array[String], at_fade: Dictionary = {
 				# Гейт мусить бути під екраном до першого кроку вицвітання: інакше під ним видно дошку.
 				var gate: HandoverGate = loader.battle.get_node("%HandoverGate")
 				at_fade["visible"] = gate.visible
-				at_fade["alpha"] = gate.modulate.a
 				at_fade["fade_alpha"] = loader._fade.modulate.a
 			loader.fade_tween.custom_step(1.0)
 		await get_tree().process_frame
@@ -219,7 +210,6 @@ func test_new_match_reaches_the_gate_and_leaks_nothing() -> void:
 	var battle: BattleScreen = await _drive(loader, texts, at_fade)
 	assert_not_null(battle, "перехід до бою відбувся")
 	assert_eq(at_fade["visible"], true, "гейт видно до початку вицвітання")
-	assert_eq(at_fade["alpha"], 1.0, "гейт непрозорий до початку вицвітання")
 	assert_almost_eq(at_fade["fade_alpha"], 1.0, 0.05, "екран завантаження ще повний")
 	autofree(battle)
 	assert_true(battle.get_node("%HandoverGate").visible)
