@@ -18,7 +18,7 @@ const _FOREST: Array[Color] = [Color("46543a"), Color("3b4a38"), Color("5d6538")
 const _FALLBACK: Color = Color("6d6249")
 
 ## Показувати лише схему, навіть коли знімок є (друга половина повного прев'ю).
-var schematic_only: bool = false
+@export var schematic_only: bool = false
 
 var _schematic: ImageTexture = null
 var _map_size: Vector2 = Vector2.ZERO
@@ -27,7 +27,7 @@ var _map_size: Vector2 = Vector2.ZERO
 func _init() -> void:
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
 
 

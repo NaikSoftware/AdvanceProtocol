@@ -47,11 +47,26 @@ func test_map_without_art_shows_the_schematic() -> void:
 	assert_not_null(thumb._schematic)
 
 
-func test_schematic_only_ignores_existing_art() -> void:
+func test_shipped_map_shows_its_art_and_schematic_only_skips_it() -> void:
+	var path: String = "res://maps/river.tres"
+	assert_true(ResourceLoader.exists(MapThumb.art_path(path)), "знімок river є в збірці")
+	var with_art := MapThumb.new()
+	add_child_autofree(with_art)
+	with_art.show_map(path, load(path))
+	assert_not_null(with_art.texture)
+	assert_null(with_art._schematic)
+
 	var thumb := MapThumb.new()
 	thumb.schematic_only = true
 	add_child_autofree(thumb)
-	# Карта river має знімок, коли його встигли запекти; з schematic_only він не береться.
-	thumb.show_map("res://maps/river.tres", load("res://maps/river.tres"))
+	thumb.show_map(path, load(path))
 	assert_null(thumb.texture)
 	assert_not_null(thumb._schematic)
+
+
+func test_art_is_filtered_with_mipmaps_so_a_downscaled_bake_does_not_alias() -> void:
+	var thumb := MapThumb.new()
+	assert_eq(thumb.texture_filter, CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+	var tex: Texture2D = load(MapThumb.art_path("res://maps/river.tres"))
+	assert_gt(tex.get_image().get_mipmap_count(), 0, "знімок імпортується з мипмапами")
+	thumb.free()
