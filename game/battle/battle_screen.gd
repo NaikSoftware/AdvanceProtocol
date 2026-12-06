@@ -30,6 +30,10 @@ extends Node3D
 signal match_finished
 signal left_to_menu
 
+## Етапи поетапної побудови бою (launch_staged/resume_staged): завантажувач показує їх підписами й
+## смугою. BATTLEFIELD — гейт під завантажувачем, його веде сам завантажувач (reveal_gate).
+enum LoadStage { ASSETS, TERRAIN, BUILDINGS, FIELDS, FOREST, PATHS, UNITS, BATTLEFIELD }
+
 const _UnitViewScene := preload("res://game/battle/unit_view.tscn")
 
 ## R1: єдина точка запуску, коли ЦЮ сцену показує сам двигун — вона стоїть
@@ -65,6 +69,16 @@ var _hp_bars := UnitHpBars.new()
 var save_path: String = MatchService.SAVE_PATH
 
 var _match_service: Node = null
+## Іде поетапна побудова: «назад» і дотики ігноруються, поки дошка ще не під гейтом.
+var _loading: bool = false
+## Дошка, з якої будується вигляд: кроки ділять її між собою.
+var _load_board: Board
+## Кроки побудови дошки (BoardView.build_steps), складені на першому з них.
+var _view_steps: Array[Callable] = []
+## launch() перед гейтом знімає старі вигляди юнітів, resume() — ні.
+var _reveal_fresh: bool = false
+## Завдання запікання рельєфу на робочому потоці (-1 — нема); _exit_tree дочекається його.
+var _worker_task: int = -1
 var _prev_quit_on_go_back: bool = true
 ## Обмеження кадрів до бою; _exit_tree() повертає його.
 var _prev_max_fps: int = 0
@@ -255,11 +269,18 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	if get_tree().current_scene != self:
 		return
-	# Маршрути виходу з бою ведуть крізь SceneRouter лише у справжньому запуску;
-	# у тестах сигнали просто спостерігаються.
-	left_to_menu.connect(SceneRouter.goto_main_menu)
-	match_finished.connect(SceneRouter.goto_results)
+	use_router()
 	_launch_from_service_or_fallback()
+
+
+## Маршрути виходу з бою ведуть крізь SceneRouter лише у справжньому запуску; у тестах сигнали просто
+## спостерігаються. Завантажувач тримає бій не як current_scene, тож _ready цього не робить —
+## викликає він сам.
+func use_router() -> void:
+	if not left_to_menu.is_connected(SceneRouter.goto_main_menu):
+		left_to_menu.connect(SceneRouter.goto_main_menu)
+	if not match_finished.is_connected(SceneRouter.goto_results):
+		match_finished.connect(SceneRouter.goto_results)
 
 
 ## Конфіг/завантаження, залишені MatchService меню; без них (сцена запущена
@@ -283,28 +304,160 @@ func _start_fallback_match_if_not_injected() -> void:
 
 
 func launch(match_service: Node) -> void:
-	var map: MapData = _FallbackMap
-	if match_service.map_path != "":
-		map = (load(match_service.map_path) as MapData) if ResourceLoader.exists(match_service.map_path) else null
-		if map == null:
-			map = _FallbackMap
-	if not setup(map, match_service.players, match_service.seed_value, match_service):
+	if not _run_now(_launch_steps(match_service)):
 		return
-	match_service.launch_mode = MatchService.Launch.NONE
-	# §3.5: «Почати» міг натиснути будь-хто з гравців, тож перший хід — теж за
-	# гейтом, як «Продовжити»; юніти з'являться на confirmed.
-	_clear_unit_views()
-	_gate.show_for(_match_service.state.active_player, _match_service.state.turn_number, _match_service.state)
-	_warm_board()
+	reveal_gate()
+	start_warm_tour()
 
 
 ## Ґрунт дошки завжди з карти (MapData.ground_state).
 ## false — карта зламана (populate() відмовив): матч не починається, екран
 ## повертає в меню; порожня дошка без кінця була б гірша за вихід.
 func setup(map_data: MapData, player_count: int, seed_value: int, match_service: Node = null) -> bool:
+	return _run_now(_setup_steps(map_data, player_count, seed_value, match_service))
+
+
+## «Продовжити»: вигляд з уже завантаженого state, без нового матчу. Пристрій
+## віддають невідомо кому, тож дошка ховається за гейтом активного гравця;
+## юніти й камера з'являються на confirmed (_on_gate_confirmed), як при передачі ходу.
+## Під гейтом уже стоять міни, шрами, дахи й ліс того самого гравця, а ще йде об'їзд дошки
+## (_warm_board), який на кілька кадрів ставить і одразу прибирає його юнітів.
+func resume(match_service: Node = null) -> void:
+	_run_now(_resume_steps(match_service))
+	reveal_gate()
+	start_warm_tour()
+
+
+## Поетапні launch/resume: перед кожним етапом звітує завантажувачу (етап, частка в етапі) і віддає
+## кадр, тож підпис етапу, що блокує головний потік, устигає намалюватись. Гейт тут не показується:
+## його викликає завантажувач (reveal_gate), а об'їзд дошки він запускає вже після переходу.
+## false — карта зламана (екран уже просив вихід у меню).
+func launch_staged(match_service: Node, report: Callable) -> bool:
+	return await _run_staged(_launch_steps(match_service), report)
+
+
+func resume_staged(match_service: Node, report: Callable) -> bool:
+	return await _run_staged(_resume_steps(match_service), report)
+
+
+## Гейт активного гравця. Зі старту матчу він ще й знімає вигляди юнітів, що лишились від попереднього.
+func reveal_gate() -> void:
+	if _reveal_fresh:
+		# §3.5: «Почати» міг натиснути будь-хто з гравців, тож перший хід — теж за
+		# гейтом, як «Продовжити»; юніти з'являться на confirmed.
+		_clear_unit_views()
+	_gate.show_for(_match_service.state.active_player, _match_service.state.turn_number, _match_service.state)
+	_loading = false
+
+
+## Об'їзд дошки під гейтом. Завантажувач викликає його після переходу, щоб 230 мс затримок об'їзду
+## не потрапили у вицвітання.
+func start_warm_tour() -> void:
+	_warm_board()
+
+
+## Синхронний прогін кроків без жодного await: setup()/resume()/launch() лишаються синхронними.
+func _run_now(steps: Array[Array]) -> bool:
+	for entry in steps:
+		if not (entry[1] as Callable).call():
+			return false
+	return true
+
+
+func _run_staged(steps: Array[Array], report: Callable) -> bool:
+	_loading = true
+	var last_stage: int = -1
+	for entry in steps:
+		var stage: int = entry[0]
+		if stage != last_stage:
+			last_stage = stage
+			report.call(stage, 0.0)
+			await get_tree().process_frame
+			if stage == LoadStage.TERRAIN:
+				await _bake_height_on_worker(report)
+		if not (entry[1] as Callable).call():
+			_loading = false
+			return false
+	return true
+
+
+## Рельєф — єдине важке місце, що не торкається дерева сцени, тож його печуть на робочому потоці,
+## а головний потік лише читає лічильник рядків для смуги.
+func _bake_height_on_worker(report: Callable) -> void:
+	if _load_board == null:
+		return
+	var progress := TerrainHeight.BakeProgress.new()
+	var job: Callable = _board_view.height_job(_load_board, progress)
+	if not job.is_valid():
+		return
+	var result: Array = []
+	_worker_task = WorkerThreadPool.add_task(func() -> void:
+		result.append(job.call()))
+	while not WorkerThreadPool.is_task_completed(_worker_task):
+		if progress.total > 0:
+			report.call(LoadStage.TERRAIN, 0.8 * float(progress.done) / float(progress.total))
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(_worker_task)
+	_worker_task = -1
+	_board_view.prebaked_height = result[0]
+
+
+func _launch_steps(match_service: Node) -> Array[Array]:
+	var map: MapData = _FallbackMap
+	if match_service.map_path != "":
+		map = (load(match_service.map_path) as MapData) if ResourceLoader.exists(match_service.map_path) else null
+		if map == null:
+			map = _FallbackMap
+	var steps: Array[Array] = _setup_steps(map, match_service.players, match_service.seed_value, match_service)
+	steps.append([LoadStage.UNITS, func() -> bool:
+		match_service.launch_mode = MatchService.Launch.NONE
+		_reveal_fresh = true
+		return true])
+	return steps
+
+
+func _setup_steps(map_data: MapData, player_count: int, seed_value: int, match_service: Node) -> Array[Array]:
+	var steps: Array[Array] = [[LoadStage.ASSETS, func() -> bool:
+		return _setup_assets(map_data, player_count, seed_value, match_service)]]
+	steps.append_array(_view_steps_list(_setup_units))
+	return steps
+
+
+func _resume_steps(match_service: Node) -> Array[Array]:
+	var steps: Array[Array] = [[LoadStage.ASSETS, func() -> bool:
+		_resume_assets(match_service)
+		return true]]
+	steps.append_array(_view_steps_list(_resume_units))
+	return steps
+
+
+## Шість кроків BoardView.build_steps розкладені по етапах; в останньому (UNITS) — решта вигляду
+## й хвіст сценарію (юніти). Дошку кроки беруть із _load_board.
+func _view_steps_list(tail: Callable) -> Array[Array]:
+	var stages: Array[int] = [LoadStage.TERRAIN, LoadStage.BUILDINGS, LoadStage.FIELDS, LoadStage.FOREST, LoadStage.PATHS, LoadStage.UNITS]
+	var out: Array[Array] = []
+	for i in stages.size():
+		out.append([stages[i], func() -> bool:
+			_run_view_step(i)
+			if i == stages.size() - 1:
+				_wire_view_post(_load_board)
+				tail.call()
+			return true])
+	return out
+
+
+func _run_view_step(i: int) -> void:
+	if i == 0:
+		_view_pre(_load_board)
+		_view_steps = _board_view.build_steps(_load_board)
+	_view_steps[i].call()
+
+
+func _setup_assets(map_data: MapData, player_count: int, seed_value: int, match_service: Node) -> bool:
 	_match_service = match_service if match_service != null else MatchService
 
 	var board: Board = map_data.to_board()
+	_load_board = board
 	_match_service.start_match(board, player_count, seed_value)
 	if not map_data.populate(_match_service.state):
 		push_error("BattleScreen: карта відхилена — напрям поза 0..7")
@@ -333,7 +486,10 @@ func setup(map_data: MapData, player_count: int, seed_value: int, match_service:
 	_apply_forest_sun(look)
 	_weather.apply(look)
 	BattleFx.wetness = look.wetness
-	_wire_view(board)
+	return true
+
+
+func _setup_units() -> void:
 	# Техніка, що стоїть на клітинці від старту матчу, теж розчавила дрібні пропси під собою; глядач
 	# бачить це, як і решту шрамів, лише на розвіданому (§3.5, _rebuild_units_for_active_player).
 	_crushed_truth.clear()
@@ -355,15 +511,9 @@ func setup(map_data: MapData, player_count: int, seed_value: int, match_service:
 	# гейт, а center_on() на confirmed зупиняє цей твін — витікати нічому.
 	_camera_rig.fly_to(_first_unit_cell(_viewer()))
 	_match_service.events_ready.connect(_on_events_ready)
-	return true
 
 
-## «Продовжити»: вигляд з уже завантаженого state, без нового матчу. Пристрій
-## віддають невідомо кому, тож дошка ховається за гейтом активного гравця;
-## юніти й камера з'являються на confirmed (_on_gate_confirmed), як при передачі ходу.
-## Під гейтом уже стоять міни, шрами, дахи й ліс того самого гравця, а ще йде об'їзд дошки
-## (_warm_board), який на кілька кадрів ставить і одразу прибирає його юнітів.
-func resume(match_service: Node = null) -> void:
+func _resume_assets(match_service: Node) -> void:
 	_match_service = match_service if match_service != null else MatchService
 	# Підтипи поверхні живуть у MapData, не в збереженні: беремо їх з карти збереженої гри.
 	var mp: String = _match_service.map_path
@@ -387,10 +537,11 @@ func resume(match_service: Node = null) -> void:
 	_apply_forest_sun(look)
 	_weather.apply(look)
 	BattleFx.wetness = look.wetness
-	_wire_view(_state().board)
+	_load_board = _state().board
+
+
+func _resume_units() -> void:
 	_warm_unit_models()
-	_gate.show_for(_match_service.state.active_player, _match_service.state.turn_number, _match_service.state)
-	_warm_board()
 	_match_service.events_ready.connect(_on_events_ready)
 	_match_service.launch_mode = MatchService.Launch.NONE
 
@@ -404,12 +555,14 @@ func _warm_unit_models() -> void:
 			UnitSilhouettes.warm(u.type_id, UnitSilhouettes.set_of(u.owner))
 
 
-func _wire_view(board: Board) -> void:
+func _view_pre(board: Board) -> void:
 	_wreck_layer.set_wind(_weather.wind())
 	BattleFx.wind = _weather.wind()
 	_scars = ScarMap.new(Vector2i(board.width, board.height))
 	_board_view.scar_map = _scars
-	_board_view.build(board)
+
+
+func _wire_view_post(board: Board) -> void:
 	_drawn_tiles = board.tiles.duplicate()
 	# Мирний дим 1–3 димарів і 1–2 руїн: мапа та сама — і вибір той самий.
 	if _board_view.props() != null:
@@ -474,6 +627,9 @@ func _follow_weather() -> void:
 
 
 func _exit_tree() -> void:
+	if _worker_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_worker_task)
+		_worker_task = -1
 	if _event_player != null:
 		_event_player.stop()
 	if _replay_state != null:
@@ -493,7 +649,7 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# Гейт передачі: пауза під ним дісталась би гравцеві, що заходить.
-			if _gate.visible:
+			if _gate.visible or _loading:
 				return
 			# Закриваємо верхній оверлей: налаштування, інакше пауза.
 			if is_instance_valid(_settings) and not _settings.is_queued_for_deletion():
@@ -655,6 +811,8 @@ func _publish_marks() -> void:
 ## жест — він теж потребує такої ж явної перевірки, Control-дерево його не
 ## прикриє.
 func _unhandled_input(event: InputEvent) -> void:
+	if _loading:
+		return
 	if _replay_state != null:
 		_replay_input(event)
 		return
