@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Advance Protocol"
-run/main_scene="res://tools/device_probe.tscn"
+run/main_scene="res://tools/device_gpu_diag.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 run/low_processor_mode=true
 boot_splash/image="res://assets/ui/splash.png"
