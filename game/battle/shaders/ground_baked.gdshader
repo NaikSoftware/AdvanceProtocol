@@ -125,7 +125,9 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 	float ck = layer_base[layer] == FOREST ? 0.1 : 0.45;
 	float cf = 1.0 - ck * clamp((mm.a - hf) * 2.5, 0.0, 1.0);
 	float cc = 1.0 - ck * clamp((mm.a - mc.a) * 2.5, 0.0, 1.0);
-	float f = mix(1.0, clamp(lf * cf / (lc * cc), 0.3, 2.0), s) * fd;
+	// Нижня межа 0.03, а не 0.3: найтемніші щілини між купинами й каменями — у 3–5 разів темніші за
+	// розмите запечене, і з межею 0.3 вони лягали сірими.
+	float f = mix(1.0, clamp(lf * cf / (lc * cc), 0.03, 2.0), s) * fd;
 	// Статична частина з рельєфом стискає розкид яскравості (pow(l, -0.45)): множник доходить у степені 0.55.
 	alb *= use_height ? pow(f, 0.55) : f;
 }
