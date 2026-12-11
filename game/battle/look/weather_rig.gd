@@ -85,9 +85,9 @@ func _init() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.shadow_enabled = true
-	# Дальні каскади тіні мають меншу роздільність і м'якший край; змішування між ними прибирає
-	# видимий шов: тінь чітка зблизька й трохи м'якша здалеку.
-	sun.directional_shadow_blend_splits = true
+	# Змішування каскадів тіні коштує на телефоні (Pixel 10 Pro XL, River z12) ~4,8 мс на кадр, а без нього
+	# кадри різняться з ним на рівні шуму знімка: шва між каскадами тінь юнітів і будинків не показує.
+	sun.directional_shadow_blend_splits = false
 	add_child(sun)
 	rain = MeshInstance3D.new()
 	rain.name = "Rain"
