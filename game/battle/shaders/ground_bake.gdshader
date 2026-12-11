@@ -91,11 +91,15 @@ void fragment() {
 			} else {
 				s *= 1.0 - plough_a;
 			}
-			if (road_cov > 0.5) {
+			// Під ґрунтівкою з рідким тілом (трава між коліями) видно більше покриття, ніж текстури дороги:
+			// тоді деталь бере покриття з тим, що від нього лишилось.
+			float road_s = road_cov * road_tex_k;
+			float ground_s = s * (1.0 - road_s);
+			if (road_cov > 0.5 && road_s >= ground_s) {
 				code = road_layer[road_t1];
-				s = road_cov;
+				s = road_s;
 			} else {
-				s *= 1.0 - road_cov;
+				s = ground_s;
 			}
 			s *= 1.0 - pool;
 			COLOR = vec4(float(code) / 255.0, s, stone_amt, bank_amt);
