@@ -589,6 +589,8 @@
 		// схилом і висотою, а не за клітинкою.
 		float rock_dbg = 0.0;
 		float rock_k = 0.0;
+		// Частка крутого схилу з камінцями (запікання пише її для камінців у кадрі).
+		float stone_amt = 0.0;
 		float bar_w = 0.0;
 		float bank_amt = 0.0;
 		if (use_height) {
@@ -614,53 +616,11 @@
 			// далі трава й болото зберігають власну нормаль і деталь, хоч маска близькості води ширша.
 			float run_b = max(world_pos.y - water_level, 0.0) / 0.125 / max(slope_tan, 0.05);
 			bank_amt *= 1.0 - smoothstep(1.0, 2.4, run_b);
+			stone_amt = slope_amt;
 			if (slope_amt > 0.01) {
-				// Камінці 10–40 см, а не плити: висота фото пагорба (stone_sample) вирішує, де камінь
-				// визирає з трави, повільне поле rs лише густішає їх на крутішому схилі. Брили й
-				// виходи скелі більші за ~0.4 м — 3D-пропи, не текстура.
-				vec3 ra; vec2 rn; float rh;
-				stone_sample(p, dpx, dpy, true, ra, rn, rh);
-				float grass_bite = smoothstep(0.5, 0.8, vnoise(p * 14.0 + 5.3));
-				float rs = slope_amt * 0.35 + 0.5 * (fbm(p * 1.6 + 71.0) - 0.5);
-				float rx = rs + (rh - 0.5) * STONE_H - 0.3 * grass_bite;
-				rock_k = smoothstep(0.45, 0.58, rx);
-				// Камінь лежить у землі: кільце ~0.2–0.3 м на 30 % темніше там, де висота трохи нижча
-				// за поріг (підніжжя), а на сонці ще й тінь — той самий камінь, зсунутий від сонця.
-				float ring = smoothstep(0.3, 0.45, rx) * (1.0 - rock_k) * (1.0 - 0.6 * grass_bite);
-				// Мокрий камінь: темна вузька кромка 1–2 px, де камінь входить у ґрунт.
-				float rim_w = dry_season ? 0.0 : smoothstep(0.4, 0.45, rx) * (1.0 - rock_k);
-				float shadow = 0.0;
-				float h2;
-				// Висота каменя ~0.1 м (2–3 px на z6) у бік сонця: дає світлий і тіньовий бік, а на сонці —
-				// ще й тінь (точка в тіні, якщо камінь між нею й сонцем).
-				vec2 so = normalize(sun_dir.xz + vec2(1e-4)) * (0.1 / METRES_PER_TILE);
-				vec3 a2; vec2 n2;
-				stone_sample(p + so, dpx, dpy, false, a2, n2, h2);
-				if (dry_season) {
-					shadow = 1.5 * smoothstep(0.45, 0.58, rs + (h2 - 0.5) * STONE_H) * (1.0 - rock_k);
-				}
-				// Тон каменю — відтінок ґрунту під ним (не синювато-сірий фото): камінь із того ж
-				// схилу, лише трохи світліший. Усередині каменя яскравість гуляє ±20 % за власним
-				// світлотінням фото, а нормаль фото проти сонця дає освітлений і тіньовий бік (±30 %);
-				// на сонці освітлений бік тепліший, тіньовий — холодніший.
-				vec3 lw3 = vec3(0.299, 0.587, 0.114);
-				float pm = max(dot(SRGB_IN(textureLod(albedo_array, vec3(0.5, 0.5, float(HILL)), 14.0)).rgb, lw3), 1e-3);
-				float gl = max(dot(alb, lw3), 1e-3);
-				float shade_in = clamp(dot(ra, lw3) / pm, 0.8, 1.2);
-				vec3 sn = slope_to_world(rn * 2.0);
-				float ndl = clamp((dot(sn, sun_dir) - sun_dir.y) * 3.0, -1.0, 1.0);
-				// Бік каменя — з висоти: нижче до сонця — бік до сонця. Нормаль фото на 2–3 px каменя вже
-				// розмита мипами й світлотіні не дає.
-				ndl = clamp(ndl + (rh - h2) * STONE_H * 8.0, -1.0, 1.0);
-				// Відтінок ґрунту приглушений (на траві камінь інакше став би зеленим); під хмарами — менше:
-				// холодне небо робить нейтральний сірий синюватим поряд із теплим ґрунтом. Мокрий камінь:
-				// освітлений бік ~1.3 ґрунту, тіньовий ~0.65, буруватий — темні рівні цятки читались синіми.
-				vec3 sc = mix(vec3(gl), alb, dry_season ? 0.45 : 0.6) * (dry_season ? 1.12 : 1.0) * shade_in
-						* (1.0 + 0.4 * ndl);
-				sc *= dry_season ? mix(vec3(0.93, 0.96, 1.05), vec3(1.06, 1.0, 0.9), 0.5 + 0.5 * ndl) : vec3(1.03, 1.0, 0.93);
-				alb = mix(alb * (1.0 - 0.3 * max(ring, shadow)) * (1.0 - 0.5 * rim_w), sc, rock_k);
-				// Нормаль каменю з фото (×2): освітлений і тіньовий бік кожного каменя.
-				nxy = mix(nxy, rn * (dry_season ? 2.0 : 1.6), rock_k);
+#ifndef GROUND_BAKE
+				rock_k = slope_stones(p, dpx, dpy, slope_amt, alb, nxy);
+#endif
 			}
 			if (bank_amt > 0.01) {
 				vec3 ba; vec2 bn; float bh; float bc;

@@ -148,3 +148,17 @@ func test_shade_and_specular_are_shared_functions() -> void:
 		for fn: String in files[f]:
 			assert_true(code.contains(fn), "%s бере %s" % [f, fn])
 		assert_false(code.contains("mix(1.0, 9.0, smoothstep(0.18, 0.4, slope_tan))"), f + ": без копії світло-тіні")
+
+
+## Камінці схилу дрібніші за тексель запеченого, тож їх малює кадр тим самим тілом, що й повна земля, а
+## не копія і не шар деталі.
+func test_slope_stones_are_drawn_per_frame_by_the_shared_function() -> void:
+	var lib: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_lib.gdshaderinc")
+	assert_true(lib.contains("float slope_stones("))
+	var stat: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_static.gdshaderinc")
+	assert_true(stat.contains("slope_stones("))
+	var baked: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_baked.gdshader")
+	assert_true(baked.contains("slope_stones("))
+	for f in ["ground_bake.gdshader", "ground_baked.gdshader"]:
+		var code: String = FileAccess.get_file_as_string("res://game/battle/shaders/" + f)
+		assert_false(code.contains("STONE_CODE"), f + ": камінь — не шар деталі")

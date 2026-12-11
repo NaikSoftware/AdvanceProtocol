@@ -1,7 +1,8 @@
 // Земля з запеченого (GroundBake): статичну частину ground.gdshader (покриття, дороги, рельєф, маски
 // калюж) один раз пораховано в текстури, тож у кадрі лишається вибірка з них і те, що йде за часом,
 // камерою чи глядачем, — тими самими тілами, що й у повному шейдері: брижа й бризки дощу, відбиття неба,
-// шрами під маскою `seen` (§3.5), тінь хмар, імла кільця, а біля камери — деталь, якої запікання не тримає.
+// шрами під маскою `seen` (§3.5), тінь хмар, імла кільця, а також дрібне, чого запікання не тримає на
+// кроці свого текселя: деталь домінантного шару й каміння крутого схилу.
 shader_type spatial;
 render_mode blend_mix, cull_back;
 
@@ -17,8 +18,9 @@ uniform sampler2D bake_normal : filter_linear_mipmap_anisotropic, repeat_disable
 uniform sampler2D bake_mask : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool bake_has_mask = false;
 // Шар деталі біля камери (код шару в R, його частка в G) — без мипмап і без змішування сусідів: код не
-// можна усереднювати.
+// можна усереднювати. B, A — частки крутого схилу й берега: їх та сама текстура дає з лінійним фільтром.
 uniform sampler2D bake_detail : filter_nearest, repeat_disable;
+uniform sampler2D bake_detail_lin : filter_linear, repeat_disable;
 uniform bool bake_has_detail = false;
 // Текселів запеченого на клітинку.
 uniform float bake_px = 48.0;
@@ -26,20 +28,22 @@ uniform float bake_px = 48.0;
 uniform vec2 bake_origin;
 uniform vec2 bake_size = vec2(1.0);
 
-const int STONE_CODE = 16;
 const int ROT_FLAG = 32;
-const float BAKE_BLUR = 1.6;
+// Розмиття запеченого, у текселях, для осей екрана: 0.6 там, де піксель більший за два текселі (мип
+// запеченого розмиває мало понад сам піксель), 1.1 — піксель на тексель, 1.6 — від 2,5 пікселя на тексель
+// (білінійне збільшення).
+vec2 bake_blur(vec2 dpx, vec2 dpy) {
+	vec2 ppt = 1.0 / (bake_px * max(vec2(length(dpx), length(dpy)), vec2(1e-6)));
+	return 0.6 + 0.5 * smoothstep(vec2(0.4), vec2(1.0), ppt) + 0.5 * smoothstep(vec2(1.0), vec2(2.5), ppt);
+}
 
 // Шар `code` біля камери поверх запеченого. Запечене бере макро-фото шару з кроком свого текселя
 // (1/bake_px клітинки) і без деталі (detail_fade = 0), а повний шейдер — з кроком пікселя екрана і з
 // деталлю. Тут ті самі вибірки, що й у sample_layer, дають відношення яскравості й каверни (западини
 // з висоти фото й деталі: борозни ріллі, грудки, щілини між камінням) до запеченого; колір лишається
-// запеченим. `s` — частка шару в пікселі, `finer` — наскільки піксель дрібніший за тексель запеченого.
-// Без POM: зсув паралакса тут не рахується. Камінь схилу (STONE_CODE) — уже в запеченому.
-void near_layer(int code, float s, float finer, float dfade, vec2 p, vec2 dpx, vec2 dpy, inout vec3 alb, inout vec2 nxy) {
-	if (code >= STONE_CODE && code < ROT_FLAG) {
-		return;
-	}
+// запеченим. `s` — частка шару в пікселі, `dfade` — згасання деталі з відстанню.
+// Без POM: зсув паралакса тут не рахується.
+void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inout vec3 alb, inout vec2 nxy) {
 	bool rot = code >= ROT_FLAG;
 	int layer = code % ROT_FLAG;
 	if (rot) {
@@ -53,11 +57,13 @@ void near_layer(int code, float s, float finer, float dfade, vec2 p, vec2 dpx, v
 	vec2 muv = p / mt;
 	vec2 mdx = dpx / mt;
 	vec2 mdy = dpy / mt;
-	// Слід текселя запеченого: вибірка не дрібніша за BAKE_BLUR текселя в жодному напрямку — тексель
-	// запеченого сам точкова вибірка, а збільшений білінійно розмиває ~на два.
-	float bt = BAKE_BLUR / (bake_px * mt);
-	vec2 cdx = mdx * max(1.0, bt / max(length(mdx), 1e-6));
-	vec2 cdy = mdy * max(1.0, bt / max(length(mdy), 1e-6));
+	// Слід вибірки запеченого: тексель сам фільтрована вибірка фото, а екран бере його ще раз (з мипа чи
+	// білінійно), тож розмиття складається з обох — у квадратурі. Збільшений тексель (кілька пікселів на
+	// тексель) білінійне розмиває сильніше, ніж мип зменшеного, тож частка від запікання росте з кількістю
+	// пікселів на тексель уздовж кожної осі.
+	vec2 bt = bake_blur(dpx, dpy) / (bake_px * mt);
+	vec2 cdx = mdx * sqrt(1.0 + bt.x * bt.x / max(dot(mdx, mdx), 1e-12));
+	vec2 cdy = mdy * sqrt(1.0 + bt.y * bt.y / max(dot(mdy, mdy), 1e-12));
 	vec2 id[3];
 	vec3 w;
 	hex_grid(muv, id, w);
@@ -74,12 +80,10 @@ void near_layer(int code, float s, float finer, float dfade, vec2 p, vec2 dpx, v
 		vec4 mv = textureLod(macro_array, vec3(0.5, 0.5, c.z), 14.0);
 		mm += w[i] * mv;
 		coarse += w[i] * (textureGrad(macro_array, c, r * cdx, r * cdy) - mv);
-		if (finer > 0.01) {
-			fine += w[i] * (textureGrad(macro_array, c, r * mdx, r * mdy) - mv);
-		}
+		fine += w[i] * (textureGrad(macro_array, c, r * mdx, r * mdy) - mv);
 	}
 	vec4 mc = clamp(mm + coarse * inv_n, 0.0, 1.0);
-	vec4 mf = mix(mc, clamp(mm + fine * inv_n, 0.0, 1.0), finer);
+	vec4 mf = clamp(mm + fine * inv_n, 0.0, 1.0);
 	float lc = max(dot(mc.rgb, lw), 0.01);
 	float lf = dot(mf.rgb, lw);
 	float hf = mf.a;
@@ -202,17 +206,27 @@ void fragment() {
 		float detail_fade = 1.0 - smoothstep(detail_fade_start, detail_fade_end, cam_dist);
 		// Наскільки піксель екрана дрібніший за тексель запеченого: на z12 це ще ~0.9 посередині кадру,
 		// хоч деталь там уже згасла.
-		float finer = smoothstep(1.0, 2.0, 1.0 / (bake_px * max(max(length(dpx), length(dpy)), 1e-6)));
-		if (bake_has_detail && (detail_fade > 0.01 || finer > 0.01)) {
+		float rock_k = 0.0;
+		if (bake_has_detail) {
 			vec2 dt = texture(bake_detail, buv).rg;
-			near_layer(int(dt.r * 255.0 + 0.5), dt.g, finer, detail_fade, p, dpx, dpy, alb, nxy);
+			// Схил і берег у запеченому мають сплощену нормаль; деталь і камінці кладуться на несплощену,
+			// а тоді сплощуються разом, як у повному шейдері.
+			vec2 sb = texture(bake_detail_lin, buv).ba;
+			float flat_k = 1.0 - 0.8 * max(sb.x, sb.y);
+			nxy /= max(flat_k, 0.2);
+			near_layer(int(dt.r * 255.0 + 0.5), dt.g, detail_fade, p, dpx, dpy, alb, nxy);
+			if (sb.x > 0.01) {
+				rock_k = slope_stones(p, dpx, dpy, sb.x, alb, nxy);
+			}
+			nxy *= 1.0 - 0.8 * max(sb.x * (1.0 - rock_k), sb.y);
 		}
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
 #include "res://game/battle/shaders/ground_tail.gdshaderinc"
 		ALBEDO = alb;
 		EMISSION = refl * sky_reflection_gain * fx_sky_reflection;
-		ROUGHNESS = rough;
-		SPECULAR = spec * (1.0 - 0.8 * scar_dark);
+		// Камінь матовий і без дзеркала, як у повному шейдері.
+		ROUGHNESS = mix(rough, 1.0, rock_k);
+		SPECULAR = spec * (1.0 - 0.8 * scar_dark) * (1.0 - 0.8 * rock_k);
 		NORMAL_MAP = vec3(nxy * 0.5 + 0.5, 1.0);
 	}
 }

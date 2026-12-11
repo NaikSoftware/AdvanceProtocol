@@ -19,8 +19,8 @@ const CHUNK: int = 1024
 ## 1080 px) запечене вже не розмите, ближче різкість дає деталь біля камери.
 const PX_MAX: int = 64
 ## Стеля текселів на шар: світ River з кільцем (50×46 клітинок) бере 48 текселів на клітинку. Три шари
-## RGBA8 з мипмапами (~27 МБ кожен) і шар деталі RG8 без мипмап (~10 МБ) — ~91 МБ на River; без
-## калюж і багна (суха карта) шару масок нема — ~64 МБ. Більша карта отримує меншу щільність, а не
+## RGBA8 з мипмапами (~27 МБ кожен) і шар деталі RGBA8 без мипмап (~20 МБ) — ~101 МБ на River; без
+## калюж і багна (суха карта) шару масок нема — ~74 МБ. Більша карта отримує меншу щільність, а не
 ## більше пам'яті.
 const TEXEL_CAP: int = 5_500_000
 ## Найбільша сторона текстури, яку беруть усі цільові GPU.
@@ -162,10 +162,8 @@ static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector
 		if not ok:
 			break
 		var tm: int = Time.get_ticks_msec()
-		if pass_i == 3:
-			# Код шару не змішується, тож мипмап нема; двох каналів досить.
-			img.convert(Image.FORMAT_RG8)
-		else:
+		# Код шару не змішується, тож у шару деталі мипмап нема.
+		if pass_i != 3:
 			img.generate_mipmaps()
 		if pass_i == 3 and not with_mask:
 			out.append(null)
@@ -190,6 +188,7 @@ static func baked_material(full: ShaderMaterial, tex: Array, origin: Vector2, wo
 	mat.set_shader_parameter("bake_mask", tex[2])
 	mat.set_shader_parameter("bake_has_mask", tex[2] != null)
 	mat.set_shader_parameter("bake_detail", tex[3])
+	mat.set_shader_parameter("bake_detail_lin", tex[3])
 	mat.set_shader_parameter("bake_has_detail", true)
 	mat.set_shader_parameter("bake_px", float(tex[0].get_width()) / float(world.x))
 	mat.set_shader_parameter("bake_origin", origin)
