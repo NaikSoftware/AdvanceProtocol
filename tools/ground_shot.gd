@@ -5,7 +5,8 @@ extends Node
 ##       <out_dir> <map> <zoom,zoom,...> [--mode full|baked] [--tag name] [--cell x,y] [--set key=value]...
 ## Кадр <out_dir>/<map>_<tag>_z<zoom>.png знімається на сталому номері кадру процесу (FRAME_AT + крок
 ## на зум), тож TIME і fog_time у кадрах різних прогонів однакові, хоч скільки кадрів забрало запікання.
-## --set name=value — параметр матеріалу землі (float), для дослідів.
+## --set name=value — параметр матеріалу землі (float), --global name=value — глобальний uniform (float),
+## для дослідів (перемикачі ефектів fx_*).
 ## У лог: GROUNDSHOT mode=<активний шейдер> bake_ms=<час запікання> і GROUNDSHOT frame <файл>.
 ## Змінна середовища GROUNDSHOT_DUMP=1 у режимі baked ще й пише запечені текстури: <map>_bake<i>.png.
 
@@ -53,6 +54,9 @@ func _ready() -> void:
 			if t != null:
 				t.get_image().save_png("%s/%s_bake%d.png" % [out, map, i])
 	for i in a.size():
+		if a[i] == "--global" and i + 1 < a.size():
+			var gv: PackedStringArray = a[i + 1].split("=")
+			RenderingServer.global_shader_parameter_set(StringName(gv[0]), float(gv[1]))
 		if a[i] == "--set" and i + 1 < a.size():
 			var kv: PackedStringArray = a[i + 1].split("=")
 			(ground.material_override as ShaderMaterial).set_shader_parameter(kv[0], float(kv[1]))
