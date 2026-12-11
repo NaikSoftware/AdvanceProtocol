@@ -139,8 +139,12 @@ uniform float detail_fade_end = 16.0;
 // Сила модуляції яскравості деталлю навколо середнього (1 = на повну амплітуду текстури).
 uniform float detail_gain = 0.8;
 // Запікання (canvas_item без HDR 2D) не переводить текстури з `source_color` у лінійне світло, тож фото шарів
-// там переводяться вручну; у просторовому шейдері це робить сама вибірка.
-#ifdef GROUND_BAKE
+// там переводяться вручну; у просторовому шейдері Mobile це робить сама вибірка. gl_compatibility не переводить
+// і в просторовому, тож повний шейдер там рахує з фото як є — і запікання теж (BAKE_RAW).
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#define BAKE_RAW
+#endif
+#if defined(GROUND_BAKE) && !defined(BAKE_RAW)
 vec4 srgb_in(vec4 c) {
 	vec3 x = clamp(c.rgb, 0.0, 1.0);
 	return vec4(mix(x / 12.92, pow((x + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), x)), c.a);

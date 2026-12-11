@@ -69,7 +69,12 @@ void fragment() {
 #include "res://game/battle/shaders/ground_static.gdshaderinc"
 #include "res://game/battle/shaders/ground_static_b.gdshaderinc"
 		if (bake_pass == 0) {
+#ifdef BAKE_RAW
+			// gl_compatibility не переводить `source_color` і при читанні запеченого: альбедо пишеться як є.
+			COLOR = vec4(alb, mix(rough, 1.0, rock_dbg));
+#else
 			COLOR = vec4(linear_to_srgb(alb), mix(rough, 1.0, rock_dbg));
+#endif
 		} else if (bake_pass == 1) {
 			float spec = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg);
 			COLOR = vec4(clamp(nxy * 0.25 + 0.5, 0.0, 1.0), spec * 2.0, mx / 0.12);
