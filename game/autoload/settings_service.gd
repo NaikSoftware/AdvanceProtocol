@@ -17,9 +17,9 @@ enum Preset { CUSTOM = -1, LOW, MEDIUM, HIGH }
 ## Роздільність 3D (частка екрана). На телефоні 0.75 економить ~35 % часу GPU бою, 0.5 — ~60 %.
 const RENDER_SCALES: Array[float] = [0.5, 0.75, 1.0]
 const FPS_CAPS: Array[int] = [60, 90, 120]
-## Розмір атласу тіні сонця для LOW і HIGH. Якість м'якого фільтра не міняємо: її зміна наживо
-## коштувала на телефоні +78 мс на кадр.
-const SHADOW_ATLAS: Array[int] = [0, 2048, 4096]
+## Якість м'якого фільтра тіні не міняємо: її зміна наживо коштувала на телефоні +78 мс на кадр.
+## Повні тіні (HIGH) — атлас, який проєкт уже дає цьому пристрою, прості (LOW) — удвічі менший.
+const _SHADOW_SIZE_SETTING: String = "rendering/lights_and_shadows/directional_shadow/size"
 const _MSAA_MODES: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 ## Набори: [render_scale, msaa, shadows, ефекти]. HIGH — вигляд гри без налаштувань.
 const PRESETS: Array[Array] = [
@@ -47,6 +47,8 @@ var fx_cloud_shadows: bool = true
 ## Лічильник кадрів у куті кожного екрана.
 var show_fps: bool = false
 
+## Атлас тіні сонця без налаштувань (на Mobile 2048, на ПК 4096): «Повні» тіні не важчі за гру без них.
+var shadow_atlas_base: int = int(ProjectSettings.get_setting_with_override(_SHADOW_SIZE_SETTING))
 ## Куди йдуть значення графіки; тести підміняють, щоб перевірити точні значення без рушія.
 var sink: Callable = _apply_to_engine
 var _fps_counter: CanvasLayer = null
@@ -131,7 +133,7 @@ func graphics() -> Dictionary:
 		"scaling_3d_scale": render_scale,
 		"msaa_3d": _MSAA_MODES[msaa],
 		"sun_shadows": shadows != Shadows.OFF,
-		"shadow_atlas": SHADOW_ATLAS[shadows],
+		"shadow_atlas": shadow_atlas(),
 		"max_fps": fps_cap,
 		"fx_sky_reflection": 1.0 if fx_sky_reflection else 0.0,
 		"fx_rain_ripples": 1.0 if fx_rain_ripples else 0.0,
@@ -143,6 +145,16 @@ func graphics() -> Dictionary:
 func apply_graphics() -> void:
 	sink.call(graphics())
 	graphics_applied.emit()
+
+
+## Розмір атласу тіні сонця для вибраних тіней; 0 — тіней нема.
+func shadow_atlas() -> int:
+	match shadows:
+		Shadows.HIGH:
+			return shadow_atlas_base
+		Shadows.LOW:
+			return shadow_atlas_base / 2
+	return 0
 
 
 ## Лічильник кадрів (створюється, коли його вперше ввімкнено).

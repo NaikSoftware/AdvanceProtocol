@@ -176,6 +176,7 @@ func test_apply_sends_exact_engine_values() -> void:
 	var s: Node = autofree(SettingsScript.new())
 	var got: Array[Dictionary] = []
 	s.sink = func(g: Dictionary) -> void: got.append(g)
+	s.shadow_atlas_base = 2048
 	s.render_scale = 0.75
 	s.msaa = SettingsScript.Msaa.OFF
 	s.shadows = SettingsScript.Shadows.LOW
@@ -190,7 +191,7 @@ func test_apply_sends_exact_engine_values() -> void:
 		"scaling_3d_scale": 0.75,
 		"msaa_3d": Viewport.MSAA_DISABLED,
 		"sun_shadows": true,
-		"shadow_atlas": 2048,
+		"shadow_atlas": 1024,
 		"max_fps": 90,
 		"fx_sky_reflection": 0.0,
 		"fx_rain_ripples": 1.0,
@@ -203,12 +204,13 @@ func test_apply_high_and_shadows_off() -> void:
 	var s: Node = autofree(SettingsScript.new())
 	var got: Array[Dictionary] = []
 	s.sink = func(g: Dictionary) -> void: got.append(g)
+	s.shadow_atlas_base = 2048
 	s.set_preset(SettingsScript.Preset.HIGH)
 	s.apply_graphics()
 	assert_eq(got[0]["scaling_3d_scale"], 1.0)
 	assert_eq(got[0]["msaa_3d"], Viewport.MSAA_2X)
 	assert_eq(got[0]["sun_shadows"], true)
-	assert_eq(got[0]["shadow_atlas"], 4096)
+	assert_eq(got[0]["shadow_atlas"], 2048, "повні тіні — атлас, який проєкт уже дає цьому пристрою")
 	s.shadows = SettingsScript.Shadows.OFF
 	s.msaa = SettingsScript.Msaa.X4
 	s.apply_graphics()
@@ -248,3 +250,10 @@ func test_fps_counter_follows_setting() -> void:
 	s.show_fps = false
 	s.apply_graphics()
 	assert_false(s.fps_counter().visible)
+
+
+## Повні тіні — розмір атласу з налаштувань проєкту для цього пристрою (на Mobile 2048), а не стала:
+## інакше «Висока» на телефоні важча за гру без налаштувань.
+func test_shadow_atlas_follows_the_project_setting() -> void:
+	var s: Node = autofree(SettingsScript.new())
+	assert_eq(s.shadow_atlas_base, ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/size"))

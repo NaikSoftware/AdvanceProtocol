@@ -77,7 +77,9 @@ func _restore_graphics() -> void:
 	SettingsService.sink = _sink_before
 	SettingsService.render_scale = _graphics_before["scaling_3d_scale"]
 	SettingsService.msaa = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X].find(_graphics_before["msaa_3d"])
-	SettingsService.shadows = SettingsService.SHADOW_ATLAS.find(_graphics_before["shadow_atlas"]) if _graphics_before["sun_shadows"] else SettingsService.Shadows.OFF
+	var atlas: int = _graphics_before["shadow_atlas"]
+	SettingsService.shadows = SettingsService.Shadows.OFF if not _graphics_before["sun_shadows"] \
+			else (SettingsService.Shadows.HIGH if atlas == SettingsService.shadow_atlas_base else SettingsService.Shadows.LOW)
 	SettingsService.fps_cap = _graphics_before["max_fps"]
 	SettingsService.fx_sky_reflection = _graphics_before["fx_sky_reflection"] > 0.0
 	SettingsService.fx_rain_ripples = _graphics_before["fx_rain_ripples"] > 0.0
