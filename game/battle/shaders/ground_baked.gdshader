@@ -2,7 +2,7 @@
 // калюж) один раз пораховано в текстури, тож у кадрі лишається вибірка з них і те, що йде за часом,
 // камерою чи глядачем, — тими самими тілами, що й у повному шейдері: брижа й бризки дощу, відбиття неба,
 // шрами під маскою `seen` (§3.5), тінь хмар, імла кільця, а також дрібне, чого запікання не тримає на
-// кроці свого текселя: деталь домінантного шару й каміння крутого схилу.
+// кроці свого текселя: деталь домінантного шару, каміння крутого схилу й край дороги.
 shader_type spatial;
 render_mode blend_mix, cull_back;
 
@@ -130,6 +130,63 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 	alb *= use_height ? pow(f, 0.55) : f;
 }
 
+// Край дороги на кроці пікселя: у запеченому він розмитий на ~1–2 текселі (17 см), а в повному асфальт
+// переходить у траву за ~0.2 м, і за ним іде гравійне узбіччя ~0.1 м з чітким зовнішнім краєм. Тут та сама
+// модель краю (road_edge_distance, узбіччя як у ground_static) рахується двічі — на кроці екрана й розмита,
+// як у запеченому, — і до пікселя додається різниця. Кольори дороги й трави беруться із запеченого за краєм
+// по обидва боки, тож власна фактура пікселя лишається. Кінці асфальту (зубці, уламки) — у запеченому як є.
+vec3 road_edge_fix(vec2 p, vec2 buv, vec2 bdx, vec2 bdy, vec2 dpx, vec2 dpy) {
+	vec3 rf = road_sample(p);
+	if (abs(rf.x) > 1.2) {
+		return vec3(0.0);
+	}
+	vec2 tsz = vec2(textureSize(road_type, 0));
+	vec4 rt = textureLod(road_type, ((p - map_origin + 0.5) * road_px) / tsz, 0.0);
+	rt.g += rt.b;
+	rt.b = 0.0;
+	if (rt.r > 0.001 && rt.r < 0.999) {
+		// Біля справжнього кінця асфальту (зубці, уламки) край лишається запеченим.
+		for (int ei = 0; ei < asphalt_end_count && ei < 16; ei++) {
+			if (distance(p, asphalt_ends[ei].xy) < 2.0) {
+				return vec3(0.0);
+			}
+		}
+		rt = asphalt_cut(rt, asphalt_edge(rt, 0.0, 0.0), 0.0);
+	}
+	float de = road_edge_distance(p, rf, rt);
+	float soft = road_edge_soft(rt);
+	vec2 bb = bake_blur(dpx, dpy) * (METRES_PER_TILE / bake_px);
+	float blur = 0.5 * length(bb);
+	float sb = sqrt(soft * soft + blur * blur);
+	float c_s = 1.0 - smoothstep(-soft, soft, de);
+	float c_b = 1.0 - smoothstep(-sb, sb, de);
+	// Узбіччя асфальту: смуга 0–0.1 м за краєм.
+	float side = rf.y >= 0.0 ? 1.0 : 0.0;
+	float sh_edge = 0.105 + 0.04 * (vnoise(vec2(rf.z * 0.9, side * 11.0)) - 0.5);
+	float w_s = rt.r * step(0.0, de) * (1.0 - smoothstep(sh_edge - 0.015, sh_edge + 0.015, de)) * (1.0 - c_s) * (0.85 + 0.15 * vnoise(p * 17.0));
+	float sw = sqrt(0.015 * 0.015 + blur * blur);
+	float w_b = rt.r * (smoothstep(-sw, sw, de) - smoothstep(sh_edge - sw, sh_edge + sw, de)) * (1.0 - c_b) * 0.925;
+	if (abs(c_s - c_b) < 0.004 && abs(w_s - w_b) < 0.004) {
+		return vec3(0.0);
+	}
+	// Напрям від дороги — похідна відстані до краю.
+	float e = 0.02;
+	vec2 g = vec2(road_sample(p + vec2(e, 0.0)).x - rf.x, road_sample(p + vec2(0.0, e)).x - rf.x);
+	vec2 n = g / max(length(g), 1e-5);
+	vec2 pr = p + n * ((-sb - 0.25 - de) / METRES_PER_TILE);
+	vec2 pg = p + n * ((sh_edge * rt.r + sb + 0.25 - de) / METRES_PER_TILE);
+	vec3 road_c = textureGrad(bake_albedo, (pr - bake_origin) / bake_size, bdx, bdy).rgb;
+	vec3 side_c = textureGrad(bake_albedo, (pg - bake_origin) / bake_size, bdx, bdy).rgb;
+	// Гравій узбіччя — тон асфальту до його затемнення (road_mul), з дрібним зерном, після стиснення
+	// яскравості (степінь 0.55).
+	float wet = clamp(weather_wetness, 0.0, 1.0);
+	vec3 sh_c = road_c / mix(PAVED_DRY_K, PAVED_WET_K, wet);
+	float grain = pow((0.7 + 0.6 * vnoise(p * 20.0)) * (0.85 + 0.3 * vnoise(p * 90.0)), 0.55);
+	vec3 m_s = mix(mix(side_c, road_c, c_s), sh_c * grain, w_s);
+	vec3 m_b = mix(mix(side_c, road_c, c_b), sh_c, w_b);
+	return m_s - m_b;
+}
+
 void vertex() {
 	height_q = VERTEX.xz;
 	if (use_height) {
@@ -219,6 +276,9 @@ void fragment() {
 				rock_k = slope_stones(p, dpx, dpy, sb.x, alb, nxy);
 			}
 			nxy *= 1.0 - 0.8 * max(sb.x * (1.0 - rock_k), sb.y);
+		}
+		if (has_roads) {
+			alb += road_edge_fix(p, buv, bdx, bdy, dpx, dpy);
 		}
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
 #include "res://game/battle/shaders/ground_tail.gdshaderinc"

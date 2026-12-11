@@ -162,3 +162,17 @@ func test_slope_stones_are_drawn_per_frame_by_the_shared_function() -> void:
 	for f in ["ground_bake.gdshader", "ground_baked.gdshader"]:
 		var code: String = FileAccess.get_file_as_string("res://game/battle/shaders/" + f)
 		assert_false(code.contains("STONE_CODE"), f + ": камінь — не шар деталі")
+
+
+## Край дороги запечене розмиває на тексель, тож кадр рахує його знову — тим самим тілом відстані до краю,
+## що й повна земля, без копії.
+func test_road_edge_is_redrawn_with_the_shared_edge_model() -> void:
+	var lib: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_lib.gdshaderinc")
+	for fn in ["float road_edge_distance(", "float road_edge_soft(", "float asphalt_edge(", "vec4 asphalt_cut("]:
+		assert_true(lib.contains(fn), fn)
+	var stat: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_static.gdshaderinc")
+	var baked: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_baked.gdshader")
+	for fn in ["road_edge_distance(", "road_edge_soft(", "asphalt_cut("]:
+		assert_true(stat.contains(fn), "ground_static бере " + fn)
+		assert_true(baked.contains(fn), "ground_baked бере " + fn)
+	assert_false(stat.contains("float e_bite ="), "ground_static: без копії краю дороги")

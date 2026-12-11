@@ -100,27 +100,15 @@
 					float tooth = mix(mix(0.2, 0.7, tn), mix(0.1, 0.45, tn), gravel_k);
 					float jag = tooth * (2.0 * (vnoise(p * 7.0 + 71.0) - 0.5) + (vnoise(p * 17.0 + 5.0) - 0.5))
 							+ 0.12 * (vnoise(p * 40.0 + 3.0) - 0.5);
-					asph_se = (0.5 - rt.r) * 1.8 + jag * 4.0 * rt.r * (1.0 - rt.r) * end_k;
-					float apv = 1.0 - smoothstep(-0.05, 0.05, asph_se);
+					asph_se = asphalt_edge(rt, jag, end_k);
 					// Уламки: дрібні шматки асфальту за краєм, на 0.05–0.45 м у ґрунт. Лише в зоні перепаду,
 					// тож бічні краї дороги їх не мають.
 					float bits = step(0.68, vnoise(p * 26.0 + 19.0)) * step(0.0, asph_se) * (1.0 - smoothstep(0.05, 0.45, asph_se)) * (1.0 - gravel_k) * end_k;
-					apv = max(apv, 0.85 * bits);
-					rt.gb = rt.gb / max(1.0 - rt.r, 1e-4) * (1.0 - apv);
-					rt.r = apv;
+					rt = asphalt_cut(rt, asph_se, bits);
 				}
 				float side = rf.y >= 0.0 ? 1.0 : 0.0;
-				// Край у координатах дороги (u і бік): ґрунтівка ±0.3 м із виступами трави 0.3–0.8
-				// м кожні 1–3 м, бруківка ±0.15 м, асфальт ±0.08 м. На розвилці (два u сходяться) —
-				// шум у світі.
-				float e_lo = (fbm(vec2(rf.z * 0.35, side * 31.0 + 2.0)) - 0.5) * 2.0;
-				float e_w = (fbm(p * 2.2 + 5.0) - 0.5) * 2.0;
-				float e_bite = smoothstep(0.55, 0.85, vnoise(vec2(rf.z * 0.55, side * 53.0 + 7.0)));
-				float amp = 0.08 * rt.r + 0.3 * rt.g + 0.15 * rt.b;
-				de = rf.x + mix(e_lo, e_w, rt.a) * amp + e_bite * (0.6 * rt.g + 0.12 * rt.b) * (1.0 - rt.a);
-				// Край 10–90 %: асфальт ~0.18 м, ґрунтівка ~0.45 м (smoothstep: 0.61 повної ширини)
-				// — ґрунтівка плавно переходить у траву, без різкої межі.
-				float soft = mix(0.15, 0.37, rt.g);
+				de = road_edge_distance(p, rf, rt);
+				float soft = road_edge_soft(rt);
 				road_cov = 1.0 - smoothstep(-soft, soft, de);
 				// Узбіччя 0.6–1.4 м: витоптана рідка трава з розсипаним ґрунтом.
 				float vw = mix(0.6, 1.4, vnoise(vec2(rf.z * 0.2, side * 17.0)));
