@@ -536,8 +536,8 @@
 			// Узбіччя — вузький (~0.3 м) суцільний гравій із зерном ~0.4 м і чітким зовнішнім краєм: напівпрозора
 			// смуга читалась асфальтом, крізь який видно траву, а широка гладка — бежевою стрічкою. Колір нейтрально-темний,
 			// нижчий за траву: тепла світла смужка вздовж краю (на gl_compatibility вона світилась помаранчевим) — це обвідка.
-			float shoulder = rt.r * step(0.0, de) * (1.0 - smoothstep(0.09, 0.12, de + 0.04 * (vnoise(vec2(u * 0.9, side * 11.0)) - 0.5)));
-			alb = mix(alb, gravel * vec3(0.62, 0.6, 0.57) * (0.7 + 0.6 * vnoise(p * 20.0)) * (0.85 + 0.3 * vnoise(p * 90.0)), shoulder * (1.0 - road_cov) * (0.85 + 0.15 * vnoise(p * 17.0)));
+			float shoulder = rt.r * step(0.0, de) * (1.0 - smoothstep(-0.015, 0.015, de - shoulder_edge(rf)));
+			alb = mix(alb, gravel * vec3(0.62, 0.6, 0.57) * shoulder_grain(p), shoulder * (1.0 - road_cov) * shoulder_cover(p));
 			nxy = mix(nxy, rn, road_cov);
 			rough = mix(rough, mix(0.9, 0.72, rt.r + rt.b), road_cov);
 		}

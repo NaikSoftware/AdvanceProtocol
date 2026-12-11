@@ -274,6 +274,21 @@ vec4 asphalt_cut(vec4 rt, float asph_se, float bits) {
 	return rt;
 }
 
+// Зовнішній край гравійного узбіччя асфальту, м від краю дороги (~0.1 м, хвилястий уздовж дороги).
+float shoulder_edge(vec3 rf) {
+	float side = rf.y >= 0.0 ? 1.0 : 0.0;
+	return 0.105 - 0.04 * (vnoise(vec2(rf.z * 0.9, side * 11.0)) - 0.5);
+}
+
+// Зерно гравію узбіччя (множник яскравості) і його покриття (частка, з якою гравій лягає на ґрунт).
+float shoulder_grain(vec2 p) {
+	return (0.7 + 0.6 * vnoise(p * 20.0)) * (0.85 + 0.3 * vnoise(p * 90.0));
+}
+
+float shoulder_cover(vec2 p) {
+	return 0.85 + 0.15 * vnoise(p * 17.0);
+}
+
 // Півширина краю дороги, м. Край 10–90 %: асфальт ~0.18 м, ґрунтівка ~0.45 м (smoothstep: 0.61 повної
 // ширини) — ґрунтівка плавно переходить у траву, без різкої межі.
 float road_edge_soft(vec4 rt) {

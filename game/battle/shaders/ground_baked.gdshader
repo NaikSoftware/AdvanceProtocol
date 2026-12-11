@@ -161,9 +161,8 @@ vec3 road_edge_fix(vec2 p, vec2 buv, vec2 bdx, vec2 bdy, vec2 dpx, vec2 dpy) {
 	float c_s = 1.0 - smoothstep(-soft, soft, de);
 	float c_b = 1.0 - smoothstep(-sb, sb, de);
 	// Узбіччя асфальту: смуга 0–0.1 м за краєм.
-	float side = rf.y >= 0.0 ? 1.0 : 0.0;
-	float sh_edge = 0.105 + 0.04 * (vnoise(vec2(rf.z * 0.9, side * 11.0)) - 0.5);
-	float w_s = rt.r * step(0.0, de) * (1.0 - smoothstep(sh_edge - 0.015, sh_edge + 0.015, de)) * (1.0 - c_s) * (0.85 + 0.15 * vnoise(p * 17.0));
+	float sh_edge = shoulder_edge(rf);
+	float w_s = rt.r * step(0.0, de) * (1.0 - smoothstep(-0.015, 0.015, de - sh_edge)) * (1.0 - c_s) * shoulder_cover(p);
 	float sw = sqrt(0.015 * 0.015 + blur * blur);
 	float w_b = rt.r * (smoothstep(-sw, sw, de) - smoothstep(sh_edge - sw, sh_edge + sw, de)) * (1.0 - c_b) * 0.925;
 	if (abs(c_s - c_b) < 0.004 && abs(w_s - w_b) < 0.004) {
@@ -181,7 +180,7 @@ vec3 road_edge_fix(vec2 p, vec2 buv, vec2 bdx, vec2 bdy, vec2 dpx, vec2 dpy) {
 	// яскравості (степінь 0.55).
 	float wet = clamp(weather_wetness, 0.0, 1.0);
 	vec3 sh_c = road_c / mix(PAVED_DRY_K, PAVED_WET_K, wet);
-	float grain = pow((0.7 + 0.6 * vnoise(p * 20.0)) * (0.85 + 0.3 * vnoise(p * 90.0)), 0.55);
+	float grain = pow(shoulder_grain(p), 0.55);
 	vec3 m_s = mix(mix(side_c, road_c, c_s), sh_c * grain, w_s);
 	vec3 m_b = mix(mix(side_c, road_c, c_b), sh_c, w_b);
 	return m_s - m_b;
@@ -278,7 +277,9 @@ void fragment() {
 			nxy *= 1.0 - 0.8 * max(sb.x * (1.0 - rock_k), sb.y);
 		}
 		if (has_roads) {
-			alb += road_edge_fix(p, buv, bdx, bdy, dpx, dpy);
+			// Під водою (міст, брід) дороги не видно — як у повному шейдері.
+			float dry = use_height ? smoothstep(-0.05, 0.25, (world_pos.y - water_level) / 0.125) : 1.0;
+			alb = max(alb + dry * road_edge_fix(p, buv, bdx, bdy, dpx, dpy), vec3(0.0));
 		}
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
 #include "res://game/battle/shaders/ground_tail.gdshaderinc"
