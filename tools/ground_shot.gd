@@ -59,6 +59,13 @@ func _ready() -> void:
 	print("GROUNDSHOT mode=%s shader=%s bake_ms=%d" % [mode, ((ground.material_override as ShaderMaterial).shader.resource_path.get_file()), bake_ms])
 	var rig: IsoCameraRig = _screen.get_node("%CameraRig")
 	rig.center_on(cell)
+	# Імла пливе за годинником реального часу (BoardView._tick_fog), не за кадром: без цього клуби імли
+	# в різних прогонах різні й засмічують порівняння.
+	var fog_clock: Timer = (_screen.get_node("%BoardView") as Node).get_node_or_null("FogClock")
+	if fog_clock != null:
+		fog_clock.stop()
+	BoardView.fog_time = 0.0
+	RenderingServer.global_shader_parameter_set(&"fog_time", 0.0)
 	for zi in zooms.size():
 		var z: float = float(zooms[zi])
 		rig.zoom_level = z
