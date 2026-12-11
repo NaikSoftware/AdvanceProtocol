@@ -177,3 +177,18 @@ func test_road_edge_is_redrawn_with_the_shared_edge_model() -> void:
 		assert_true(baked.contains(fn), "ground_baked бере " + fn)
 	assert_false(stat.contains("float e_bite ="), "ground_static: без копії краю дороги")
 	assert_false(baked.contains("vnoise(p * 17.0)"), "ground_baked: без копії узбіччя")
+
+
+## Колії, калюжі в них і обідки вужчі за три текселі запеченого, тож кадр рахує їх знову тими самими
+## тілами, що й повна земля, без копії.
+func test_ruts_are_redrawn_with_the_shared_rut_model() -> void:
+	var lib: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_lib.gdshaderinc")
+	for fn in ["void rut_shape(", "void rut_marks("]:
+		assert_true(lib.contains(fn), fn)
+	var stat: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_static.gdshaderinc")
+	var baked: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_baked.gdshader")
+	for fn in ["rut_shape(", "rut_marks("]:
+		assert_true(stat.contains(fn), "ground_static бере " + fn)
+		assert_true(baked.contains(fn), "ground_baked бере " + fn)
+	for code: String in [stat, baked]:
+		assert_false(code.contains("floor(u / RUT_CELL_M)"), "без копії калюж у коліях")

@@ -352,19 +352,10 @@
 			float av = abs(rf.y);
 			float side = rf.y >= 0.0 ? 1.0 : 0.0;
 			float u = rf.z;
-			// Колії йдуть крізь розвилку майже до її середини (гаснуть лише в глибині
-			// заокруглення). Глухий кінець лінії RoadCourse позначає тією ж вагою.
-			float straight = 1.0 - smoothstep(0.6, 0.95, rt.a);
-			// Колії ґрунтівки: колія 1.5–1.8 м (|v| ≈ 0.83 м), хитання ±6 см; глибина змінюється
-			// вздовж дороги.
-			float wob = 0.12 * (vnoise(vec2(u * 0.25, 3.0 + side)) - 0.5);
-			float track = abs(av - 0.83 - wob);
-			// Смуга колії 0.12–0.38 м між рівнями 90 % і 10 % (~0.4 м завширшки; 0.7 м читалось
-			// борозною); на далекому зумі край розширюється на піксель (fwidth), тож колія не
-			// вироджується в однопіксельну чорну лінію.
-			rut = (1.0 - smoothstep(0.06 - fwv, 0.19 + fwv, track)) * straight;
-			// Темнота колії змінюється на ±30 % з періодом 3–8 м.
-			float rut_k = mix(0.7, 1.3, smoothstep(0.25, 0.75, fbm(vec2(u * 0.18, 1.0 + side))));
+			// Колії, калюжі в них і їхні обідки (ground_lib: rut_shape, rut_marks).
+			float straight; float track; float rut_k; float rut_pd; float rut_pw; float rut_present; float rut_low;
+			rut_shape(rf, rt, straight, track, rut_k, rut_pd, rut_pw, rut_present, rut_low);
+			rut_marks(track, straight, rut_pd, rut_pw, rut_present, rut_low, fwv, max(length(dpx), length(dpy)) * METRES_PER_TILE, rut, rut_pud, rut_rim);
 			// Асфальт і бруківка: сухими — без смуг коліс, бо їх не відрізнити від колій ґрунтівки.
 			// Мокрими лише смуги коліс трохи темніші й глянцевіші (×0.9, шорсткість 0.18).
 			float hw = max(av - rf.x, 0.5);
@@ -482,29 +473,7 @@
 			if (broken > 0.0 || isle > 0.0) {
 				rn += (vec2(vnoise(p * 11.0 + 13.0), vnoise(p * 11.0 + 27.0)) - 0.5) * 0.5 * max(broken, isle);
 			}
-			// Калюжі в коліях — у дощ і при ґрунті MUD, на кожній колії свої (хеш комірки й боку),
-			// тож не стають у ряд пунктиром. Сухо без MUD — жодної. На всю ширину в низинах — лише
-			// в дощ.
 			float wetr = clamp(weather_wetness, 0.0, 1.0);
-			float rut_wet = max(wetr, mud_amount > 0.0 ? 0.7 : 0.0);
-			float kc = floor(u / RUT_CELL_M);
-			vec2 cid = vec2(kc, side * 7.0 + 3.0);
-			float hl = mix(0.15, 1.25, hash12(cid + 23.0));
-			float pc = (kc + 0.5) * RUT_CELL_M + (RUT_CELL_M * 0.5 - hl) * (hash12(cid + 11.0) * 2.0 - 1.0);
-			// Півширина 0.18–0.28 м: калюжа ширша за дно колії (0.3 м); кінці круглі, край
-			// нерівний.
-			float pw = mix(0.18, 0.28, hash12(cid + 37.0));
-			float pd = length(vec2(max(abs(u - pc) - max(hl - pw, 0.0), 0.0), track)) - pw
-					+ 0.08 * (vnoise(vec2(u * 6.0, side * 5.0 + 2.0)) - 0.5);
-			float present = step(hash12(cid), RUT_PUDDLE_P * rut_wet) * rt.g * straight;
-			// Калюжа вужча за ~3 px на екрані (далекий зум) читається світлою рискою розмітки: гасимо.
-			float px_mr = max(length(dpx), length(dpy)) * METRES_PER_TILE;
-			float wide_k = smoothstep(1.5, 3.0, 2.0 * pw / max(px_mr, 1e-4));
-			rut_pud = present * wide_k * (1.0 - smoothstep(-0.05 - fwv, fwv, pd));
-			// Каламутний обідок ~0.3 м: мокрий темний ґрунт довкола води, край калюжі тоне в багні.
-			rut_rim = present * (1.0 - smoothstep(0.0, 0.3 + fwv, pd)) * (1.0 - rut_pud);
-			rut_pud = max(rut_pud, rt.g * wetr * smoothstep(0.7, 0.76, fbm(vec2(u * 0.12, rf.y * 0.15) + 21.0))
-					* (1.0 - smoothstep(0.0, 0.3, rf.x + 0.3)));
 			// Калюжі на мокрому асфальті й бруківці — у западинах і смугах коліс, де вода тягнеться
 			// вздовж колії; групами з довгими сухими відрізками між ними (шум ~27 м), ~8–10 % дороги.
 			// Обрис рве друга октава, край — м'який перехід ~0.3 м, а не вирізана пляма: круглі плями з

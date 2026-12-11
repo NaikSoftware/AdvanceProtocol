@@ -135,31 +135,11 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 // модель краю (road_edge_distance, узбіччя як у ground_static) рахується двічі — на кроці екрана й розмита,
 // як у запеченому, — і до пікселя додається різниця. Кольори дороги й трави беруться із запеченого за краєм
 // по обидва боки, тож власна фактура пікселя лишається. Кінці асфальту (зубці, уламки) — у запеченому як є.
-vec3 road_edge_fix(vec2 p, vec2 buv, vec2 bdx, vec2 bdy, vec2 dpx, vec2 dpy) {
-	vec3 rf = road_sample(p);
-	if (abs(rf.x) > 1.2) {
-		return vec3(0.0);
-	}
-	vec2 tsz = vec2(textureSize(road_type, 0));
-	vec4 rt = textureLod(road_type, ((p - map_origin + 0.5) * road_px) / tsz, 0.0);
-	rt.g += rt.b;
-	rt.b = 0.0;
-	if (rt.r > 0.001 && rt.r < 0.999) {
-		// Біля справжнього кінця асфальту (зубці, уламки) край лишається запеченим.
-		for (int ei = 0; ei < asphalt_end_count && ei < 16; ei++) {
-			if (distance(p, asphalt_ends[ei].xy) < 2.0) {
-				return vec3(0.0);
-			}
-		}
-		rt = asphalt_cut(rt, asphalt_edge(rt, 0.0, 0.0), 0.0);
-	}
-	float de = road_edge_distance(p, rf, rt);
+// `rf`, `rt` — поле й тип дороги в пікселі (гравій уже доданий до ґрунтівки, асфальт обрізаний по краю),
+// `de` — відстань до краю, `blur` — розмиття запеченого, м; `c_s`, `c_b` — покриття дороги різке й розмите.
+vec3 road_edge_fix(vec2 p, vec3 rf, vec4 rt, float de, float blur, float c_s, float c_b, vec2 bdx, vec2 bdy) {
 	float soft = road_edge_soft(rt);
-	vec2 bb = bake_blur(dpx, dpy) * (METRES_PER_TILE / bake_px);
-	float blur = 0.5 * length(bb);
 	float sb = sqrt(soft * soft + blur * blur);
-	float c_s = 1.0 - smoothstep(-soft, soft, de);
-	float c_b = 1.0 - smoothstep(-sb, sb, de);
 	// Узбіччя асфальту: смуга 0–0.1 м за краєм.
 	float sh_edge = shoulder_edge(rf);
 	float w_s = rt.r * step(0.0, de) * (1.0 - smoothstep(-0.015, 0.015, de - sh_edge)) * (1.0 - c_s) * shoulder_cover(p);
@@ -184,6 +164,69 @@ vec3 road_edge_fix(vec2 p, vec2 buv, vec2 bdx, vec2 bdy, vec2 dpx, vec2 dpy) {
 	vec3 m_s = mix(mix(side_c, road_c, c_s), sh_c * grain, w_s);
 	vec3 m_b = mix(mix(side_c, road_c, c_b), sh_c, w_b);
 	return m_s - m_b;
+}
+
+// Площа профілю колії 1 - smoothstep(0.06 - f, 0.19 + f, t) на t >= 0, м.
+float rut_area(float f) {
+	float a = 0.06 - f;
+	float w = 0.13 + 2.0 * f;
+	float x0 = max(-a, 0.0) / w;
+	return max(a, 0.0) + w * (0.5 - (x0 - x0 * x0 * x0 + 0.5 * x0 * x0 * x0 * x0));
+}
+
+// Колії ґрунтівки на кроці пікселя: дно колії (~0.4 м), калюжі в ній (0.36–0.56 м) і обідок (~0.3 м) — лише
+// 2–3 текселі запеченого, тож у ньому колія лягала блідим слідом. Тут ті самі маски (rut_shape, rut_marks)
+// рахуються двічі — на кроці екрана й так, як їх бачить запечене (крок текселя запікання й розмиття
+// вибірки), — і альбедо множиться на відношення їхніх множників, а маска калюжі для динамічної частини
+// (брижа, небо) отримує різницю. Сухе знебарвлення дна колії не відновлюється — лише темнота й калюжі.
+void rut_fix(vec4 rt, vec3 rf, vec2 drf, vec2 dpx, vec2 dpy, float blur, float c_s, float c_b, inout vec3 alb, inout float puddle) {
+	float straight; float track; float rut_k; float pd; float pw; float present; float low;
+	rut_shape(rf, rt, straight, track, rut_k, pd, pw, present, low);
+	if (straight < 0.001) {
+		return;
+	}
+	// Крок поля поперек дороги на текселі запікання (fwidth у проході запікання): градієнт v у світі зі
+	// зміни на екрані.
+	float det = dpx.x * dpy.y - dpx.y * dpy.x;
+	vec2 gv = abs(det) > 1e-12 ? vec2(drf.x * dpy.y - drf.y * dpx.y, drf.y * dpx.x - drf.x * dpy.x) / det : vec2(0.0);
+	float fwv_s = abs(drf.x) + abs(drf.y);
+	float fwv_bake = (abs(gv.x) + abs(gv.y)) / bake_px;
+	float fwv_b = max(fwv_s, sqrt(fwv_bake * fwv_bake + blur * blur));
+	float px_s = max(length(dpx), length(dpy)) * METRES_PER_TILE;
+	// Калюжу, вужчу за ~3 px, запікання гасило за своїм текселем, а не за пікселем екрана.
+	float px_b = METRES_PER_TILE / bake_px;
+	float rut_s; float pud_s; float rim_s;
+	float rut_b; float pud_b; float rim_b;
+	rut_marks(track, straight, pd, pw, present, low, fwv_s, px_s, rut_s, pud_s, rim_s);
+	rut_marks(track, straight, pd, pw, present, low, fwv_b, px_b, rut_b, pud_b, rim_b);
+	// Запечене лише усереднює (білінійно чи мипом): площа колії лишається тією, що на текселі запікання. А
+	// розширення краю на піксель у rut_marks площу збільшує, тож розмита маска множиться на відношення площ.
+	rut_b *= rut_area(fwv_bake) / rut_area(fwv_b);
+	rim_b *= (0.3 + fwv_bake) / (0.3 + fwv_b);
+	if (abs(rut_s - rut_b) + abs(pud_s - pud_b) + abs(rim_s - rim_b) < 0.004) {
+		return;
+	}
+	// Множники повного шейдера (ground_static): дно колії темніше й мокре буріше (до стиснення яскравості,
+	// тож у степені 0.55), калюжа ×0.55, обідок ×0.6. Калюжа гаситься схилом і берегом так само, як у
+	// запеченому: та сама частка, що лишилась від запеченої маски.
+	float wf = mud_amount > 0.0 ? 1.0 : clamp(weather_wetness, 0.0, 1.0);
+	float dark = dry_season ? 0.22 : 0.5;
+	float gate = pud_b * c_b > 0.02 ? clamp(puddle / (pud_b * c_b), 0.0, 1.0) : 0.0;
+	vec3 lw = vec3(0.299, 0.587, 0.114);
+	vec3 f[2];
+	for (int i = 0; i < 2; i++) {
+		float rut = i == 0 ? rut_s : rut_b;
+		float cov = i == 0 ? c_s : c_b;
+		vec3 tint = mix(vec3(1.0), vec3(1.0, 0.9, 0.78), rut * 0.7 * wf * cov);
+		if (use_height) {
+			tint *= pow(max(dot(tint, lw), 1e-3), -0.45);
+		}
+		float pud = (i == 0 ? pud_s : pud_b) * cov * gate;
+		float rim = (i == 0 ? rim_s : rim_b) * cov;
+		f[i] = tint * (1.0 - rut * rut_k * dark * rt.g * cov) * mix(1.0, 0.55, pud) * mix(1.0, 0.6, rim);
+	}
+	alb *= f[0] / max(f[1], vec3(1e-3));
+	puddle = clamp(puddle + (pud_s * c_s - pud_b * c_b) * gate, 0.0, 1.0);
 }
 
 void vertex() {
@@ -277,9 +320,37 @@ void fragment() {
 			nxy *= 1.0 - 0.8 * max(sb.x * (1.0 - rock_k), sb.y);
 		}
 		if (has_roads) {
-			// Під водою (міст, брід) дороги не видно — як у повному шейдері.
-			float dry = use_height ? smoothstep(-0.05, 0.25, (world_pos.y - water_level) / 0.125) : 1.0;
-			alb = max(alb + dry * road_edge_fix(p, buv, bdx, bdy, dpx, dpy), vec3(0.0));
+			vec3 rf = road_sample(p);
+			// Похідні — до розгалуження: поза ним вони не визначені.
+			vec2 drf = vec2(dFdx(rf.y), dFdy(rf.y));
+			if (abs(rf.x) < 1.2) {
+				vec2 tsz = vec2(textureSize(road_type, 0));
+				vec4 rt = textureLod(road_type, ((p - map_origin + 0.5) * road_px) / tsz, 0.0);
+				rt.g += rt.b;
+				rt.b = 0.0;
+				// Біля справжнього кінця асфальту (зубці, уламки) край лишається запеченим.
+				bool near_end = false;
+				if (rt.r > 0.001 && rt.r < 0.999) {
+					for (int ei = 0; ei < asphalt_end_count && ei < 16; ei++) {
+						near_end = near_end || distance(p, asphalt_ends[ei].xy) < 2.0;
+					}
+					rt = asphalt_cut(rt, asphalt_edge(rt, 0.0, 0.0), 0.0);
+				}
+				float de = road_edge_distance(p, rf, rt);
+				float soft = road_edge_soft(rt);
+				float blur = 0.5 * length(bake_blur(dpx, dpy) * (METRES_PER_TILE / bake_px));
+				float sb = sqrt(soft * soft + blur * blur);
+				float c_s = 1.0 - smoothstep(-soft, soft, de);
+				float c_b = 1.0 - smoothstep(-sb, sb, de);
+				// Під водою (міст, брід) дороги не видно — як у повному шейдері.
+				float dry = use_height ? smoothstep(-0.05, 0.25, (world_pos.y - water_level) / 0.125) : 1.0;
+				if (!near_end) {
+					alb = max(alb + dry * road_edge_fix(p, rf, rt, de, blur, c_s, c_b, bdx, bdy), vec3(0.0));
+				}
+				if (rt.g > 0.01 && dry > 0.0) {
+					rut_fix(rt, rf, drf, dpx, dpy, blur, c_s * dry, c_b * dry, alb, puddle);
+				}
+			}
 		}
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
 #include "res://game/battle/shaders/ground_tail.gdshaderinc"
