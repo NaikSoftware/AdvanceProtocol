@@ -86,7 +86,7 @@ func test_load_without_file_keeps_defaults() -> void:
 	assert_eq(s.render_scale, 1.0)
 	assert_eq(s.msaa, SettingsScript.Msaa.X2)
 	assert_eq(s.shadows, SettingsScript.Shadows.HIGH)
-	assert_eq(s.fps_cap, 60)
+	assert_eq(s.fps_cap, 120)
 	assert_true(s.fx_sky_reflection)
 	assert_true(s.fx_rain_ripples)
 	assert_true(s.fx_cloud_shadows)

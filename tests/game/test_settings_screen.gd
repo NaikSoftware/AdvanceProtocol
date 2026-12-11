@@ -91,7 +91,7 @@ func test_graphics_taps_apply_once_on_back() -> void:
 	var got: Array[Dictionary] = _stash_graphics()
 	_screen.choice_buttons(&"msaa")[SettingsService.Msaa.X4].pressed.emit()
 	_screen.choice_buttons(&"render_scale")[0].pressed.emit()
-	_screen.choice_buttons(&"fps_cap")[2].pressed.emit()
+	_screen.choice_buttons(&"fps_cap")[1].pressed.emit()
 	_screen.toggle(&"fx_rain_ripples").button_pressed = false
 	_screen.toggle(&"show_fps").button_pressed = true
 	assert_eq(got.size(), 0, "дотик не застосовує")
@@ -100,7 +100,7 @@ func test_graphics_taps_apply_once_on_back() -> void:
 	assert_eq(got.size(), 1, "закриття застосовує рівно раз")
 	assert_eq(got[0]["msaa_3d"], Viewport.MSAA_4X)
 	assert_eq(got[0]["scaling_3d_scale"], 0.5)
-	assert_eq(got[0]["max_fps"], 120)
+	assert_eq(got[0]["max_fps"], 90)
 	assert_eq(got[0]["fx_rain_ripples"], 0.0)
 	assert_eq(got[0]["show_fps"], true)
 	assert_eq(_saves, 1, "і зберігає")

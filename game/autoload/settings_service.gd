@@ -42,7 +42,9 @@ var sfx_volume: float = 0.9
 var render_scale: float = 1.0
 var msaa: int = Msaa.X2
 var shadows: int = Shadows.HIGH
-var fps_cap: int = 60
+## Типово найвища частота: на 120-герцових екранах бій плавний; у спокої кадри однаково
+## скидає низькопроцесорний режим.
+var fps_cap: int = 120
 ## Перемикачі ефектів, що йдуть за часом і камерою (глобальні uniform-и fx_* шейдерів землі й води).
 var fx_sky_reflection: bool = true
 var fx_rain_ripples: bool = true
