@@ -56,6 +56,18 @@ static func can_bake() -> bool:
 	return force_bake or DisplayServer.get_name() != "headless"
 
 
+## Хеш даних зображення, записаний у текстуру: підпис запеченого (GroundSurface) бере його, а не читає
+## текстуру назад з GPU.
+static func tagged(img: Image) -> ImageTexture:
+	var tex := ImageTexture.create_from_image(img)
+	tag(tex, img)
+	return tex
+
+
+static func tag(tex: Texture2D, img: Image) -> void:
+	tex.set_meta(&"content_hash", hash([img.get_size(), img.get_format(), img.get_data()]))
+
+
 ## Кадр після draw або кінець очікування, що настане раніше.
 class _FrameWait:
 	signal done(drawn: bool)

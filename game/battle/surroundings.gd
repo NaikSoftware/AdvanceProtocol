@@ -87,7 +87,7 @@ static func fog_noise() -> ImageTexture:
 		n.fractal_gain = 0.7
 		var img: Image = n.get_seamless_image(FOG_NOISE_SIZE, FOG_NOISE_SIZE, false, false, 0.1, true)
 		img.generate_mipmaps()
-		_fog_noise = ImageTexture.create_from_image(img)
+		_fog_noise = GroundBake.tagged(img)
 	return _fog_noise
 
 

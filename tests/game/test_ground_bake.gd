@@ -103,3 +103,18 @@ func test_failed_bake_leaves_the_full_ground_visible() -> void:
 	assert_false(g.is_baked())
 	assert_false(g.is_baking())
 
+
+## Підпис запеченого не читає текстур з GPU: кожна текстура землі несе хеш своїх даних із CPU.
+func test_signature_reads_nothing_back() -> void:
+	var g := GroundSurface.new()
+	add_child_autofree(g)
+	var board := Board.create(6, 5, Terrain.GroundState.DRY)
+	g.build(board, 0)
+	var reads: int = GroundSurface.signature_readbacks
+	var a: int = g.bake_signature({})
+	g.build(board, 0)
+	assert_eq(g.bake_signature({}), a, "та сама дошка — той самий підпис")
+	assert_eq(GroundSurface.signature_readbacks, reads, "жодного читання з GPU")
+	board.set_kind(Vector2i(2, 2), Terrain.Kind.MARSH)
+	g.build(board, 0)
+	assert_ne(g.bake_signature({}), a, "інша дошка — інший підпис")

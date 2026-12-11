@@ -122,6 +122,8 @@ var _world: Vector2i
 var _baked: Array = []
 var _baked_sig: int = 0
 var _baking: bool = false
+## Скільки текстур підпис запеченого прочитав з GPU, бо в них не було хешу з CPU (тести: має бути 0).
+static var signature_readbacks: int = 0
 ## Скільки тривало останнє запікання, мс (0 — не пеклось).
 var bake_msec: int = 0
 ## Мкс останнього підпису запеченого (bake_signature).
@@ -206,7 +208,7 @@ func build(board: Board, margin: int, surface: PackedByteArray = PackedByteArray
 		rg[i * 2] = bm[i]
 		rg[i * 2 + 1] = hm[i]
 	var bank := Image.create_from_data(board.width + 2 * margin, board.height + 2 * margin, false, Image.FORMAT_RG8, rg)
-	mat.set_shader_parameter("bank_map", ImageTexture.create_from_image(bank))
+	mat.set_shader_parameter("bank_map", GroundBake.tagged(bank))
 	_set_roads(mat, height)
 	mat.set_shader_parameter("map_origin", Vector2(-margin - ring, -margin - ring))
 	mat.set_shader_parameter("repeat_m", REPEAT_M)
@@ -317,8 +319,16 @@ func bake_signature(globals: Dictionary) -> int:
 		if u.name in ["scar_map", "scar_seen", "has_scars", "debug_view"]:
 			continue
 		if v is Texture2D and not (v is Texture2DArray):
-			var img: Image = (v as Texture2D).get_image()
-			parts.append(img.get_data() if img != null else null)
+			# Хеш з CPU (GroundBake.tagged): читання текстури з GPU на кожну перебудову — зупинка кадру.
+			var tex := v as Texture2D
+			if tex.has_meta(&"content_hash"):
+				parts.append(tex.get_meta(&"content_hash"))
+			elif tex.resource_path != "":
+				parts.append(tex.resource_path)
+			else:
+				signature_readbacks += 1
+				var img: Image = tex.get_image()
+				parts.append(img.get_data() if img != null else null)
 		elif v is Texture2DArray:
 			parts.append((v as Texture2DArray).get_rid().get_id())
 		else:
@@ -435,8 +445,8 @@ func _set_classes(mat: ShaderMaterial, board: Board, margin: int, surface: Packe
 			slots[i] = field
 	while slots.size() < CLASS_SLOTS:
 		slots.append(slots[0] if not slots.is_empty() else 0)
-	mat.set_shader_parameter("class_map0", ImageTexture.create_from_image(imgs[0]))
-	mat.set_shader_parameter("class_map1", ImageTexture.create_from_image(imgs[1]))
+	mat.set_shader_parameter("class_map0", GroundBake.tagged(imgs[0]))
+	mat.set_shader_parameter("class_map1", GroundBake.tagged(imgs[1]))
 	mat.set_shader_parameter("class_layer", slots)
 
 
@@ -535,7 +545,7 @@ func _set_plough(mat: ShaderMaterial, cells: PackedInt32Array, w: int, layer: in
 	if rects.is_empty():
 		return
 	var img := Image.create_from_data(w, cells.size() / w, false, Image.FORMAT_R8, res[0])
-	mat.set_shader_parameter("plough_map", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("plough_map", GroundBake.tagged(img))
 	var axis := PackedInt32Array()
 	var insets := PackedVector4Array()
 	var rc: RoadCourse = height.roads if height != null else null
@@ -591,8 +601,8 @@ func _set_roads(mat: ShaderMaterial, height: TerrainHeight) -> void:
 	if rc == null:
 		return
 	var imgs: Array[Image] = rc.rasterise()
-	mat.set_shader_parameter("road_field", ImageTexture.create_from_image(imgs[0]))
-	mat.set_shader_parameter("road_type", ImageTexture.create_from_image(imgs[1]))
+	mat.set_shader_parameter("road_field", GroundBake.tagged(imgs[0]))
+	mat.set_shader_parameter("road_type", GroundBake.tagged(imgs[1]))
 	mat.set_shader_parameter("road_px", float(RoadCourse.PX))
 	# Кришіння й уламки асфальту — лише біля справжніх кінців (RoadCourse.asphalt_ends).
 	# vec4 на кінець: масив vec2 з GDScript у шейдер не доходить, xy — клітинка кінця.
