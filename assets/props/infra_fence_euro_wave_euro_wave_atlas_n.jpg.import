@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fnr080v6smbr"
-path="res://.godot/imported/infra_fence_euro_wave_euro_wave_atlas_n.jpg-b9c8efbf9881359b912944704014ad43.ctex"
+path.s3tc="res://.godot/imported/infra_fence_euro_wave_euro_wave_atlas_n.jpg-b9c8efbf9881359b912944704014ad43.s3tc.ctex"
+path.etc2="res://.godot/imported/infra_fence_euro_wave_euro_wave_atlas_n.jpg-b9c8efbf9881359b912944704014ad43.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4bdfd636a877c42bc787a82ca834b885"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/infra_fence_euro_wave_euro_wave_atlas_n.jpg"
-dest_files=["res://.godot/imported/infra_fence_euro_wave_euro_wave_atlas_n.jpg-b9c8efbf9881359b912944704014ad43.ctex"]
+dest_files=["res://.godot/imported/infra_fence_euro_wave_euro_wave_atlas_n.jpg-b9c8efbf9881359b912944704014ad43.s3tc.ctex", "res://.godot/imported/infra_fence_euro_wave_euro_wave_atlas_n.jpg-b9c8efbf9881359b912944704014ad43.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

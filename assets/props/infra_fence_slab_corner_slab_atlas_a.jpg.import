@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyeuvewc271qj"
-path="res://.godot/imported/infra_fence_slab_corner_slab_atlas_a.jpg-72ceaa0aead72ec63a67d53cc0bd59c5.ctex"
+path.s3tc="res://.godot/imported/infra_fence_slab_corner_slab_atlas_a.jpg-72ceaa0aead72ec63a67d53cc0bd59c5.s3tc.ctex"
+path.etc2="res://.godot/imported/infra_fence_slab_corner_slab_atlas_a.jpg-72ceaa0aead72ec63a67d53cc0bd59c5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "462100121cbcf7b510fb038188fc2ab9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/infra_fence_slab_corner_slab_atlas_a.jpg"
-dest_files=["res://.godot/imported/infra_fence_slab_corner_slab_atlas_a.jpg-72ceaa0aead72ec63a67d53cc0bd59c5.ctex"]
+dest_files=["res://.godot/imported/infra_fence_slab_corner_slab_atlas_a.jpg-72ceaa0aead72ec63a67d53cc0bd59c5.s3tc.ctex", "res://.godot/imported/infra_fence_slab_corner_slab_atlas_a.jpg-72ceaa0aead72ec63a67d53cc0bd59c5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

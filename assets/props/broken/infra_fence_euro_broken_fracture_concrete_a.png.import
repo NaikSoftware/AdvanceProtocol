@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bg3lo4nhf57qu"
-path="res://.godot/imported/infra_fence_euro_broken_fracture_concrete_a.png-0ffd8d0f16bc390bb42ea5c90129c43a.ctex"
+path.s3tc="res://.godot/imported/infra_fence_euro_broken_fracture_concrete_a.png-0ffd8d0f16bc390bb42ea5c90129c43a.s3tc.ctex"
+path.etc2="res://.godot/imported/infra_fence_euro_broken_fracture_concrete_a.png-0ffd8d0f16bc390bb42ea5c90129c43a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1bba66ce6fbe832bab340351ea064d3d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/broken/infra_fence_euro_broken_fracture_concrete_a.png"
-dest_files=["res://.godot/imported/infra_fence_euro_broken_fracture_concrete_a.png-0ffd8d0f16bc390bb42ea5c90129c43a.ctex"]
+dest_files=["res://.godot/imported/infra_fence_euro_broken_fracture_concrete_a.png-0ffd8d0f16bc390bb42ea5c90129c43a.s3tc.ctex", "res://.godot/imported/infra_fence_euro_broken_fracture_concrete_a.png-0ffd8d0f16bc390bb42ea5c90129c43a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

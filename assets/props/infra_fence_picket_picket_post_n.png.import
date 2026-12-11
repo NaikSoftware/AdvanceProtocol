@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tl2rbfixplc3"
-path="res://.godot/imported/infra_fence_picket_picket_post_n.png-de6c4eb48e530eee7232eb01f5ed530c.ctex"
+path.s3tc="res://.godot/imported/infra_fence_picket_picket_post_n.png-de6c4eb48e530eee7232eb01f5ed530c.s3tc.ctex"
+path.etc2="res://.godot/imported/infra_fence_picket_picket_post_n.png-de6c4eb48e530eee7232eb01f5ed530c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8d75a48f7077e9cd47f2d6b7a975700f"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/infra_fence_picket_picket_post_n.png"
-dest_files=["res://.godot/imported/infra_fence_picket_picket_post_n.png-de6c4eb48e530eee7232eb01f5ed530c.ctex"]
+dest_files=["res://.godot/imported/infra_fence_picket_picket_post_n.png-de6c4eb48e530eee7232eb01f5ed530c.s3tc.ctex", "res://.godot/imported/infra_fence_picket_picket_post_n.png-de6c4eb48e530eee7232eb01f5ed530c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
