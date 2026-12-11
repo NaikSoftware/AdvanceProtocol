@@ -7,7 +7,9 @@ extends Node
 ## Android PNG у SAVE_DIR (adb pull), на ПК — у каталог з `-- <out_dir>`.
 ## Параметри (ПК): `-- <out_dir> [--frames-only] [--variants a,b,c] [--shots river:12,ridge:6]`.
 
-const ROUNDS: int = 3
+const ROUNDS: int = 7
+## Раунд годиться, коли дві бази навколо варіанта розійшлись менш ніж на цю частку.
+const BASE_TOLERANCE: float = 0.08
 const SAVE_DIR: String = "/sdcard/Android/data/org.advanceprotocol.probe/files"
 const SCALE: float = 0.6
 ## Варіанти за замовчуванням: на пристрої немає аргументів, тож перелік редагується тут.
@@ -120,6 +122,8 @@ func _shadow_fit() -> float:
 
 
 func _measure(names: PackedStringArray) -> void:
+	var deltas: Dictionary = {}
+	var bases: Array[float] = []
 	for r in ROUNDS:
 		for name: String in names:
 			if not _variants.has(name):
@@ -131,8 +135,21 @@ func _measure(names: PackedStringArray) -> void:
 			var off: Array = await _gpu()
 			t.call(false)
 			var b: Array = await _gpu()
-			var flag: String = "" if a[1] and off[1] and b[1] and absf(a[0] - b[0]) <= 0.05 * a[0] else " UNSTABLE"
+			var ok: bool = absf(a[0] - b[0]) <= BASE_TOLERANCE * (a[0] + b[0]) * 0.5
+			var flag: String = "" if ok else " DISCARD"
+			if ok:
+				if not deltas.has(name):
+					deltas[name] = []
+				(deltas[name] as Array).append(off[0] - (a[0] + b[0]) * 0.5)
+				bases.append((a[0] + b[0]) * 0.5)
 			print("LV %s %.2f base %.2f/%.2f delta %.2f%s" % [name, off[0], a[0], b[0], off[0] - (a[0] + b[0]) * 0.5, flag])
+	bases.sort()
+	if not bases.is_empty():
+		print("LV SUMMARY base median %.2f range %.2f..%.2f rounds %d" % [bases[bases.size() / 2], bases[0], bases[-1], bases.size()])
+	for name: String in deltas:
+		var d: Array = deltas[name]
+		d.sort()
+		print("LV SUMMARY %s delta median %.2f range %.2f..%.2f valid %d/%d" % [name, d[d.size() / 2], d[0], d[-1], d.size(), ROUNDS])
 
 
 func _frames(names: PackedStringArray, shots: PackedStringArray) -> void:
@@ -183,7 +200,7 @@ func _shot(wait: float = 1.5) -> Image:
 	return get_viewport().get_texture().get_image()
 
 
-## Медіана GPU 15 кадрів; дві медіани поспіль мусять збігтися в межах 3 %. [мс, чи збіглися].
+## Медіана GPU 30 кадрів; дві медіани поспіль мусять збігтися в межах 3 %. [мс, чи збіглися].
 func _gpu() -> Array:
 	# Перекомпіляція конвеєрів після зміни — поза заміром.
 	await get_tree().create_timer(1.5).timeout
@@ -192,11 +209,11 @@ func _gpu() -> Array:
 		for f in 20:
 			await RenderingServer.frame_post_draw
 		var t: Array[float] = []
-		for f in 15:
+		for f in 30:
 			await RenderingServer.frame_post_draw
 			t.append(RenderingServer.viewport_get_measured_render_time_gpu(_vp))
 		t.sort()
-		if prev > 0.0 and absf(t[7] - prev) <= 0.03 * prev:
-			return [t[7], true]
-		prev = t[7]
+		if prev > 0.0 and absf(t[15] - prev) <= 0.03 * prev:
+			return [t[15], true]
+		prev = t[15]
 	return [prev, false]
