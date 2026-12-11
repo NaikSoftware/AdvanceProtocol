@@ -5,7 +5,7 @@ extends Node
 ## плаває), рядки `LV <варіант> <мс> base <a>/<b> delta <різниця>` з позначкою UNSTABLE, коли бази розійшлись.
 ## Кадри: `LVFRAME <мапа_зум> <варіант> max/mean/rms проти бази`; час стоїть (time_scale 0), дощ схований; на
 ## Android PNG у SAVE_DIR (adb pull), на ПК — у каталог з `-- <out_dir>`.
-## Параметри (ПК): `-- <out_dir> [--frames-only] [--variants a,b,c] [--shots river:12,ridge:6]`.
+## Параметри (ПК): `-- <out_dir> [--frames-only] [--no-frames] [--variants a,b,c] [--shots river:12,ridge:6]`.
 
 const ROUNDS: int = 7
 ## Раунд годиться, коли дві бази навколо варіанта розійшлись менш ніж на цю частку.
@@ -62,7 +62,8 @@ func _ready() -> void:
 	if not frames_only:
 		await get_tree().create_timer(8.0).timeout
 		await _measure(names)
-	await _frames(names, shots)
+	if not args.has("--no-frames"):
+		await _frames(names, shots)
 	print("LV DONE")
 	get_tree().quit()
 
