@@ -99,6 +99,7 @@ func _ready() -> void:
 	for f in 60:
 		await get_tree().process_frame
 	_say("base_again", await _gpu())
+	await _bisect(mats[0] as ShaderMaterial)
 	print("GPUDIAG DONE")
 	get_tree().quit()
 	return
@@ -151,3 +152,50 @@ func _gpu() -> float:
 ## Час GPU кадру і FPS, яку він дозволяє (1000 / мс).
 func _say(what: String, ms: float) -> void:
 	print("GPUDIAG %-28s %7.2f ms  = %5.1f FPS" % [what, ms, 1000.0 / maxf(ms, 0.01)])
+
+
+## Ділить фрагментний шейдер землі: варіант коду з `return` після рядка N показує, скільки коштує
+## все до N. Плюс варіант без анізотропної фільтрації.
+func _bisect(mat: ShaderMaterial) -> void:
+	var orig: Shader = mat.shader
+	var params: Dictionary = {}
+	for u: Dictionary in orig.get_shader_uniform_list():
+		params[u.name] = mat.get_shader_parameter(u.name)
+	var code: String = orig.code
+	var lines: PackedStringArray = code.split("\n")
+	var start: int = -1
+	for i in lines.size():
+		if lines[i].begins_with("void fragment()"):
+			start = i
+	var cuts: Array[int] = []
+	var depth: int = 0
+	for i in range(start, lines.size()):
+		var l: String = lines[i]
+		depth += l.count("{") - l.count("}")
+		if i > start and depth == 0:
+			break
+		var t: String = l.strip_edges()
+		if depth >= 1 and depth <= 2 and t.ends_with(";") and not t.begins_with("for") and not t.begins_with("//"):
+			cuts.append(i)
+	var picks: Array[int] = []
+	for k in 16:
+		picks.append(cuts[int(float(k) * float(cuts.size() - 1) / 15.0)])
+	var variants: Array = []
+	variants.append(["no_aniso", code.replace("filter_linear_mipmap_anisotropic", "filter_linear_mipmap")])
+	for n: int in picks:
+		var v: PackedStringArray = lines.duplicate()
+		v[n] = v[n] + " ALBEDO = vec3(0.3); return;"
+		variants.append(["cut_after_line_%d" % (n + 1), "\n".join(v)])
+	for item: Array in variants:
+		var sh := Shader.new()
+		sh.code = item[1]
+		mat.shader = sh
+		for k: String in params:
+			mat.set_shader_parameter(k, params[k])
+		for f in 20:
+			await RenderingServer.frame_post_draw
+		_say(item[0], await _gpu())
+	mat.shader = orig
+	for k: String in params:
+		mat.set_shader_parameter(k, params[k])
+	_say("orig_again", await _gpu())
