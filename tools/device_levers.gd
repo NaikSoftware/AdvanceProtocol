@@ -36,6 +36,10 @@ func _ready() -> void:
 	_vp = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp, true)
 	var args: PackedStringArray = OS.get_cmdline_user_args()
+	# На пристрої аргументів нема: їх кладуть файлом (adb push) — один рядок, ті самі ключі, що й на ПК.
+	var cfg: String = SAVE_DIR + "/levers.cfg"
+	if OS.get_name() == "Android" and FileAccess.file_exists(cfg):
+		args = FileAccess.get_file_as_string(cfg).strip_edges().split(" ", false)
 	var frames_only: bool = args.has("--frames-only")
 	var names: PackedStringArray = DEFAULT_VARIANTS
 	var shots: PackedStringArray = DEFAULT_SHOTS
@@ -93,6 +97,16 @@ func _build_variants() -> void:
 	_variants = {
 		"splits2": func(on: bool) -> void: _sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if on else _state["mode"],
 		"splits1": func(on: bool) -> void: _sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if on else _state["mode"],
+		"nb_splits2": func(on: bool) -> void:
+			_sun.directional_shadow_blend_splits = not on and _state["blend"]
+			_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if on else _state["mode"],
+		"nb_dist60": func(on: bool) -> void:
+			_sun.directional_shadow_blend_splits = not on and _state["blend"]
+			_sun.directional_shadow_max_distance = 60.0 if on else _state["max"],
+		"nb_dist60_s2": func(on: bool) -> void:
+			_sun.directional_shadow_blend_splits = not on and _state["blend"]
+			_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if on else _state["mode"]
+			_sun.directional_shadow_max_distance = 60.0 if on else _state["max"],
 		"dist_fit": func(on: bool) -> void: _sun.directional_shadow_max_distance = _shadow_fit() if on else _state["max"],
 		"dist60": func(on: bool) -> void: _sun.directional_shadow_max_distance = 60.0 if on else _state["max"],
 		"dist40": func(on: bool) -> void: _sun.directional_shadow_max_distance = 40.0 if on else _state["max"],
@@ -102,6 +116,8 @@ func _build_variants() -> void:
 		"aniso1": func(on: bool) -> void: get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_2X if on else Viewport.ANISOTROPY_4X,
 		"aniso0": func(on: bool) -> void: get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED if on else Viewport.ANISOTROPY_4X,
 		"far_fit": func(on: bool) -> void: _cam.far = 200.0 if on else _state["far"],
+		"mipbias1": func(on: bool) -> void: get_viewport().texture_mipmap_bias = 1.0 if on else 0.0,
+		"cull_back": func(on: bool) -> void: _cull_back(on),
 		"rain_hide": func(on: bool) -> void: rain.visible = not on,
 	}
 
@@ -164,6 +180,7 @@ func _frames(names: PackedStringArray, shots: PackedStringArray) -> void:
 		for r: Node in get_tree().root.find_children("Rain", "Node3D", true, false):
 			(r as Node3D).visible = false
 		var tag: String = "%s_z%d" % [map, int(zoom)]
+		await _shot(4.0)
 		var base: Image = await _shot()
 		var base2: Image = await _shot()
 		_save(base, "%s_base" % tag)
@@ -217,3 +234,37 @@ func _gpu() -> Array:
 			return [t[15], true]
 		prev = t[15]
 	return [prev, false]
+
+
+## Двобічні матеріали пропсів: на ввімкнення — зворотні грані відсікаються, на вимкнення повертається, як було.
+func _cull_back(on: bool) -> void:
+	var changed: int = 0
+	var kinds: Dictionary = {}
+	for n: Node in _bv.get_node("Props").find_children("*", "GeometryInstance3D", true, false):
+		var mats: Array[Material] = [(n as GeometryInstance3D).material_override]
+		var m: Mesh = null
+		if n is MeshInstance3D:
+			m = (n as MeshInstance3D).mesh
+		elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh != null:
+			m = (n as MultiMeshInstance3D).multimesh.mesh
+		if m != null:
+			for i in m.get_surface_count():
+				mats.append(m.surface_get_material(i))
+		for mat: Material in mats:
+			if mat == null:
+				continue
+			var key: String = "%s cull=%d" % [mat.get_class(), (mat as BaseMaterial3D).cull_mode if mat is BaseMaterial3D else -1]
+			if on:
+				kinds[key] = int(kinds.get(key, 0)) + 1
+			var bm := mat as BaseMaterial3D
+			if bm == null:
+				continue
+			if on and bm.cull_mode == BaseMaterial3D.CULL_DISABLED:
+				bm.cull_mode = BaseMaterial3D.CULL_BACK
+				bm.set_meta(&"lv_was_double", true)
+				changed += 1
+			elif not on and bm.has_meta(&"lv_was_double"):
+				bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				bm.remove_meta(&"lv_was_double")
+	if on:
+		print("LV cull_back materials %d kinds %s" % [changed, kinds])
