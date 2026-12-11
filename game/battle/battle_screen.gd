@@ -243,6 +243,8 @@ func _ready() -> void:
 	add_child(_contacts)
 	add_child(_hp_bars)
 	_prev_max_fps = Engine.max_fps
+	# Частота кадрів з налаштувань, змінена з паузи, — нова «частота поза спокоєм».
+	SettingsService.graphics_applied.connect(_on_graphics_applied)
 	_idle_timer = Timer.new()
 	_idle_timer.one_shot = true
 	_idle_timer.autostart = true
@@ -1095,6 +1097,10 @@ func _input(_event: InputEvent) -> void:
 	_idle_timer.start()
 	if Engine.max_fps != _prev_max_fps:
 		Engine.max_fps = _prev_max_fps
+
+
+func _on_graphics_applied() -> void:
+	_prev_max_fps = Engine.max_fps
 
 
 func _on_idle_timeout() -> void:

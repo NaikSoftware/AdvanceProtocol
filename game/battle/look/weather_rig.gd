@@ -89,6 +89,10 @@ func _init() -> void:
 	# видимий шов: тінь чітка зблизька й трохи м'якша здалеку.
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
+	# Тіні сонця вимикає налаштування «Тіні» (SettingsService): вони йдуть за ним і наживо, коли екран
+	# налаштувань закривається поверх бою.
+	_follow_shadow_setting()
+	SettingsService.graphics_applied.connect(_follow_shadow_setting)
 	rain = MeshInstance3D.new()
 	rain.name = "Rain"
 	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -284,6 +288,10 @@ func _set_rain_motion() -> void:
 
 static func _rgb(c: Color) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
+
+
+func _follow_shadow_setting() -> void:
+	sun.shadow_enabled = SettingsService.shadows != SettingsService.Shadows.OFF
 
 
 func _set_global(param: StringName, value: Variant) -> void:
