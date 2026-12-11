@@ -207,10 +207,11 @@ void fragment() {
 			}
 		}
 		float detail_fade = 1.0 - smoothstep(detail_fade_start, detail_fade_end, cam_dist);
-		if (bake_has_detail && detail_fade > 0.01) {
+		// Наскільки піксель екрана дрібніший за тексель запеченого: на z12 це ще ~0.9 посередині кадру,
+		// хоч деталь там уже згасла.
+		float finer = smoothstep(1.0, 2.0, 1.0 / (bake_px * max(max(length(dpx), length(dpy)), 1e-6)));
+		if (bake_has_detail && (detail_fade > 0.01 || finer > 0.01)) {
 			vec2 dt = texture(bake_detail, buv).rg;
-			// Лише поки піксель екрана дрібніший за тексель запеченого.
-			float finer = smoothstep(1.0, 2.0, 1.0 / (bake_px * max(max(length(dpx), length(dpy)), 1e-6)));
 			near_layer(int(dt.r * 255.0 + 0.5), dt.g, finer, detail_fade, p, dpx, dpy, alb, nxy);
 		}
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
