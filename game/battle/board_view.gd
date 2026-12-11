@@ -541,9 +541,10 @@ var hold_ground_until_baked: bool = false
 
 
 ## Пече статичну частину землі (GroundSurface.bake) з глобальними uniform-ами вигляду `globals`.
-func bake_ground(globals: Dictionary) -> void:
-	if _ground != null:
-		await _ground.bake(globals)
+func bake_ground(globals: Dictionary, progress: Callable = Callable()) -> void:
+	if _ground == null:
+		return
+	await _ground.bake(globals, progress)
 
 
 ## Скільки тривало останнє запікання землі, мс.

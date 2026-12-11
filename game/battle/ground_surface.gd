@@ -124,6 +124,8 @@ var _baked_sig: int = 0
 var _baking: bool = false
 ## Скільки тривало останнє запікання, мс (0 — не пеклось).
 var bake_msec: int = 0
+## Мкс останнього підпису запеченого (bake_signature).
+var signature_usec: int = 0
 ## Бій на пристрої, що пече: повний шейдер не малюється жодного кадру. Його перший кадр на телефоні — це
 ## компіляція і ~250 мс GPU, а кадри під екраном завантаження й запікання все одно малюються. Тож до
 ## першого запікання земля схована, а перебудова (підірваний міст) лишає попереднє запечене, доки нове
@@ -253,25 +255,28 @@ func active_shader_name() -> String:
 ## вікна нічого не робить. Повторний виклик з тими самими входами бере готове запечене. `globals` — глобальні
 ## uniform-и вигляду, як їх поставив WeatherRig (`applied_globals`): RenderingServer поза редактором їх не
 ## повертає.
-func bake(globals: Dictionary = {}) -> void:
+func bake(globals: Dictionary = {}, progress: Callable = Callable()) -> void:
 	if _full == null or not GroundBake.can_bake():
 		return
 	if _baking:
 		_pending_globals = globals
 		return
 	_baking = true
+	var failed: bool = false
 	while true:
 		var full: ShaderMaterial = _full
-		var ts: int = Time.get_ticks_msec()
-		var sig: int = _bake_signature(globals)
-		GroundBake.timing["signature"] = Time.get_ticks_msec() - ts
+		var ts: int = Time.get_ticks_usec()
+		var sig: int = bake_signature(globals)
+		signature_usec = Time.get_ticks_usec() - ts
+		failed = false
 		if sig != _baked_sig or _baked.is_empty():
 			var t0: int = Time.get_ticks_msec()
 			var wet: float = float(globals.get(&"weather_wetness", 0.0))
 			var mud: float = float(full.get_shader_parameter("mud_amount"))
-			var tex: Array = await GroundBake.run(self, full, _bake_origin(full), _world, Vector2(position.x, position.z), wet > 0.0 or mud > 0.0)
+			var tex: Array = await GroundBake.run(self, full, _bake_origin(full), _world, Vector2(position.x, position.z), wet > 0.0 or mud > 0.0, progress)
 			bake_msec = Time.get_ticks_msec() - t0
-			if full == _full:
+			failed = tex.is_empty()
+			if full == _full and not failed:
 				_baked = tex
 				_baked_sig = sig
 		# Поки пеклось, землю перебудовано або прийшов новий запит: печемо ще раз, із новими входами.
@@ -283,8 +288,19 @@ func bake(globals: Dictionary = {}) -> void:
 			continue
 		break
 	_baking = false
-	material_override = GroundBake.baked_material(_full, _baked, _bake_origin(_full), _world)
+	# Запікання кинуто (кадр не прийшов, GPU нічого не віддав): земля малюється повним шейдером, а не
+	# лишається схованою чи зі старим запеченим.
+	if failed:
+		_baked = []
+		_baked_sig = 0
+		material_override = _full
+	else:
+		material_override = GroundBake.baked_material(_full, _baked, _bake_origin(_full), _world)
 	visible = true
+
+
+func is_baking() -> bool:
+	return _baking
 
 
 ## Кут запеченого у світі: середина клітинки (0, 0) карти класів мінус пів клітинки.
@@ -294,7 +310,7 @@ func _bake_origin(full: ShaderMaterial) -> Vector2:
 
 ## Підпис усього, з чого складається запечене: параметри повного матеріалу (дані текстур, не їхні id) і
 ## глобальні uniform-и вигляду.
-func _bake_signature(globals: Dictionary) -> int:
+func bake_signature(globals: Dictionary) -> int:
 	var parts: Array = []
 	for u: Dictionary in _full.shader.get_shader_uniform_list():
 		var v: Variant = _full.get_shader_parameter(u.name)

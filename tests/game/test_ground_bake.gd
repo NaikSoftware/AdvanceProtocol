@@ -36,3 +36,70 @@ func test_ground_without_bake_stays_full_and_visible() -> void:
 	assert_eq(g.material_override, g.full_material())
 	assert_eq(g.active_shader_name(), "ground.gdshader")
 	assert_false(g.is_baked())
+
+
+func after_each() -> void:
+	GroundBake.force_bake = false
+	GroundBake.chunk_timeout_s = GroundBake.CHUNK_TIMEOUT_S
+
+
+func _full(g: GroundSurface) -> ShaderMaterial:
+	g.build(Board.create(6, 5, Terrain.GroundState.DRY), 0)
+	return g.full_material()
+
+
+## Без кадру (тут — без вікна: frame_post_draw не приходить) запікання не висить вічно: шматок чекає
+## chunk_timeout_s, а тоді все повертається як було — режим малювання, жодного SubViewport.
+func test_run_gives_up_without_a_frame_and_restores_state() -> void:
+	GroundBake.chunk_timeout_s = 0.05
+	var host := Node.new()
+	add_child_autofree(host)
+	var g := GroundSurface.new()
+	add_child_autofree(g)
+	var low: bool = OS.low_processor_usage_mode
+	OS.low_processor_usage_mode = true
+	var out: Array = await GroundBake.run(host, _full(g), Vector2.ZERO, Vector2i(6, 5), Vector2.ZERO, false)
+	var after: bool = OS.low_processor_usage_mode
+	OS.low_processor_usage_mode = low
+	assert_eq(out, [])
+	assert_true(after, "режим малювання повернуто")
+	await get_tree().process_frame
+	assert_eq(host.get_child_count(), 0, "SubViewport прибрано")
+
+
+## Вузол, під яким пеклось, зник між шматками (вихід з бою під час завантаження): запікання кидається,
+## а не пише в звільнений SubViewport, і режим малювання теж повертається.
+func test_run_survives_its_host_being_freed() -> void:
+	GroundBake.chunk_timeout_s = 0.05
+	var host := Node.new()
+	add_child(host)
+	var g := GroundSurface.new()
+	add_child_autofree(g)
+	var low: bool = OS.low_processor_usage_mode
+	OS.low_processor_usage_mode = true
+	var job: Callable = func() -> Array:
+		return await GroundBake.run(host, _full(g), Vector2.ZERO, Vector2i(6, 5), Vector2.ZERO, false)
+	job.call()
+	host.free()
+	for i in 10:
+		await get_tree().create_timer(0.02).timeout
+	var after: bool = OS.low_processor_usage_mode
+	OS.low_processor_usage_mode = low
+	assert_true(after, "режим малювання повернуто")
+
+
+## Запікання не вдалося: земля лишається повною і видною, а наступний запит знову пробує пекти.
+func test_failed_bake_leaves_the_full_ground_visible() -> void:
+	GroundBake.force_bake = true
+	GroundBake.chunk_timeout_s = 0.05
+	var g := GroundSurface.new()
+	g.hold_until_baked = true
+	add_child_autofree(g)
+	g.build(Board.create(6, 5, Terrain.GroundState.DRY), 0)
+	assert_false(g.visible, "до запікання земля схована")
+	await g.bake({})
+	assert_true(g.visible)
+	assert_eq(g.material_override, g.full_material())
+	assert_false(g.is_baked())
+	assert_false(g.is_baking())
+

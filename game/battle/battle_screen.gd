@@ -384,7 +384,7 @@ func _run_staged(steps: Array[Array], report: Callable) -> bool:
 	# Без вікна (тести) запікання нема, і етап не звітується.
 	if GroundBake.can_bake():
 		report.call(LoadStage.BATTLEFIELD, 0.0)
-		await _board_view.bake_ground(_weather.applied_globals)
+		await _board_view.bake_ground(_weather.applied_globals, func(part: float) -> void: report.call(LoadStage.BATTLEFIELD, part))
 	return true
 
 

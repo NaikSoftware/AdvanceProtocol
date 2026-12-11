@@ -26,8 +26,16 @@ const TEXEL_CAP: int = 5_500_000
 ## Найбільша сторона текстури, яку беруть усі цільові GPU.
 const SIDE_MAX: int = 4096
 
+## Скільки чекати кадру одного шматка, поки не кинути запікання (земля тоді лишається повною). Перший шматок
+## на телефоні чекав 33 с — компіляція шейдера, — тож межа далеко за цим.
+const CHUNK_TIMEOUT_S: float = 120.0
+
 ## Для дослідів і тестів: >0 — ця щільність замість обчисленої.
 static var px_override: int = 0
+## Для тестів: межа очікування шматка замість CHUNK_TIMEOUT_S.
+static var chunk_timeout_s: float = CHUNK_TIMEOUT_S
+## Для тестів: пекти й без вікна (кадр тоді не приходить, і запікання кидається за chunk_timeout_s).
+static var force_bake: bool = false
 ## Мс останнього запікання за частинами: очікування кадру (і кожного шматка окремо), читання з GPU,
 ## складання, мипмапи; ground_shot і заміри на пристрої друкують їх.
 static var timing: Dictionary = {}
@@ -45,13 +53,35 @@ static func density(world: Vector2i) -> int:
 
 ## Чи може цей процес рендерити: без вікна (тести, експорт) запікання нема, земля лишається повною.
 static func can_bake() -> bool:
-	return DisplayServer.get_name() != "headless"
+	return force_bake or DisplayServer.get_name() != "headless"
+
+
+## Кадр після draw або кінець очікування, що настане раніше.
+class _FrameWait:
+	signal done(drawn: bool)
+	var _over: bool = false
+
+	func _init(tree: SceneTree, timeout_s: float) -> void:
+		RenderingServer.frame_post_draw.connect(_on_drawn, CONNECT_ONE_SHOT)
+		tree.create_timer(timeout_s, true, false, true).timeout.connect(_finish.bind(false), CONNECT_ONE_SHOT)
+
+	func _on_drawn() -> void:
+		_finish(true)
+
+	func _finish(drawn: bool) -> void:
+		if _over:
+			return
+		_over = true
+		if RenderingServer.frame_post_draw.is_connected(_on_drawn):
+			RenderingServer.frame_post_draw.disconnect(_on_drawn)
+		done.emit(drawn)
 
 
 ## Пише запечене для матеріалу `full` (параметри повного шейдера землі): світ від `origin` (клітинки, кут
 ## текстури) розміром `world` клітинок, вузол землі в `node_xz`. Повертає [альбедо, нормаль, маски або null,
-## шар деталі].
-static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector2i, node_xz: Vector2, with_mask: bool) -> Array:
+## шар деталі] або [], якщо запікання кинуто: кадр не прийшов за chunk_timeout_s, GPU нічого не віддав чи
+## `host` звільнено між шматками. `progress` отримує частку готових шматків, 0–1.
+static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector2i, node_xz: Vector2, with_mask: bool, progress: Callable = Callable()) -> Array:
 	var px: int = density(world)
 	var w: int = world.x * px
 	var h: int = world.y * px
@@ -73,6 +103,7 @@ static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector
 	rect.material = mat
 	vp.add_child(rect)
 	host.add_child(vp)
+	var tree: SceneTree = host.get_tree()
 	# Кадри мусять іти й без руху на екрані (low_processor_mode проєкту інакше не малює).
 	var low: bool = OS.low_processor_usage_mode
 	OS.low_processor_usage_mode = false
@@ -81,19 +112,30 @@ static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector
 	var passes: Array[int] = [0, 1, 3]
 	if with_mask:
 		passes.insert(2, 2)
+	var cols: int = ceili(float(w) / CHUNK)
+	var rows: int = ceili(float(h) / CHUNK)
+	var total: int = passes.size() * cols * rows
+	var ok: bool = true
 	for pass_i in passes:
 		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 		mat.set_shader_parameter("bake_pass", pass_i)
-		for cy in ceili(float(h) / CHUNK):
-			for cx in ceili(float(w) / CHUNK):
+		for cy in rows:
+			for cx in cols:
 				mat.set_shader_parameter("bake_offset", Vector2(cx * CHUNK, cy * CHUNK))
 				vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 				var t: int = Time.get_ticks_msec()
-				await RenderingServer.frame_post_draw
+				var wait := _FrameWait.new(tree, chunk_timeout_s)
+				var drawn: bool = await wait.done
 				timing.wait += Time.get_ticks_msec() - t
 				(timing.per_chunk as Array).append(Time.get_ticks_msec() - t)
+				if not drawn or not is_instance_valid(vp):
+					ok = false
+					break
 				t = Time.get_ticks_msec()
 				var part: Image = vp.get_texture().get_image()
+				if part == null or part.is_empty():
+					ok = false
+					break
 				if part.get_format() != Image.FORMAT_RGBA8:
 					part.convert(Image.FORMAT_RGBA8)
 				timing.read += Time.get_ticks_msec() - t
@@ -101,6 +143,12 @@ static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector
 				timing.chunks += 1
 				img.blit_rect(part, Rect2i(0, 0, mini(CHUNK, w - cx * CHUNK), mini(CHUNK, h - cy * CHUNK)), Vector2i(cx * CHUNK, cy * CHUNK))
 				timing.blit += Time.get_ticks_msec() - t
+				if progress.is_valid():
+					progress.call(float(timing.chunks) / float(total))
+			if not ok:
+				break
+		if not ok:
+			break
 		var tm: int = Time.get_ticks_msec()
 		if pass_i == 3:
 			# Код шару не змішується, тож мипмап нема; двох каналів досить.
@@ -112,7 +160,11 @@ static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector
 		out.append(ImageTexture.create_from_image(img))
 		timing.mips += Time.get_ticks_msec() - tm
 	OS.low_processor_usage_mode = low
-	vp.queue_free()
+	if is_instance_valid(vp):
+		vp.queue_free()
+	if not ok:
+		timing["aborted"] = true
+		return []
 	return out
 
 
