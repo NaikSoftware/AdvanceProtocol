@@ -34,6 +34,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var base: float = await _gpu()
 	_say("base", base)
+	await _settings_run(screen)
+	print("GPUDIAG DONE")
+	get_tree().quit()
+	return
 	var vp: Viewport = get_viewport()
 	vp.scaling_3d_scale = 0.5
 	_say("scale_0.5", await _gpu())
@@ -267,3 +271,70 @@ func _knockouts(mat: ShaderMaterial) -> void:
 	for k: String in params:
 		mat.set_shader_parameter(k, params[k])
 	_say("orig_again", await _gpu())
+
+
+## Ціна налаштувань графіки й частин сцени. Телефон гріється, тож кожен варіант стоїть між двома
+## замірами бази, а в лог іде різниця з їхнім середнім.
+func _settings_run(screen: Node) -> void:
+	var vp: Viewport = get_viewport()
+	var bv: BoardView = screen.get_node("%BoardView")
+	var ground: GeometryInstance3D = bv.get_node("Ground")
+	var forest: Node3D = bv.get_node("Forest")
+	var probe: Node3D = bv.get_node("ReflectionProbe")
+	var lights: Array = screen.find_children("*", "DirectionalLight3D", true, false)
+	var flat := StandardMaterial3D.new()
+	flat.albedo_color = Color(0.35, 0.4, 0.25)
+	var ground_mat: Material = ground.material_override
+	var set_flat := func(on: bool) -> void: ground.material_override = flat if on else ground_mat
+	var shadows := func(on: bool) -> void:
+		for l: DirectionalLight3D in lights:
+			l.shadow_enabled = on
+	var variants: Array = [
+		["msaa_off", func() -> void: vp.msaa_3d = Viewport.MSAA_DISABLED, func() -> void: vp.msaa_3d = Viewport.MSAA_2X],
+		["msaa_4x", func() -> void: vp.msaa_3d = Viewport.MSAA_4X, func() -> void: vp.msaa_3d = Viewport.MSAA_2X],
+		["shadow_filter_hard", func() -> void: RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD), func() -> void: RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)],
+		["sun_shadow_off", func() -> void: shadows.call(false), func() -> void: shadows.call(true)],
+		["scale_0.75", func() -> void: vp.scaling_3d_scale = 0.75, func() -> void: vp.scaling_3d_scale = 1.0],
+		["scale_0.67_fsr", func() -> void:
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+			vp.scaling_3d_scale = 0.67, func() -> void:
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			vp.scaling_3d_scale = 1.0],
+		["scale_0.5", func() -> void: vp.scaling_3d_scale = 0.5, func() -> void: vp.scaling_3d_scale = 1.0],
+		["probe_off", func() -> void: probe.visible = false, func() -> void: probe.visible = true],
+		["forest_off", func() -> void: forest.visible = false, func() -> void: forest.visible = true],
+		["ground_flat", func() -> void: set_flat.call(true), func() -> void: set_flat.call(false)],
+		["ground_flat_scale_0.75", func() -> void:
+			set_flat.call(true)
+			vp.scaling_3d_scale = 0.75, func() -> void:
+			set_flat.call(false)
+			vp.scaling_3d_scale = 1.0],
+		["ground_flat_scale_0.5", func() -> void:
+			set_flat.call(true)
+			vp.scaling_3d_scale = 0.5, func() -> void:
+			set_flat.call(false)
+			vp.scaling_3d_scale = 1.0],
+		["flat_noforest_noprobe_noshadow", func() -> void:
+			set_flat.call(true)
+			forest.visible = false
+			probe.visible = false
+			shadows.call(false), func() -> void:
+			set_flat.call(false)
+			forest.visible = true
+			probe.visible = true
+			shadows.call(true)],
+	]
+	print("GPUDIAG msaa=%d shadow_q=%s" % [vp.msaa_3d, ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile")])
+	var a: float = await _gpu()
+	for v: Array in variants:
+		(v[1] as Callable).call()
+		for f in 10:
+			await RenderingServer.frame_post_draw
+		var t: float = await _gpu()
+		(v[2] as Callable).call()
+		for f in 10:
+			await RenderingServer.frame_post_draw
+		var b: float = await _gpu()
+		var ref: float = (a + b) * 0.5
+		print("GPUDIAG %-32s %7.2f ms (%5.1f FPS)  base %6.1f  delta %+7.2f" % [v[0], t, 1000.0 / t, ref, t - ref])
+		a = b
