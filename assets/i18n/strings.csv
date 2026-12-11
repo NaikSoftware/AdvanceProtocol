@@ -103,6 +103,8 @@ settings_fx_sky_reflection,Небо в калюжах і воді,Sky in puddles
 settings_fx_rain_ripples,Кола й бризки дощу,Rain ripples and splashes
 settings_fx_cloud_shadows,Тіні хмар,Cloud shadows
 settings_show_fps,Лічильник кадрів,Frame counter
+fps_counter_idle,— к/с,— FPS
+fps_counter_value,%d к/с · %.1f мс,%d FPS · %.1f ms
 pause_title,Пауза,Paused
 pause_resume,Продовжити,Resume
 pause_save_quit,Зберегти й вийти,Save and quit

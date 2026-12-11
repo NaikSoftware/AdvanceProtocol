@@ -4,10 +4,30 @@ extends GutTest
 const FpsCounter := preload("res://game/ui/fps_counter.gd")
 
 
+var _orig_locale: String
+
+
+func before_each() -> void:
+	_orig_locale = TranslationServer.get_locale()
+
+
+func after_each() -> void:
+	TranslationServer.set_locale(_orig_locale)
+
+
 func test_text_shows_rate_and_mean_frame_time() -> void:
 	# 30 кадрів за 0,5 с — 60 кадрів/с, кадр 16,7 мс.
+	TranslationServer.set_locale("en")
 	assert_eq(FpsCounter.text_for(30, 500_000), "60 FPS · 16.7 ms")
 	assert_eq(FpsCounter.text_for(9, 500_000), "18 FPS · 55.6 ms")
+
+
+func test_text_is_localised() -> void:
+	TranslationServer.set_locale("uk")
+	assert_eq(FpsCounter.text_for(30, 500_000), "60 к/с · 16.7 мс")
+	var c: CanvasLayer = FpsCounter.new()
+	add_child_autofree(c)
+	assert_eq(c.label().text, "— к/с")
 
 
 ## Зміна напису сама малює один кадр: якщо за вікно намальовано лише його, екран спокійний і напис

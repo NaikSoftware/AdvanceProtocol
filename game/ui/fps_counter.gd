@@ -28,7 +28,7 @@ func _init() -> void:
 	_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.85))
 	_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
 	_label.add_theme_constant_override("outline_size", 3)
-	_label.text = "— FPS"
+	_label.text = TranslationServer.translate(&"fps_counter_idle")
 	add_child(_label)
 	_timer = Timer.new()
 	_timer.wait_time = PERIOD_S
@@ -50,7 +50,7 @@ func label() -> Label:
 
 static func text_for(frames: int, usec: int) -> String:
 	var sec: float = maxf(float(usec), 1.0) / 1_000_000.0
-	return "%d FPS · %.1f ms" % [roundi(float(frames) / sec), 1000.0 * sec / maxf(float(frames), 1.0)]
+	return TranslationServer.translate(&"fps_counter_value") % [roundi(float(frames) / sec), 1000.0 * sec / maxf(float(frames), 1.0)]
 
 
 ## Один кадр за вікно — це кадр, який намалювала попередня зміна напису.
