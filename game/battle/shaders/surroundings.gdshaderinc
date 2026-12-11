@@ -72,6 +72,12 @@ float fog_sample(vec2 q, float lod) {
 vec4 fog_bank(vec3 pos, vec3 cam, vec2 view) {
 	vec2 p = surround_on_plane(pos, cam, 0.0);
 	float d = board_distance(p);
+	// До 2 клітинок від дошки непрозорість нижче множиться на smoothstep(2.0, 2.5, d) = 0, а з нульовою
+	// непрозорістю колір імли ніхто не бере (surround_grade — тотожність, surround_fog множить його на a):
+	// шість вибірок шуму на кожен піксель дошки були марні.
+	if (d <= 2.0) {
+		return vec4(0.0);
+	}
 	const vec2 WIND = vec2(0.8, 0.6);
 	const mat2 ROT = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
 	vec2 pm = p * 8.0;
