@@ -10,7 +10,9 @@ signal graphics_applied
 const PATH: String = "user://settings.cfg"
 
 enum Msaa { OFF, X2, X4 }
-enum Shadows { OFF, LOW, HIGH }
+## Числа — збережені значення. Вимкнених тіней нема: юніти кидають справжню тінь на кожній мапі
+## (§8), тож найдешевші — прості; старе збережене 0 читається як прості.
+enum Shadows { LOW = 1, HIGH = 2 }
 ## Набір якості — значення кількох опцій разом; CUSTOM — опції змінено поодинці.
 enum Preset { CUSTOM = -1, LOW, MEDIUM, HIGH }
 
@@ -92,7 +94,7 @@ func load(path: String = "") -> void:
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
 		render_scale = _nearest_f(RENDER_SCALES, float(cfg.get_value("graphics", "render_scale", render_scale)))
 		msaa = clampi(int(cfg.get_value("graphics", "msaa", msaa)), Msaa.OFF, Msaa.X4)
-		shadows = clampi(int(cfg.get_value("graphics", "shadows", shadows)), Shadows.OFF, Shadows.HIGH)
+		shadows = clampi(int(cfg.get_value("graphics", "shadows", shadows)), Shadows.LOW, Shadows.HIGH)
 		fps_cap = _nearest_i(FPS_CAPS, int(cfg.get_value("graphics", "fps_cap", fps_cap)))
 		fx_sky_reflection = bool(cfg.get_value("graphics", "fx_sky_reflection", fx_sky_reflection))
 		fx_rain_ripples = bool(cfg.get_value("graphics", "fx_rain_ripples", fx_rain_ripples))
@@ -133,7 +135,6 @@ func graphics() -> Dictionary:
 	return {
 		"scaling_3d_scale": render_scale,
 		"msaa_3d": _MSAA_MODES[msaa],
-		"sun_shadows": shadows != Shadows.OFF,
 		"shadow_atlas": shadow_atlas(),
 		"max_fps": fps_cap,
 		"fx_sky_reflection": 1.0 if fx_sky_reflection else 0.0,
@@ -148,14 +149,9 @@ func apply_graphics() -> void:
 	graphics_applied.emit()
 
 
-## Розмір атласу тіні сонця для вибраних тіней; 0 — тіней нема.
+## Розмір атласу тіні сонця для вибраних тіней.
 func shadow_atlas() -> int:
-	match shadows:
-		Shadows.HIGH:
-			return shadow_atlas_base
-		Shadows.LOW:
-			return shadow_atlas_base / 2
-	return 0
+	return shadow_atlas_base if shadows == Shadows.HIGH else shadow_atlas_base / 2
 
 
 ## Лічильник кадрів (створюється, коли його вперше ввімкнено).
@@ -168,8 +164,7 @@ func _apply_to_engine(g: Dictionary) -> void:
 	if root != null:
 		root.scaling_3d_scale = g["scaling_3d_scale"]
 		root.msaa_3d = g["msaa_3d"]
-	if g["sun_shadows"]:
-		RenderingServer.directional_shadow_atlas_set_size(g["shadow_atlas"], true)
+	RenderingServer.directional_shadow_atlas_set_size(g["shadow_atlas"], true)
 	Engine.max_fps = g["max_fps"]
 	for fx: String in ["fx_sky_reflection", "fx_rain_ripples", "fx_cloud_shadows"]:
 		RenderingServer.global_shader_parameter_set(StringName(fx), g[fx])

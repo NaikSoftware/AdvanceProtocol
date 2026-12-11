@@ -89,13 +89,6 @@ func _init() -> void:
 	# видимий шов: тінь чітка зблизька й трохи м'якша здалеку.
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
-	# Тіні сонця вимикає налаштування «Тіні» (SettingsService): вони йдуть за ним і наживо, коли екран
-	# налаштувань закривається поверх бою. Автозавантаження шукаємо під час роботи, а не іменем: скрипти
-	# інструментів (-s, bake_maps) компілюють цей файл раніше, ніж автозавантаження стають іменами.
-	var settings: Node = _settings()
-	if settings != null:
-		settings.graphics_applied.connect(_follow_shadow_setting)
-	_follow_shadow_setting()
 	rain = MeshInstance3D.new()
 	rain.name = "Rain"
 	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -291,17 +284,6 @@ func _set_rain_motion() -> void:
 
 static func _rgb(c: Color) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
-
-
-func _follow_shadow_setting() -> void:
-	var settings: Node = _settings()
-	# 0 — Shadows.OFF у settings_service.gd.
-	sun.shadow_enabled = settings == null or int(settings.get("shadows")) != 0
-
-
-static func _settings() -> Node:
-	var tree := Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null(^"SettingsService") if tree != null else null
 
 
 func _set_global(param: StringName, value: Variant) -> void:

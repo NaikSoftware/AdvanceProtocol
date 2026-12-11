@@ -78,8 +78,8 @@ func _restore_graphics() -> void:
 	SettingsService.render_scale = _graphics_before["scaling_3d_scale"]
 	SettingsService.msaa = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X].find(_graphics_before["msaa_3d"])
 	var atlas: int = _graphics_before["shadow_atlas"]
-	SettingsService.shadows = SettingsService.Shadows.OFF if not _graphics_before["sun_shadows"] \
-			else (SettingsService.Shadows.HIGH if atlas == SettingsService.shadow_atlas_base else SettingsService.Shadows.LOW)
+	SettingsService.shadows = SettingsService.Shadows.HIGH if atlas == SettingsService.shadow_atlas_base \
+			else SettingsService.Shadows.LOW
 	SettingsService.fps_cap = _graphics_before["max_fps"]
 	SettingsService.fx_sky_reflection = _graphics_before["fx_sky_reflection"] > 0.0
 	SettingsService.fx_rain_ripples = _graphics_before["fx_rain_ripples"] > 0.0
@@ -118,7 +118,7 @@ func test_preset_tap_updates_every_option_row() -> void:
 	var got: Array[Dictionary] = _stash_graphics()
 	_screen.choice_buttons(&"quality")[SettingsService.Preset.LOW].pressed.emit()
 	assert_true(_screen.choice_buttons(&"msaa")[SettingsService.Msaa.OFF].button_pressed)
-	assert_true(_screen.choice_buttons(&"shadows")[SettingsService.Shadows.LOW].button_pressed)
+	assert_true(_screen.choice_buttons(&"shadows")[0].button_pressed)
 	assert_true(_screen.choice_buttons(&"render_scale")[0].button_pressed)
 	assert_false(_screen.toggle(&"fx_sky_reflection").button_pressed)
 	# Опція поодинці — набору вже нема.

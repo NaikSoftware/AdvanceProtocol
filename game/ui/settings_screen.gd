@@ -30,7 +30,7 @@ const TWO_COLUMNS_MIN_WIDTH: float = 1180.0
 const _CHOICE_ROWS: Array[Array] = [
 	[&"render_scale", "settings_render_scale", ["settings_scale_50", "settings_scale_75", "settings_scale_100"]],
 	[&"msaa", "settings_msaa", ["settings_off", "settings_msaa_2x", "settings_msaa_4x"]],
-	[&"shadows", "settings_shadows", ["settings_off", "settings_shadows_low", "settings_shadows_high"]],
+	[&"shadows", "settings_shadows", ["settings_shadows_low", "settings_shadows_high"]],
 	[&"fps_cap", "settings_fps_cap", ["60", "90", "120"]],
 ]
 const _TOGGLE_ROWS: Array[Array] = [
@@ -171,7 +171,7 @@ func _on_choice(key: StringName, i: int) -> void:
 		&"msaa":
 			SettingsService.msaa = i
 		&"shadows":
-			SettingsService.shadows = i
+			SettingsService.shadows = SettingsService.Shadows.LOW + i
 		&"fps_cap":
 			SettingsService.fps_cap = SettingsService.FPS_CAPS[i]
 	_graphics_dirty = true
@@ -190,7 +190,7 @@ func _sync_graphics() -> void:
 		&"quality": SettingsService.preset(),
 		&"render_scale": SettingsService.RENDER_SCALES.find(SettingsService.render_scale),
 		&"msaa": SettingsService.msaa,
-		&"shadows": SettingsService.shadows,
+		&"shadows": SettingsService.shadows - SettingsService.Shadows.LOW,
 		&"fps_cap": SettingsService.FPS_CAPS.find(SettingsService.fps_cap),
 	}
 	for key: StringName in _choices:

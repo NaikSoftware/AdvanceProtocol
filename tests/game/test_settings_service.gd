@@ -111,7 +111,7 @@ func test_load_clamps_out_of_range_values() -> void:
 	cfg.set_value("audio", "music_volume", 7.0)
 	cfg.set_value("graphics", "render_scale", 0.6)
 	cfg.set_value("graphics", "msaa", 9)
-	cfg.set_value("graphics", "shadows", -3)
+	cfg.set_value("graphics", "shadows", 0)
 	cfg.set_value("graphics", "fps_cap", 75)
 	cfg.save(_test_path)
 
@@ -122,7 +122,8 @@ func test_load_clamps_out_of_range_values() -> void:
 	# Значення поза списком — найближче зі списку, а не довільне число.
 	assert_eq(s.render_scale, 0.5)
 	assert_eq(s.msaa, SettingsScript.Msaa.X4)
-	assert_eq(s.shadows, SettingsScript.Shadows.OFF)
+	# Збережені колись «тіні вимкнено» (0) стають простими: тіні юнітів є завжди (§8).
+	assert_eq(s.shadows, SettingsScript.Shadows.LOW)
 	assert_eq(s.fps_cap, 60)
 
 
@@ -191,7 +192,6 @@ func test_apply_sends_exact_engine_values() -> void:
 	assert_eq(got[0], {
 		"scaling_3d_scale": 0.75,
 		"msaa_3d": Viewport.MSAA_DISABLED,
-		"sun_shadows": true,
 		"shadow_atlas": 1024,
 		"max_fps": 90,
 		"fx_sky_reflection": 0.0,
@@ -201,7 +201,7 @@ func test_apply_sends_exact_engine_values() -> void:
 	})
 
 
-func test_apply_high_and_shadows_off() -> void:
+func test_apply_high_then_msaa_4x() -> void:
 	var s: Node = autofree(SettingsScript.new())
 	var got: Array[Dictionary] = []
 	s.sink = func(g: Dictionary) -> void: got.append(g)
@@ -210,12 +210,9 @@ func test_apply_high_and_shadows_off() -> void:
 	s.apply_graphics()
 	assert_eq(got[0]["scaling_3d_scale"], 1.0)
 	assert_eq(got[0]["msaa_3d"], Viewport.MSAA_2X)
-	assert_eq(got[0]["sun_shadows"], true)
 	assert_eq(got[0]["shadow_atlas"], 2048, "повні тіні — атлас, який проєкт уже дає цьому пристрою")
-	s.shadows = SettingsScript.Shadows.OFF
 	s.msaa = SettingsScript.Msaa.X4
 	s.apply_graphics()
-	assert_eq(got[1]["sun_shadows"], false)
 	assert_eq(got[1]["msaa_3d"], Viewport.MSAA_4X)
 
 
