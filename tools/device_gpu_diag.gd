@@ -182,10 +182,27 @@ func _bisect(mat: ShaderMaterial) -> void:
 		picks.append(cuts[int(float(k) * float(cuts.size() - 1) / 15.0)])
 	var variants: Array = []
 	variants.append(["no_aniso", code.replace("filter_linear_mipmap_anisotropic", "filter_linear_mipmap")])
+	# `return` у fragment() Godot не приймає: решту блоку після рядка N вирізаємо. Змінні блоку
+	# живуть лише в ньому, тож після його дужки їх ніхто не читає.
 	for n: int in picks:
-		var v: PackedStringArray = lines.duplicate()
-		v[n] = v[n] + " ALBEDO = vec3(0.3); return;"
-		variants.append(["cut_after_line_%d" % (n + 1), "\n".join(v)])
+		var d: int = 0
+		for i in range(start, n + 1):
+			d += lines[i].count("{") - lines[i].count("}")
+		var close: int = n + 1
+		var dd: int = d
+		while close < lines.size():
+			dd += lines[close].count("{") - lines[close].count("}")
+			if dd < d:
+				break
+			close += 1
+		var v: PackedStringArray = PackedStringArray()
+		for i in lines.size():
+			if i > n and i < close:
+				continue
+			v.append(lines[i])
+			if i == n:
+				v.append("ALBEDO = vec3(0.3);")
+		variants.append(["cut_%d_to_%d_d%d" % [n + 1, close + 1, d], "\n".join(v)])
 	for item: Array in variants:
 		var sh := Shader.new()
 		sh.code = item[1]
