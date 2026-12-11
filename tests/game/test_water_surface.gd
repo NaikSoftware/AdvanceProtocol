@@ -58,10 +58,21 @@ func _foliage() -> Array[Node]:
 	var out: Array[Node] = []
 	for layer: String in ["Forest", "Vegetation"]:
 		out.append_array(view.get_node(layer).find_children("*", "VisualInstance3D", true, false))
-	return out
+	return out.filter(func(n: Node) -> bool: return n.name != &"Forest_Soil_Lane")
 
 
-## Листя (ліс і рослинність) — на власному шарі, і зонд його знімає за будь-якого MSAA.
+## Перша лісова клітинка River: на ній танк проламує просіку.
+func _forest_cell(m: MapData) -> Vector2i:
+	var b: Board = m.to_board()
+	for y in b.height:
+		for x in b.width:
+			if b.kind_at(Vector2i(x, y)) == Terrain.Kind.FOREST:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+## Листя (ліс і рослинність) — на власному шарі, і зонд його знімає за будь-якого MSAA. Ґрунт просіки
+## (Forest_Soil_Lane) — земля, не листя: лишається на шарі світу.
 func test_foliage_has_its_own_layer_inside_the_probe_capture() -> void:
 	_forest_river()
 	var foliage: Array[Node] = _foliage()
@@ -78,6 +89,7 @@ func test_foliage_has_its_own_layer_inside_the_probe_capture() -> void:
 ## на листя, як і досі.
 func test_with_msaa_foliage_keeps_the_probe() -> void:
 	_forest_river()
+	view.apply_msaa(Viewport.MSAA_DISABLED)
 	view.apply_msaa(Viewport.MSAA_2X)
 	var probe: ReflectionProbe = view.reflection_probe()
 	assert_eq(probe.reflection_mask, 0xFFFFF)
@@ -349,3 +361,25 @@ func test_ground_bake_requests_a_probe_recapture() -> void:
 	await view.bake_ground({})
 	assert_eq(view.probe_captures_requested, before + 1)
 	assert_eq(view.reflection_probe().update_mode, ReflectionProbe.UPDATE_ONCE)
+
+
+## Ґрунт просіки освітлений, як і земля довкола: без зонда на ньому край просіки став би сходинкою тону.
+func test_the_broken_lane_soil_keeps_the_probe_without_msaa() -> void:
+	_forest_river()
+	var m: MapData = load("res://maps/river.tres") as MapData
+	view.set_forest_broken({_forest_cell(m): true})
+	view.apply_msaa(Viewport.MSAA_DISABLED)
+	var lane: VisualInstance3D = view.get_node_or_null("Forest/Forest_Soil_Lane")
+	assert_not_null(lane, "проламана клітинка дає ґрунт просіки")
+	if lane != null:
+		assert_eq(lane.layers, 1, "ґрунт просіки — на шарі світу")
+		assert_ne(lane.layers & view.reflection_probe().reflection_mask, 0, "ґрунт просіки відбиває зонд")
+
+
+## У Compatibility листя поза зондом темнішає: там маска не змінюється й без MSAA.
+func test_compatibility_keeps_the_probe_on_foliage_without_msaa() -> void:
+	_forest_river()
+	view.apply_msaa(Viewport.MSAA_DISABLED, "gl_compatibility")
+	assert_eq(view.reflection_probe().reflection_mask, 0xFFFFF)
+	view.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_eq(view.reflection_probe().reflection_mask, 0xFFFFF & ~BoardView.FOLIAGE_BIT)

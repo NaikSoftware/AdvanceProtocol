@@ -19,7 +19,7 @@ enum { LAYER_ZONES, LAYER_PATH, LAYER_TARGETS, LAYER_INSPECT }
 ## Шар рендеру для накладок (контури, кільця). Не шар світу (1): зонд відбиттів
 ## знімає шар 1, і накладки активного гравця в знімку побачив би наступний гравець
 ## у річці. Шар 2 — юніти, 3 — міни (MineLayer.MARKER_LAYER). Лінії, які домальовують крони лісу
-## (шар 1), шейдер крони малює лише для камери з цим шаром — зонд їх теж не бачить.
+## (шар листя, FOLIAGE_LAYER), шейдер крони малює лише для камери з цим шаром — зонд їх теж не бачить.
 const OVERLAY_LAYER: int = 4
 ## Шар листя (ForestLayer, VegetationLayer): зонд його знімає завжди, а відбиває на ньому лише з MSAA
 ## (`apply_msaa`).
@@ -987,9 +987,10 @@ func forest() -> ForestLayer:
 ## кадру River z12 (масштаб 60 %) — вибірка зонда в кожному пікселі кількох шарів карток крон. З MSAA край
 ## крони — alpha-to-coverage, і на Pixel та сама маска помітно рідшала голі крони, тож там зонд світить на все.
 ## Compatibility не змінюється: там листя поза зондом бере інше розсіяне світло й темнішає на ~12 рівнів.
-## `msaa` — Viewport.msaa_3d кореня.
-func apply_msaa(msaa: Viewport.MSAA) -> void:
-	var cheap: bool = msaa == Viewport.MSAA_DISABLED and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+## `msaa` — Viewport.msaa_3d кореня; `renderer` — RenderingServer.get_current_rendering_method() (тести
+## підставляють інший).
+func apply_msaa(msaa: Viewport.MSAA, renderer: String = RenderingServer.get_current_rendering_method()) -> void:
+	var cheap: bool = msaa == Viewport.MSAA_DISABLED and renderer != "gl_compatibility"
 	if _probe != null:
 		_probe.reflection_mask = (0xFFFFF & ~FOLIAGE_BIT) if cheap else 0xFFFFF
 

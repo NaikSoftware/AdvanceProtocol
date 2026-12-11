@@ -180,6 +180,7 @@ var _mark_tex: Texture2D
 
 func _init() -> void:
 	# Кожна сітка шару — на шарі листя (BoardView.FOLIAGE_LAYER): і ті, що з'являються при перебудові.
+	# Ґрунт просіки шар світу повертає собі сам (_rebuild_board).
 	child_entered_tree.connect(func(n: Node) -> void:
 		if n is VisualInstance3D:
 			(n as VisualInstance3D).layers = BoardView.FOLIAGE_BIT)
@@ -797,6 +798,9 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 		g.mesh = _drape(_ground_mesh, lanes)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(g)
+		# Ґрунт просіки — освітлена земля, не листя: на шарі світу він бере зонд, як земля довкола, і край
+		# просіки не стає сходинкою тону там, де листя зонда не бере (BoardView.apply_msaa).
+		g.layers = 1
 		_board_nodes.append(g)
 	_bake_shadow(crowns)
 	_apply_fade()
