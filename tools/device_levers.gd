@@ -117,6 +117,8 @@ func _build_variants() -> void:
 		"aniso1": func(on: bool) -> void: get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_2X if on else Viewport.ANISOTROPY_4X,
 		"aniso0": func(on: bool) -> void: get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED if on else Viewport.ANISOTROPY_4X,
 		"far_fit": func(on: bool) -> void: _cam.far = 200.0 if on else _state["far"],
+		"sq1": func(on: bool) -> void: RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW),
+		"sq3": func(on: bool) -> void: RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW),
 		"mipbias1": func(on: bool) -> void: get_viewport().texture_mipmap_bias = 1.0 if on else 0.0,
 		"cull_back": func(on: bool) -> void: _cull_back(on),
 		"rain_hide": func(on: bool) -> void: rain.visible = not on,
