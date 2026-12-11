@@ -517,7 +517,7 @@ else on the board is upscaled. The two states differ in shape, not only colour:
 An unfound enemy mine leaves **no trace at all** for a viewer who has not found it: no node, no soil
 patch, nothing in the ground, scar map or reflections ([§3.11](../CLAUDE.md)). The patch and ring
 exist only inside the marker layer, which is rebuilt per observer, on render layer 3 (the
-reflection probe shoots layer 1) and below the zone contours. Laying a mine draws nothing for
+reflection probe shoots layers 1 and 5, world and foliage) and below the zone contours. Laying a mine draws nothing for
 anyone else. A mine on a bridge sits on the deck. All mines of one model are one `MultiMesh`, and
 all rings one mesh, so the worst case (own and enemy on soil and on hard ground: four models plus the
 rings) is five draw calls, however many mines there are. A found mine also fades roofs and crowns
