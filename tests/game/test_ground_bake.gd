@@ -118,3 +118,33 @@ func test_signature_reads_nothing_back() -> void:
 	board.set_kind(Vector2i(2, 2), Terrain.Kind.MARSH)
 	g.build(board, 0)
 	assert_ne(g.bake_signature({}), a, "інша дошка — інший підпис")
+
+
+## Запечена земля малює ті самі динамічні тіла, що й повна: шрами під маскою `seen` (§3.5) — у
+## ground_tail, брижа й небо — у ground_dynamic. Копія замість include розійшлася б із повним шейдером.
+func test_baked_shader_shares_the_per_frame_parts() -> void:
+	for f in ["ground.gdshader", "ground_baked.gdshader"]:
+		var code: String = (load("res://game/battle/shaders/" + f) as Shader).code
+		for part in ["ground_lib", "ground_dynamic", "ground_tail"]:
+			assert_true(code.contains("#include \"res://game/battle/shaders/%s.gdshaderinc\"" % part), "%s бере %s" % [f, part])
+	var tail: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_tail.gdshaderinc")
+	assert_true(tail.contains("texture(scar_seen"), "шрами під маскою seen")
+
+
+## Світло-тінь схилу, її згасання з відстанню й дзеркальність — одна функція на всі шейдери землі, а не
+## копія в запеченому чи в запіканні.
+func test_shade_and_specular_are_shared_functions() -> void:
+	var lib: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_lib.gdshaderinc")
+	for fn in ["float hill_shade_term(", "float shade_fade_at(", "float ground_specular("]:
+		assert_true(lib.contains(fn), fn)
+	var files: Dictionary = {
+		"ground.gdshader": ["shade_fade_at(", "ground_specular("],
+		"ground_baked.gdshader": ["shade_fade_at(", "hill_shade_term("],
+		"ground_bake.gdshader": ["ground_specular("],
+		"ground_static.gdshaderinc": ["hill_shade_term("],
+	}
+	for f: String in files:
+		var code: String = FileAccess.get_file_as_string("res://game/battle/shaders/" + f)
+		for fn: String in files[f]:
+			assert_true(code.contains(fn), "%s бере %s" % [f, fn])
+		assert_false(code.contains("mix(1.0, 9.0, smoothstep(0.18, 0.4, slope_tan))"), f + ": без копії світло-тіні")

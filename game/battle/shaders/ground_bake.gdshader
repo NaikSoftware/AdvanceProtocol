@@ -71,8 +71,7 @@ void fragment() {
 		if (bake_pass == 0) {
 			COLOR = vec4(linear_to_srgb(alb), mix(rough, 1.0, rock_dbg));
 		} else if (bake_pass == 1) {
-			float spec = mix(0.5, 0.2, bank_amt) * mix(1.0, road_mul, road_cov) * (1.0 - puddle) * mix(1.0, 0.4, wet * road_cov * (rt.r + rt.b))
-					* (1.0 - 0.8 * pool * clamp(water_murk, 0.0, 1.0)) * (1.0 - 0.8 * rock_dbg);
+			float spec = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg);
 			COLOR = vec4(clamp(nxy * 0.25 + 0.5, 0.0, 1.0), spec * 2.0, mx / 0.12);
 		} else if (bake_pass == 2) {
 			COLOR = vec4(puddle, pool, pool_ctr, ps);

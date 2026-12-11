@@ -85,7 +85,7 @@ void fragment() {
 		vec2 pom_dir = -view.xz / max(view.y, 0.2);
 		float detail_fade = 1.0 - smoothstep(detail_fade_start, detail_fade_end, cam_dist);
 		float forest_fade = 1.0 - smoothstep(9.0, 14.0, cam_dist);
-		float shade_fade = 1.0 - 0.4 * smoothstep(25.0, 45.0, cam_dist);
+		float shade_fade = shade_fade_at(cam_dist);
 #include "res://game/battle/shaders/ground_static.gdshaderinc"
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
 #include "res://game/battle/shaders/ground_static_b.gdshaderinc"
@@ -102,13 +102,7 @@ void fragment() {
 		// Камінь матовий: мокрий відблиск сірого неба на крутих нормалях фарбував його в синій, а на
 		// низькій шорсткості давав білі іскри в 1 px.
 		ROUGHNESS = mix(rough, 1.0, rock_dbg);
-		// Колії й смуги коліс темніші й у відбитті: інакше постійний відблиск неба (F0 0.04 при
-		// альбедо ~0.06) вдвічі зменшує їхній ΔL* на екрані.
-		// Вікна болота під ясним небом віддзеркалювали б синє небо зонда; каламутна стояча вода —
-		// темна, тож її дзеркало слабшає з `water_murk` (на Річці 0, множник рівно 1).
-		// Мокрий асфальт поза калюжами — 0.4 дзеркала: зонд на шорсткості 0.5 освітлював його до сухого тону.
-		SPECULAR = mix(0.5, 0.2, bank_amt) * mix(1.0, road_mul, road_cov) * (1.0 - puddle) * mix(1.0, 0.4, wet * road_cov * (rt.r + rt.b))
-				* (1.0 - 0.8 * pool * clamp(water_murk, 0.0, 1.0)) * (1.0 - 0.8 * rock_dbg) * (1.0 - 0.8 * scar_dark);
+		SPECULAR = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg) * (1.0 - 0.8 * scar_dark);
 		NORMAL_MAP = vec3(nxy * 0.5 + 0.5, 1.0);
 	}
 }

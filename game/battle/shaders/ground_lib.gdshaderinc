@@ -296,6 +296,44 @@ void hex_rand(vec2 id, float salt, float forced, out vec2 off, out mat2 r) {
 // траві), гекс-тайлінг із поворотом. Колір, нахил нормалі (освітлений і тіньовий бік) і висота.
 // Макро пагорба (скан узбережжя на 20 м) тут не годиться: його брили — 1–2.5 м плитами.
 // full = false — лише висота (альфа альбедо): для другого відліку в бік сонця нормаль не потрібна, мінус 3 вибірки.
+// Запечене світло-тінь схилу (множник альбедо 1 + результат): 10° схил міняє яскравість на ~15 рівнів.
+// Світло-тінь — похідна висоти вздовж сонця, тобто спрямована: з повним підсиленням на дрібних пологих
+// хвилях вона дає паралельні діагональні смуги через усю дошку (узгодженість орієнтації по вікнах 0.87).
+// Тож повна сила — лише на схилах круче ~10–22° (пагорб, берег), на пологому полі — ×1.
+// Біля води тінь схилу не темніша за 0.8: круті береги улоговини ставка мають лишатися в тоні трави довкола.
+// bank_map.r — клітинка води й ~1 клітинка довкола; улоговина ширша, тож маску розширено ще на ~1.5
+// клітинки чотирма відліками (0.8 від повної) — лише там, де розширена маска щось змінює: на схилі від
+// сонця під сонцем (поправка освітлення, лише при hill_shade < 0) чи де тінь схилу глибша за -0.2.
+// `bank_s` — сама маска води (bank_map.rg) у точці, `near_w` — розширена близькість води.
+float hill_shade_term(vec2 p, float hill_shade, float slope_tan, out vec2 bank_s, out float near_w) {
+	float shade_k = mix(1.0, 9.0, smoothstep(0.18, 0.4, slope_tan));
+	vec2 bsz = vec2(textureSize(bank_map, 0));
+	vec2 buv = (p - map_origin + 0.5) / bsz;
+	bank_s = texture(bank_map, buv).rg;
+	vec2 bo = 1.5 / bsz;
+	near_w = bank_s.r;
+	if ((dry_season && hill_shade < 0.0) || shade_k * hill_shade < -0.2) {
+		near_w = max(near_w, 0.8 * max(max(texture(bank_map, buv + vec2(bo.x, 0.0)).r, texture(bank_map, buv - vec2(bo.x, 0.0)).r),
+				max(texture(bank_map, buv + vec2(0.0, bo.y)).r, texture(bank_map, buv - vec2(0.0, bo.y)).r)));
+	}
+	return clamp(shade_k * hill_shade, mix(-0.4, -0.2, near_w), 0.55);
+}
+
+// Світло-тінь схилу здалеку слабшає на 40 %.
+float shade_fade_at(float cam_dist) {
+	return 1.0 - 0.4 * smoothstep(25.0, 45.0, cam_dist);
+}
+
+// Дзеркальність землі без шрамів. Колії й смуги коліс темніші й у відбитті: інакше постійний відблиск
+// неба (F0 0.04 при альбедо ~0.06) вдвічі зменшує їхній ΔL* на екрані. Вікна болота під ясним небом
+// віддзеркалювали б синє небо зонда; каламутна стояча вода — темна, тож її дзеркало слабшає з
+// `water_murk` (на Річці 0, множник рівно 1). Мокрий асфальт поза калюжами — 0.4 дзеркала: зонд на
+// шорсткості 0.5 освітлював його до сухого тону. `paved` — частка асфальту й бруківки (rt.r + rt.b).
+float ground_specular(float bank_amt, float road_mul, float road_cov, float puddle, float wet, float paved, float pool, float rock) {
+	return mix(0.5, 0.2, bank_amt) * mix(1.0, road_mul, road_cov) * (1.0 - puddle) * mix(1.0, 0.4, wet * road_cov * paved)
+			* (1.0 - 0.8 * pool * clamp(water_murk, 0.0, 1.0)) * (1.0 - 0.8 * rock);
+}
+
 void stone_sample(vec2 p, vec2 dpx, vec2 dpy, bool full, out vec3 col, out vec2 nrm, out float hgt) {
 	float dfl = float(HILL);
 	// Фото в 1.6 раза більше за свій масштаб: камінці 15–60 см, на z6 — 5–15 px, щоб мали світлий і тіньовий бік.

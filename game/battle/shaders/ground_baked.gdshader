@@ -191,18 +191,11 @@ void fragment() {
 		if (use_height) {
 			// Запечене світло-тінь схилу — на повну силу; здалеку повний шейдер послаблює його (shade_fade).
 			// Після стиснення яскравості (pow -0.45 у статичній частині) множник доходить у степені 0.55.
-			float shade_k = mix(1.0, 9.0, smoothstep(0.18, 0.4, slope_tan));
-			float shade_fade = 1.0 - 0.4 * smoothstep(25.0, 45.0, cam_dist);
-			if (shade_fade < 1.0 && shade_k * hill_shade != 0.0) {
-				vec2 bsz = vec2(textureSize(bank_map, 0));
-				vec2 bk = (p - map_origin + 0.5) / bsz;
-				float near_w = texture(bank_map, bk).r;
-				vec2 bo = 1.5 / bsz;
-				if ((dry_season && hill_shade < 0.0) || shade_k * hill_shade < -0.2) {
-					near_w = max(near_w, 0.8 * max(max(texture(bank_map, bk + vec2(bo.x, 0.0)).r, texture(bank_map, bk - vec2(bo.x, 0.0)).r),
-							max(texture(bank_map, bk + vec2(0.0, bo.y)).r, texture(bank_map, bk - vec2(0.0, bo.y)).r)));
-				}
-				float s = clamp(shade_k * hill_shade, mix(-0.4, -0.2, near_w), 0.55);
+			float shade_fade = shade_fade_at(cam_dist);
+			if (shade_fade < 1.0 && hill_shade != 0.0) {
+				vec2 bank_s;
+				float near_w;
+				float s = hill_shade_term(p, hill_shade, slope_tan, bank_s, near_w);
 				alb *= pow((1.0 + s * shade_fade) / (1.0 + s), 0.55);
 			}
 		}
