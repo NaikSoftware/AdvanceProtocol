@@ -34,7 +34,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var base: float = await _gpu()
 	_say("base", base)
-	await _settings_run(screen)
+	await _pipeline_check()
 	print("GPUDIAG DONE")
 	get_tree().quit()
 	return
@@ -338,3 +338,16 @@ func _settings_run(screen: Node) -> void:
 		var ref: float = (a + b) * 0.5
 		print("GPUDIAG %-32s %7.2f ms (%5.1f FPS)  base %6.1f  delta %+7.2f" % [v[0], t, 1000.0 / t, ref, t - ref])
 		a = b
+
+
+## Чи не лишається земля на убершейдері: лічильники компіляцій конвеєрів і база кожні 20 с.
+func _pipeline_check() -> void:
+	for round in 3:
+		print("GPUDIAG pipelines canvas=%d mesh=%d surface=%d draw=%d specialization=%d" % [
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)])
+		_say("base_round_%d" % round, await _gpu())
+		await get_tree().create_timer(20.0).timeout
