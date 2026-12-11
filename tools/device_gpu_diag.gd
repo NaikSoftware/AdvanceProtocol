@@ -55,12 +55,17 @@ func _ready() -> void:
 		meshes.append(ground)
 	var cheap := StandardMaterial3D.new()
 	cheap.albedo_color = Color(0.35, 0.4, 0.25)
+	var orig: Array = []
 	for m: GeometryInstance3D in meshes:
+		orig.append(m.material_override)
 		m.material_override = cheap
 	_say("ground_flat_material", await _gpu())
-	for m: GeometryInstance3D in meshes:
-		m.material_override = null
+	for i in meshes.size():
+		(meshes[i] as GeometryInstance3D).material_override = orig[i]
 	var mats: Array = []
+	for o in orig:
+		if o is ShaderMaterial:
+			mats.append(o)
 	for m: GeometryInstance3D in meshes:
 		if m is MeshInstance3D and (m as MeshInstance3D).mesh != null:
 			for si in (m as MeshInstance3D).mesh.get_surface_count():
@@ -88,11 +93,15 @@ func _ready() -> void:
 	for m: GeometryInstance3D in meshes:
 		m.material_override = cheap
 	_say("far_ground_flat_material", await _gpu())
-	for m: GeometryInstance3D in meshes:
-		m.material_override = null
+	for i in meshes.size():
+		(meshes[i] as GeometryInstance3D).material_override = orig[i]
 	rig.zoom_by(12.0 / rig.zoom_level)
 	for f in 60:
 		await get_tree().process_frame
+	_say("base_again", await _gpu())
+	print("GPUDIAG DONE")
+	get_tree().quit()
+	return
 	var groups: Dictionary = {}
 	var bv: BoardView = screen.get_node("%BoardView")
 	for n: Node in bv.get_children():
