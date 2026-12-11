@@ -526,3 +526,20 @@ func test_sun_ground_points_away_from_the_sun_and_is_zero_when_overcast() -> voi
 	rig.apply(BattleLook.for_map_path("res://maps/river.tres"))
 	assert_eq(WeatherRig.sun_ground, Vector2.ZERO)
 	WeatherRig.sun_ground = Vector2.ZERO
+
+
+## Налаштування «Тіні: вимкнено» гасить тіні сонця, і наживо: бій уже йде, коли екран закривається.
+func test_sun_shadows_follow_the_shadow_setting() -> void:
+	var before: int = SettingsService.shadows
+	var sink_before: Callable = SettingsService.sink
+	SettingsService.sink = func(_g: Dictionary) -> void: pass
+	var rig: WeatherRig = autofree(WeatherRig.new())
+	assert_eq(rig.sun.shadow_enabled, before != SettingsService.Shadows.OFF)
+	SettingsService.shadows = SettingsService.Shadows.OFF
+	SettingsService.apply_graphics()
+	assert_false(rig.sun.shadow_enabled)
+	SettingsService.shadows = SettingsService.Shadows.HIGH
+	SettingsService.apply_graphics()
+	assert_true(rig.sun.shadow_enabled)
+	SettingsService.shadows = before
+	SettingsService.sink = sink_before

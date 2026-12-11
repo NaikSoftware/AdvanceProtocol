@@ -244,7 +244,11 @@ func _ready() -> void:
 	add_child(_hp_bars)
 	_prev_max_fps = Engine.max_fps
 	# Частота кадрів з налаштувань, змінена з паузи, — нова «частота поза спокоєм».
-	SettingsService.graphics_applied.connect(_on_graphics_applied)
+	# Автозавантаження — під час роботи, не іменем: скрипти інструментів (-s) компілюють бій раніше, ніж
+	# автозавантаження стають іменами.
+	var settings: Node = get_tree().root.get_node_or_null(^"SettingsService")
+	if settings != null:
+		settings.graphics_applied.connect(_on_graphics_applied)
 	_idle_timer = Timer.new()
 	_idle_timer.one_shot = true
 	_idle_timer.autostart = true
