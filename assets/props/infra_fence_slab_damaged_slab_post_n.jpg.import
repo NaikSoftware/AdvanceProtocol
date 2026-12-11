@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://semjpd1w2g8b"
-path.s3tc="res://.godot/imported/infra_fence_slab_damaged_slab_post_n.jpg-f1208c6ef448a797375f9c9d3b33e46c.s3tc.ctex"
-path.etc2="res://.godot/imported/infra_fence_slab_damaged_slab_post_n.jpg-f1208c6ef448a797375f9c9d3b33e46c.etc2.ctex"
+path="res://.godot/imported/infra_fence_slab_damaged_slab_post_n.jpg-f1208c6ef448a797375f9c9d3b33e46c.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "0cc5e39af72ce751d352390595c13cc2"
@@ -16,17 +14,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/infra_fence_slab_damaged_slab_post_n.jpg"
-dest_files=["res://.godot/imported/infra_fence_slab_damaged_slab_post_n.jpg-f1208c6ef448a797375f9c9d3b33e46c.s3tc.ctex", "res://.godot/imported/infra_fence_slab_damaged_slab_post_n.jpg-f1208c6ef448a797375f9c9d3b33e46c.etc2.ctex"]
+dest_files=["res://.godot/imported/infra_fence_slab_damaged_slab_post_n.jpg-f1208c6ef448a797375f9c9d3b33e46c.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -42,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

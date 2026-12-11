@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyrm47cg1l4wn"
-path.s3tc="res://.godot/imported/wall_field_wall_albedo.png-1a25ec153ec55793464bfb4eb3391b83.s3tc.ctex"
-path.etc2="res://.godot/imported/wall_field_wall_albedo.png-1a25ec153ec55793464bfb4eb3391b83.etc2.ctex"
+path="res://.godot/imported/wall_field_wall_albedo.png-1a25ec153ec55793464bfb4eb3391b83.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "4d2e4d0a33a122933bb3ba7a1155036a"
@@ -16,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/wall_field_wall_albedo.png"
-dest_files=["res://.godot/imported/wall_field_wall_albedo.png-1a25ec153ec55793464bfb4eb3391b83.s3tc.ctex", "res://.godot/imported/wall_field_wall_albedo.png-1a25ec153ec55793464bfb4eb3391b83.etc2.ctex"]
+dest_files=["res://.godot/imported/wall_field_wall_albedo.png-1a25ec153ec55793464bfb4eb3391b83.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -42,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://becf4c8d8p06g"
-path.s3tc="res://.godot/imported/infra_culvert_culvert_concrete_a.png-613eedfcfdd594e603d9f75b93ae5757.s3tc.ctex"
-path.etc2="res://.godot/imported/infra_culvert_culvert_concrete_a.png-613eedfcfdd594e603d9f75b93ae5757.etc2.ctex"
+path="res://.godot/imported/infra_culvert_culvert_concrete_a.png-613eedfcfdd594e603d9f75b93ae5757.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "40af5cbe9b12887ba7a5176c18f7464c"
@@ -16,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/infra_culvert_culvert_concrete_a.png"
-dest_files=["res://.godot/imported/infra_culvert_culvert_concrete_a.png-613eedfcfdd594e603d9f75b93ae5757.s3tc.ctex", "res://.godot/imported/infra_culvert_culvert_concrete_a.png-613eedfcfdd594e603d9f75b93ae5757.etc2.ctex"]
+dest_files=["res://.godot/imported/infra_culvert_culvert_concrete_a.png-613eedfcfdd594e603d9f75b93ae5757.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -42,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

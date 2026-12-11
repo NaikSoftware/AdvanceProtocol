@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://2ipwf6vl05bq"
-path.s3tc="res://.godot/imported/infra_fence_euro_broken_euro_atlas_n.jpg-54e19f662e5ed8bea3f8b03f3db4777e.s3tc.ctex"
-path.etc2="res://.godot/imported/infra_fence_euro_broken_euro_atlas_n.jpg-54e19f662e5ed8bea3f8b03f3db4777e.etc2.ctex"
+path="res://.godot/imported/infra_fence_euro_broken_euro_atlas_n.jpg-54e19f662e5ed8bea3f8b03f3db4777e.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "1491f629edc83d459487639521585b05"
@@ -16,17 +14,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/broken/infra_fence_euro_broken_euro_atlas_n.jpg"
-dest_files=["res://.godot/imported/infra_fence_euro_broken_euro_atlas_n.jpg-54e19f662e5ed8bea3f8b03f3db4777e.s3tc.ctex", "res://.godot/imported/infra_fence_euro_broken_euro_atlas_n.jpg-54e19f662e5ed8bea3f8b03f3db4777e.etc2.ctex"]
+dest_files=["res://.godot/imported/infra_fence_euro_broken_euro_atlas_n.jpg-54e19f662e5ed8bea3f8b03f3db4777e.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -42,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1
