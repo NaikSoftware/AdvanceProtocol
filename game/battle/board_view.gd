@@ -21,11 +21,6 @@ enum { LAYER_ZONES, LAYER_PATH, LAYER_TARGETS, LAYER_INSPECT }
 ## у річці. Шар 2 — юніти, 3 — міни (MineLayer.MARKER_LAYER). Лінії, які домальовують крони лісу
 ## (шар 1), шейдер крони малює лише для камери з цим шаром — зонд їх теж не бачить.
 const OVERLAY_LAYER: int = 4
-## Шар листя (ForestLayer, VegetationLayer): зонд його знімає, але не відбиває на ньому. Крона й кущ шорсткі
-## (ROUGHNESS 1, SPECULAR 0,15), тож кадр із відбиттям зонда й без нього той самий, а вибірка зонда в кожному
-## пікселі листя, ще й у кілька шарів карток, на телефоні коштувала мілісекунди.
-const FOLIAGE_LAYER: int = 5
-const FOLIAGE_BIT: int = 1 << (FOLIAGE_LAYER - 1)
 
 ## Крок часу імли (`fog_time` у surroundings.gdshaderinc), секунд. Кожне оновлення коштує
 ## один намальований кадр: на 10 Гц дошка без руху малює 10 кадрів на секунду, а крок не міняє
@@ -408,11 +403,7 @@ func _build_finish(board: Board, ctx: Dictionary) -> void:
 		_probe = ReflectionProbe.new()
 		_probe.name = "ReflectionProbe"
 		_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		_probe.cull_mask = 1 | FOLIAGE_BIT
-		# Лише Mobile: у Compatibility листя поза зондом бере інше розсіяне світло й темнішає на ~12 рівнів
-		# (знімки River, Ridge, Crossroads), тож там зонд світить і на нього, як раніше.
-		if RenderingServer.get_current_rendering_method() != "gl_compatibility":
-			_probe.reflection_mask = 0xFFFFF & ~FOLIAGE_BIT
+		_probe.cull_mask = 1
 		_probe.box_projection = true
 		# З кільцем зонд гасне плавно за 1.5 клітинки від краю коробки (дошка + 2): інакше вода
 		# кільця міняла б яскравість різкою прямою лінією. Клітинки дошки лишаються в неослабленій

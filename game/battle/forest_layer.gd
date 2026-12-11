@@ -178,13 +178,6 @@ var _unit_tex: ImageTexture
 var _mark_tex: Texture2D
 
 
-func _init() -> void:
-	# Кожна сітка шару — на шарі листя (BoardView.FOLIAGE_LAYER): і ті, що з'являються при перебудові.
-	child_entered_tree.connect(func(n: Node) -> void:
-		if n is VisualInstance3D:
-			(n as VisualInstance3D).layers = BoardView.FOLIAGE_BIT)
-
-
 ## `world` — дошка разом із кільцем (Surroundings.world_board), `ring` — ширина кільця;
 ## клітинка дошки (x, y) лежить у світі на (x + ring, y + ring).
 func build(world: Board, world_surface: PackedByteArray, ring: int, board_size: Vector2i, season: StringName, seed: int) -> void:

@@ -43,32 +43,8 @@ func test_reflection_probe_never_sees_units() -> void:
 	var probe: ReflectionProbe = view.reflection_probe()
 	assert_not_null(probe)
 	assert_eq(probe.cull_mask & (1 << (UnitView.UNIT_LAYER - 1)), 0, "зонд не бачить шару юнітів")
-	assert_eq(probe.cull_mask, 1 | BoardView.FOLIAGE_BIT, "зонд бачить лише світ і листя")
+	assert_eq(probe.cull_mask, 1, "зонд бачить лише світ")
 	assert_eq(probe.update_mode, ReflectionProbe.UPDATE_ONCE)
-
-
-## Листя (ліс і рослинність) зонд знімає, але не відбиває на ньому: шорстка крона з ним і без нього
-## однакова на кадрі, а вибірка зонда в кожному пікселі листя коштувала на телефоні мілісекунди.
-func test_foliage_is_captured_by_the_probe_but_not_lit_by_it() -> void:
-	var m: MapData = load("res://maps/river.tres") as MapData
-	view.ring_map = m
-	view.surface = m.surface
-	view.build(m.to_board())
-	var probe: ReflectionProbe = view.reflection_probe()
-	var foliage: Array[Node] = []
-	for layer: String in ["Forest", "Vegetation"]:
-		foliage.append_array(view.get_node(layer).find_children("*", "VisualInstance3D", true, false))
-	assert_gt(foliage.size(), 4, "на River є і ліс, і рослини")
-	for v: VisualInstance3D in foliage:
-		assert_eq(v.layers, BoardView.FOLIAGE_BIT, "%s — шар листя" % v.name)
-		assert_ne(v.layers & probe.cull_mask, 0, "%s — у знімку зонда" % v.name)
-		assert_eq(v.layers & probe.reflection_mask, 0, "%s — без відбиття зонда" % v.name)
-	for name: String in ["Ground", "Water"]:
-		assert_ne((view.get_node(name) as VisualInstance3D).layers & probe.reflection_mask, 0, "%s відбиває зонд" % name)
-	assert_ne(probe.reflection_mask & (1 << (UnitView.UNIT_LAYER - 1)), 0, "юніти відбивають зонд")
-	var camera := Camera3D.new()
-	assert_ne(camera.cull_mask & BoardView.FOLIAGE_BIT, 0, "камера за замовчуванням малює листя")
-	camera.free()
 
 
 ## Міни теж прихована інформація (§3.11): маркер власника, що потрапив у знімок

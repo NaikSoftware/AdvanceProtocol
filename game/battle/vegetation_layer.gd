@@ -781,13 +781,6 @@ static func _land_dist(board: Board, p: Vector2) -> float:
 	return best
 
 
-func _init() -> void:
-	# Кожна сітка шару — на шарі листя (BoardView.FOLIAGE_LAYER): і ті, що з'являються при перебудові.
-	child_entered_tree.connect(func(n: Node) -> void:
-		if n is VisualInstance3D:
-			(n as VisualInstance3D).layers = BoardView.FOLIAGE_BIT)
-
-
 ## ship_parts — ключ запеченого плану (BuildCache.ship), як у PropLayer.build; порожній — план наживо.
 func build(board: Board, height: TerrainHeight, p_fields: Array[Rect2], map_seed: int, season: StringName,
 		props: PropLayer = null, homes: Array = [], ship_parts: Array = []) -> void:
