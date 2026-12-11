@@ -7,6 +7,7 @@ extends Node
 ## на зум), тож TIME і fog_time у кадрах різних прогонів однакові, хоч скільки кадрів забрало запікання.
 ## --set name=value — параметр матеріалу землі (float), для дослідів.
 ## У лог: GROUNDSHOT mode=<активний шейдер> bake_ms=<час запікання> і GROUNDSHOT frame <файл>.
+## Змінна середовища GROUNDSHOT_DUMP=1 у режимі baked ще й пише запечені текстури: <map>_bake<i>.png.
 
 const FRAME_AT: int = 400
 const FRAME_STEP: int = 60
@@ -43,8 +44,14 @@ func _ready() -> void:
 	var ground: MeshInstance3D = (_screen.get_node("%BoardView") as Node).get_node("Ground")
 	var t0: int = Time.get_ticks_msec()
 	if mode == "baked" and ground.has_method("bake"):
-		await ground.call("bake")
+		await ground.call("bake", (_screen.get_node("WeatherRig") as WeatherRig).applied_globals)
 	var bake_ms: int = Time.get_ticks_msec() - t0
+	print("GROUNDSHOT timing ", GroundBake.timing)
+	if OS.get_environment("GROUNDSHOT_DUMP") != "" and mode == "baked":
+		for i in (ground.get("_baked") as Array).size():
+			var t: Texture2D = (ground.get("_baked") as Array)[i]
+			if t != null:
+				t.get_image().save_png("%s/%s_bake%d.png" % [out, map, i])
 	for i in a.size():
 		if a[i] == "--set" and i + 1 < a.size():
 			var kv: PackedStringArray = a[i + 1].split("=")

@@ -276,6 +276,7 @@ func _build_terrain(board: Board, ctx: Dictionary) -> void:
 	_board_size = Vector2i(board.width, board.height)
 	if _ground == null:
 		_ground = GroundSurface.new()
+		_ground.hold_until_baked = hold_ground_until_baked
 		_ground.name = "Ground"
 		_ground.season = &"" if season == &"late" else season
 		add_child(_ground)
@@ -302,8 +303,8 @@ func _build_terrain(board: Board, ctx: Dictionary) -> void:
 	prebaked_height = null
 	TerrainHeight.active = _height
 	_ground.build(world, 0, world_surface, _height, ring)
-	if scar_map != null and _ground.material_override is ShaderMaterial:
-		scar_map.apply(_ground.material_override)
+	if scar_map != null and _ground.full_material() != null:
+		scar_map.apply(_ground.full_material())
 
 	if _water == null:
 		_water = WaterSurface.new()
@@ -372,8 +373,8 @@ func _build_forest(board: Board, ctx: Dictionary) -> void:
 func _build_paths(board: Board, ctx: Dictionary) -> void:
 	var ship_parts: Array = ctx["ship_parts"]
 	# Стежки публічні (§3.5): маска зносу не залежить від туману й ставиться разом із землею.
-	if _ground.material_override is ShaderMaterial and not _props.footpaths.is_empty():
-		Footpaths.apply(_ground.material_override, Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
+	if _ground.full_material() != null and not _props.footpaths.is_empty():
+		Footpaths.apply(_ground.full_material(), Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
 
 
 func _build_finish(board: Board, ctx: Dictionary) -> void:
@@ -535,6 +536,21 @@ static func _stroke_end(edges: Dictionary, seg: Dictionary, toward: Vector2i) ->
 ## Перебудова тайлів після зміни виду (міст підірвано чи відновлено, BridgeChanged).
 ## build() знімає й контури, а зони й цілі в цю мить досі правдиві — тож
 ## малюємо їх наново тими самими сегментами.
+## Земля пектиметься (GroundSurface.hold_until_baked): ставить бій, що вантажиться поетапно на пристрої.
+var hold_ground_until_baked: bool = false
+
+
+## Пече статичну частину землі (GroundSurface.bake) з глобальними uniform-ами вигляду `globals`.
+func bake_ground(globals: Dictionary) -> void:
+	if _ground != null:
+		await _ground.bake(globals)
+
+
+## Скільки тривало останнє запікання землі, мс.
+func ground_bake_msec() -> int:
+	return _ground.bake_msec if _ground != null else 0
+
+
 func rebuild_tiles(board: Board) -> void:
 	var kept: Dictionary = _contour_segments.duplicate()
 	var kept_circles: Dictionary = _circles.duplicate()

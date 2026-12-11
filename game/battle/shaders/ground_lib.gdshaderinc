@@ -133,6 +133,17 @@ uniform float detail_fade_start = 10.0;
 uniform float detail_fade_end = 16.0;
 // Сила модуляції яскравості деталлю навколо середнього (1 = на повну амплітуду текстури).
 uniform float detail_gain = 0.8;
+// Запікання (canvas_item без HDR 2D) не переводить текстури з `source_color` у лінійне світло, тож фото шарів
+// там переводяться вручну; у просторовому шейдері це робить сама вибірка.
+#ifdef GROUND_BAKE
+vec4 srgb_in(vec4 c) {
+	vec3 x = clamp(c.rgb, 0.0, 1.0);
+	return vec4(mix(x / 12.92, pow((x + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), x)), c.a);
+}
+#define SRGB_IN(c) srgb_in(c)
+#else
+#define SRGB_IN(c) (c)
+#endif
 const int POM_STEPS = 8;
 const float METRES_PER_TILE = 8.0;
 
@@ -291,7 +302,7 @@ void stone_sample(vec2 p, vec2 dpx, vec2 dpy, bool full, out vec3 col, out vec2 
 	vec3 w;
 	hex_grid(uv, id, w);
 	float inv = inversesqrt(dot(w, w));
-	vec4 dm = textureLod(albedo_array, vec3(0.5, 0.5, dfl), 14.0);
+	vec4 dm = SRGB_IN(textureLod(albedo_array, vec3(0.5, 0.5, dfl), 14.0));
 	vec4 acc = vec4(0.0);
 	vec2 nacc = vec2(0.0);
 	for (int i = 0; i < 3; i++) {
@@ -299,7 +310,7 @@ void stone_sample(vec2 p, vec2 dpx, vec2 dpy, bool full, out vec3 col, out vec2 
 		mat2 r;
 		hex_rand(id[i], dfl + 31.0, -1.0, o, r);
 		vec3 c = vec3(r * uv + o, dfl);
-		acc += w[i] * (textureGrad(albedo_array, c, r * ddx, r * ddy) - dm);
+		acc += w[i] * (SRGB_IN(textureGrad(albedo_array, c, r * ddx, r * ddy)) - dm);
 		if (full) {
 			nacc += w[i] * (r * (textureGrad(normal_array, c, r * ddx, r * ddy).rg * 2.0 - 1.0));
 		}
@@ -332,7 +343,7 @@ void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade
 		// бо контраст-зберігаюче змішування віднімає власне середнє семпла.
 		float var_f = min(floor(cell_hash(id[i], int(fl) * 4 + 3) * float(macro_variants)), float(macro_variants - 1));
 		mlay[i] = fl * float(macro_variants) + var_f;
-		mmv[i] = textureLod(macro_array, vec3(0.5, 0.5, mlay[i]), 14.0);
+		mmv[i] = SRGB_IN(textureLod(macro_array, vec3(0.5, 0.5, mlay[i]), 14.0));
 	}
 	vec4 mm = w.x * mmv[0] + w.y * mmv[1] + w.z * mmv[2];
 	// Змішування зі збереженням контрасту: відхили від середнього, ділені на sqrt(sum w^2).
@@ -366,7 +377,7 @@ void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade
 	vec2 sp = muv + shift / mt;
 	vec4 acc = vec4(0.0);
 	for (int i = 0; i < 3; i++) {
-		acc += w[i] * (textureGrad(macro_array, vec3(rot[i] * sp + off[i], mlay[i]), rot[i] * mdx, rot[i] * mdy) - mmv[i]);
+		acc += w[i] * (SRGB_IN(textureGrad(macro_array, vec3(rot[i] * sp + off[i], mlay[i]), rot[i] * mdx, rot[i] * mdy)) - mmv[i]);
 	}
 	vec4 m4 = clamp(mm + acc * inv_n, 0.0, 1.0);
 	alb = m4.rgb * layer_gain(layer_base[layer]);
@@ -380,7 +391,7 @@ void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade
 	float px_m = max(length(dpx), length(dpy));
 	float keep = smoothstep(6.0, 40.0, tpr / max(px_m, 1e-5)) * dfade;
 	if (keep > 0.01) {
-		vec4 dm = textureLod(albedo_array, vec3(0.5, 0.5, dfl), 14.0);
+		vec4 dm = SRGB_IN(textureLod(albedo_array, vec3(0.5, 0.5, dfl), 14.0));
 		vec2 duv = (p + shift) / tpr;
 		vec2 ddx = dpx / tpr;
 		vec2 ddy = dpy / tpr;
@@ -395,7 +406,7 @@ void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade
 			mat2 r;
 			hex_rand(did[i], dfl + 17.0, -1.0, o, r);
 			vec3 c = vec3(r * duv + o, dfl);
-			dacc += dw[i] * (textureGrad(albedo_array, c, r * ddx, r * ddy) - dm);
+			dacc += dw[i] * (SRGB_IN(textureGrad(albedo_array, c, r * ddx, r * ddy)) - dm);
 			// Нормаль повертаємо назад у простір меша (r, не transpose(r): бінормаль
 			// PlaneMesh дивиться в −Z, а v росте в +Z).
 			nacc += dw[i] * (r * (textureGrad(normal_array, c, r * ddx, r * ddy).rg * 2.0 - 1.0));
@@ -436,7 +447,7 @@ void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade
 		// Трава між плямами підстилки — справжня текстура луки, а не її середній колір: рівна
 		// пляма одного кольору 1–2.5 м на оливковому тлі читалась як камуфляж.
 		float gmt = macro_m[FIELD] / METRES_PER_TILE;
-		vec3 grass = textureGrad(macro_array, vec3(p / gmt, float(FIELD * macro_variants)), dpx / gmt, dpy / gmt).rgb;
+		vec3 grass = SRGB_IN(textureGrad(macro_array, vec3(p / gmt, float(FIELD * macro_variants)), dpx / gmt, dpy / gmt)).rgb;
 		grass *= clamp(dot(alb, lw) / lm, 0.6, 1.4);
 		float floor_k = smoothstep(0.43, 0.5, fbm(p * 0.7 + 19.0));
 		// Пучки трави крізь підстилку — лише в пізню осінь: у суху пору світло-зелені пучки на

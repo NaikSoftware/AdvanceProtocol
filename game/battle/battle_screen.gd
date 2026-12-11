@@ -361,6 +361,7 @@ func _run_now(steps: Array[Array]) -> bool:
 
 func _run_staged(steps: Array[Array], report: Callable) -> bool:
 	_loading = true
+	_board_view.hold_ground_until_baked = GroundBake.can_bake()
 	var last_stage: int = -1
 	for entry in steps:
 		var stage: int = entry[0]
@@ -373,6 +374,11 @@ func _run_staged(steps: Array[Array], report: Callable) -> bool:
 		if not (entry[1] as Callable).call():
 			_loading = false
 			return false
+	# Земля печеться останньою: після стежок і WeatherRig.apply, бо їхні параметри теж у запеченому.
+	# Без вікна (тести) запікання нема, і етап не звітується.
+	if GroundBake.can_bake():
+		report.call(LoadStage.BATTLEFIELD, 0.0)
+		await _board_view.bake_ground(_weather.applied_globals)
 	return true
 
 
@@ -1309,6 +1315,8 @@ func _show_tiles(board: Board) -> void:
 		return
 	_drawn_tiles = board.tiles.duplicate()
 	_board_view.rebuild_tiles(board)
+	# Перебудована земля доти малюється з попереднього запеченого (GroundSurface.hold_until_baked).
+	_board_view.bake_ground(_weather.applied_globals)
 
 
 func _unit_for(unit_id: int) -> Unit:

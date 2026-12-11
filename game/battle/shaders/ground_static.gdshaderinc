@@ -6,6 +6,12 @@
 // rock_dbg, bank_amt, road_mul, road_cov, rt, top, ps (калюжа на твердому покритті) і mx (дзеркало
 // мокрого берега й асфальту поза калюжами).
 		float above_m = (world_pos.y - water_level) / 0.125;
+#ifdef GROUND_BAKE
+		// Для деталі біля камери (легкий шейдер): шар, чия текстура найбільше видна в пікселі, і з якою вагою.
+		int dom_layer = -1;
+		float dom_w = 0.0;
+		int road_t1 = 0;
+#endif
 
 		// Класи покриття: згладжена білінійна (вага Ерміта — опуклий кут клітинки стає овалом, а не
 		// ромбом) у точці, зсунутій повернутим шумом. Три найсильніші класи, смуга CLASS_BAND.
@@ -272,6 +278,12 @@
 				cav += Cav[i] * w;
 				marsh_w += layer_base[L[i]] == MARSH ? w : 0.0;
 				wsum += w;
+#ifdef GROUND_BAKE
+				if (w > dom_w) {
+					dom_w = w;
+					dom_layer = L[i];
+				}
+#endif
 			}
 		}
 		if (wsum > 0.0) {
@@ -326,6 +338,9 @@
 		float road_mul = 1.0;
 		if (road_cov > 0.001 || verge > 0.001) {
 			int t1 = rt.r >= rt.g && rt.r >= rt.b ? 0 : (rt.g >= rt.b ? 1 : 2);
+#ifdef GROUND_BAKE
+			road_t1 = t1;
+#endif
 			vec3 ra; vec2 rn; float rh; float rc;
 			vec2 rpom = pom_fade > 0.01 ? pom_dir * (relief_m[road_layer[t1]] * relief_scale * pom_fade / METRES_PER_TILE) : vec2(0.0);
 			sample_layer(road_layer[t1], p, dpx, dpy, rpom, detail_fade, ra, rn, rh, rc);
@@ -646,7 +661,7 @@
 				// світлотінням фото, а нормаль фото проти сонця дає освітлений і тіньовий бік (±30 %);
 				// на сонці освітлений бік тепліший, тіньовий — холодніший.
 				vec3 lw3 = vec3(0.299, 0.587, 0.114);
-				float pm = max(dot(textureLod(albedo_array, vec3(0.5, 0.5, float(HILL)), 14.0).rgb, lw3), 1e-3);
+				float pm = max(dot(SRGB_IN(textureLod(albedo_array, vec3(0.5, 0.5, float(HILL)), 14.0)).rgb, lw3), 1e-3);
 				float gl = max(dot(alb, lw3), 1e-3);
 				float shade_in = clamp(dot(ra, lw3) / pm, 0.8, 1.2);
 				vec3 sn = slope_to_world(rn * 2.0);

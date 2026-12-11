@@ -113,6 +113,25 @@ var field_edges: Array[Rect2] = []
 ## Імена шарів macro_array: перші 8 — TEX_LAYERS, далі — підтипи, чий файл існує.
 var _macro_layers: Array[String] = []
 
+## Матеріал повного шейдера землі, з якого печеться і на який земля повертається без запікання (тести без
+## вікна, перебудова до нового запікання). material_override — він або легкий із запеченого.
+var _full: ShaderMaterial
+## Розмір світу в клітинках (карта класів) і запечене для нього: [альбедо, нормаль, маски] та підпис входів,
+## з яких спечено, — перебудова з тими самими входами (підірваний міст) бере готове.
+var _world: Vector2i
+var _baked: Array = []
+var _baked_sig: int = 0
+var _baking: bool = false
+## Скільки тривало останнє запікання, мс (0 — не пеклось).
+var bake_msec: int = 0
+## Бій на пристрої, що пече: повний шейдер не малюється жодного кадру. Його перший кадр на телефоні — це
+## компіляція і ~250 мс GPU, а кадри під екраном завантаження й запікання все одно малюються. Тож до
+## першого запікання земля схована, а перебудова (підірваний міст) лишає попереднє запечене, доки нове
+## не готове.
+var hold_until_baked: bool = false
+## Глобальні uniform-и останнього запиту bake(), що прийшов, поки йшло інше запікання.
+var _pending_globals: Variant = null
+
 
 ## surface — MapData.surface (y * width + x), порожній — усюди 0 (типовий вигляд).
 ## height — карта висот (TerrainHeight.bake з тим самим margin); null — плоска земля.
@@ -204,7 +223,94 @@ func build(board: Board, margin: int, surface: PackedByteArray = PackedByteArray
 		mat.set_shader_parameter("gradient_map", height.gradient_texture())
 		mat.set_shader_parameter("height_samples", float(height.samples))
 		mat.set_shader_parameter("water_level", TerrainHeight.WATER_LEVEL)
-	material_override = mat
+	_full = mat
+	_world = Vector2i(w, h)
+	if hold_until_baked and GroundBake.can_bake():
+		if not is_baked():
+			visible = false
+	else:
+		material_override = mat
+
+
+## Матеріал повного шейдера: сюди ставлять свої параметри шрами й стежки, а bake() переносить їх у легкий.
+func full_material() -> ShaderMaterial:
+	return _full
+
+
+## Чи малює земля з запеченого (можливо, ще попереднього, до нового запікання після перебудови).
+func is_baked() -> bool:
+	var m := material_override as ShaderMaterial
+	return m != null and m.shader == GroundBake.BAKED_SHADER
+
+
+func active_shader_name() -> String:
+	var m := material_override as ShaderMaterial
+	return m.shader.resource_path.get_file() if m != null else ""
+
+
+## Пече статичну частину землі й ставить легкий матеріал. Викликати, коли параметри повного матеріалу
+## остаточні (після стежок і після WeatherRig.apply — глобальні uniform-и теж входять у запечене). Без
+## вікна нічого не робить. Повторний виклик з тими самими входами бере готове запечене. `globals` — глобальні
+## uniform-и вигляду, як їх поставив WeatherRig (`applied_globals`): RenderingServer поза редактором їх не
+## повертає.
+func bake(globals: Dictionary = {}) -> void:
+	if _full == null or not GroundBake.can_bake():
+		return
+	if _baking:
+		_pending_globals = globals
+		return
+	_baking = true
+	while true:
+		var full: ShaderMaterial = _full
+		var ts: int = Time.get_ticks_msec()
+		var sig: int = _bake_signature(globals)
+		GroundBake.timing["signature"] = Time.get_ticks_msec() - ts
+		if sig != _baked_sig or _baked.is_empty():
+			var t0: int = Time.get_ticks_msec()
+			var wet: float = float(globals.get(&"weather_wetness", 0.0))
+			var mud: float = float(full.get_shader_parameter("mud_amount"))
+			var tex: Array = await GroundBake.run(self, full, _bake_origin(full), _world, Vector2(position.x, position.z), wet > 0.0 or mud > 0.0)
+			bake_msec = Time.get_ticks_msec() - t0
+			if full == _full:
+				_baked = tex
+				_baked_sig = sig
+		# Поки пеклось, землю перебудовано або прийшов новий запит: печемо ще раз, із новими входами.
+		if _pending_globals != null:
+			globals = _pending_globals
+			_pending_globals = null
+			continue
+		if full != _full:
+			continue
+		break
+	_baking = false
+	material_override = GroundBake.baked_material(_full, _baked, _bake_origin(_full), _world)
+	visible = true
+
+
+## Кут запеченого у світі: середина клітинки (0, 0) карти класів мінус пів клітинки.
+func _bake_origin(full: ShaderMaterial) -> Vector2:
+	return (full.get_shader_parameter("map_origin") as Vector2) - Vector2(0.5, 0.5)
+
+
+## Підпис усього, з чого складається запечене: параметри повного матеріалу (дані текстур, не їхні id) і
+## глобальні uniform-и вигляду.
+func _bake_signature(globals: Dictionary) -> int:
+	var parts: Array = []
+	for u: Dictionary in _full.shader.get_shader_uniform_list():
+		var v: Variant = _full.get_shader_parameter(u.name)
+		if u.name in ["scar_map", "scar_seen", "has_scars", "debug_view"]:
+			continue
+		if v is Texture2D and not (v is Texture2DArray):
+			var img: Image = (v as Texture2D).get_image()
+			parts.append(img.get_data() if img != null else null)
+		elif v is Texture2DArray:
+			parts.append((v as Texture2DArray).get_rid().get_id())
+		else:
+			parts.append(v)
+	for g: StringName in [&"weather_wetness", &"foliage_tint", &"path_earth_dry", &"path_trod_dry", &"path_dry_k", &"water_murk", &"sun_dir"]:
+		parts.append(globals.get(g))
+	parts.append(GroundBake.density(_world))
+	return hash(parts)
 
 
 ## Меш світу з кільцем під поточну висоту. Складений раз на стан поля: підірваний міст форми землі

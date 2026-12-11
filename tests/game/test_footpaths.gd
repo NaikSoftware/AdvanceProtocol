@@ -176,7 +176,10 @@ func test_map_looks_carry_the_dry_path_tone() -> void:
 ## Шейдер не запускається в тесті, тож Footpaths.tone — його дзеркало: ті самі рядки мають стояти
 ## в ground.gdshader, інакше тести перевіряють GDScript, а не те, що на екрані.
 func test_tone_matches_the_ground_shader() -> void:
-	var src: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground.gdshader")
+	# Шейдер землі складено зі спільних частин: стежка — у другій статичній частині, uniform-и — у бібліотеці.
+	var src: String = ""
+	for f in ["ground.gdshader", "ground_lib.gdshaderinc", "ground_static_b.gdshaderinc"]:
+		src += FileAccess.get_file_as_string("res://game/battle/shaders/" + f)
 	for s in ["float wet_p = max(smoothstep(0.1, 0.5, weather_wetness), mud_amount > 0.0 ? 0.7 : 0.0);",
 			"vec3 earth = mix(path_earth_dry, %s, wet_p);" % _glsl(Footpaths.EARTH_WET),
 			"earth /= dot(earth, lw_p);",
