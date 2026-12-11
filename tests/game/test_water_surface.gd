@@ -43,8 +43,58 @@ func test_reflection_probe_never_sees_units() -> void:
 	var probe: ReflectionProbe = view.reflection_probe()
 	assert_not_null(probe)
 	assert_eq(probe.cull_mask & (1 << (UnitView.UNIT_LAYER - 1)), 0, "зонд не бачить шару юнітів")
-	assert_eq(probe.cull_mask, 1, "зонд бачить лише світ")
+	assert_eq(probe.cull_mask, 1 | BoardView.FOLIAGE_BIT, "зонд бачить лише світ і листя")
 	assert_eq(probe.update_mode, ReflectionProbe.UPDATE_ONCE)
+
+
+func _forest_river() -> void:
+	var m: MapData = load("res://maps/river.tres") as MapData
+	view.ring_map = m
+	view.surface = m.surface
+	view.build(m.to_board())
+
+
+func _foliage() -> Array[Node]:
+	var out: Array[Node] = []
+	for layer: String in ["Forest", "Vegetation"]:
+		out.append_array(view.get_node(layer).find_children("*", "VisualInstance3D", true, false))
+	return out
+
+
+## Листя (ліс і рослинність) — на власному шарі, і зонд його знімає за будь-якого MSAA.
+func test_foliage_has_its_own_layer_inside_the_probe_capture() -> void:
+	_forest_river()
+	var foliage: Array[Node] = _foliage()
+	assert_gt(foliage.size(), 4, "на River є і ліс, і рослини")
+	for v: VisualInstance3D in foliage:
+		assert_eq(v.layers, BoardView.FOLIAGE_BIT, "%s — шар листя" % v.name)
+		assert_ne(v.layers & view.reflection_probe().cull_mask, 0, "%s — у знімку зонда" % v.name)
+	var camera := Camera3D.new()
+	assert_ne(camera.cull_mask & BoardView.FOLIAGE_BIT, 0, "камера за замовчуванням малює листя")
+	camera.free()
+
+
+## З MSAA край крон — alpha-to-coverage, і на Pixel маска зонда на ньому рідшала голі крони: зонд світить
+## на листя, як і досі.
+func test_with_msaa_foliage_keeps_the_probe() -> void:
+	_forest_river()
+	view.apply_msaa(Viewport.MSAA_2X)
+	var probe: ReflectionProbe = view.reflection_probe()
+	assert_eq(probe.reflection_mask, 0xFFFFF)
+
+
+## Без MSAA кадр той самий і без зонда на листі; на телефоні це близько −7 мс кадру River z12 (масштаб 60 %).
+func test_without_msaa_foliage_skips_the_probe() -> void:
+	_forest_river()
+	view.apply_msaa(Viewport.MSAA_DISABLED)
+	var probe: ReflectionProbe = view.reflection_probe()
+	for v: VisualInstance3D in _foliage():
+		assert_eq(v.layers & probe.reflection_mask, 0, "%s — без відбиття зонда" % v.name)
+	for name: String in ["Ground", "Water"]:
+		assert_ne((view.get_node(name) as VisualInstance3D).layers & probe.reflection_mask, 0, "%s відбиває зонд" % name)
+	assert_ne(probe.reflection_mask & (1 << (UnitView.UNIT_LAYER - 1)), 0, "юніти відбивають зонд")
+	view.apply_msaa(Viewport.MSAA_4X)
+	assert_eq(probe.reflection_mask, 0xFFFFF, "MSAA знову ввімкнено — як було")
 
 
 ## Міни теж прихована інформація (§3.11): маркер власника, що потрапив у знімок

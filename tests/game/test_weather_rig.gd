@@ -541,3 +541,22 @@ func test_sun_shadows_stay_on_at_every_shadow_setting() -> void:
 		assert_true(rig.sun.shadow_enabled)
 	SettingsService.shadows = before
 	SettingsService.sink = sink_before
+
+
+## Дешевший шлях листя (BoardView.apply_msaa) іде за MSAA кореня: на старті бою й коли налаштування
+## застосовано (SettingsService.graphics_applied).
+func test_the_board_follows_msaa_for_the_foliage_probe() -> void:
+	var root: Window = get_tree().root
+	var was: Viewport.MSAA = root.msaa_3d
+	var service: Node = (load("res://game/autoload/match_service.gd") as GDScript).new()
+	add_child_autofree(service)
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	var screen: Node = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
+	add_child_autofree(screen)
+	screen.setup(load("res://maps/river.tres") as MapData, 2, 1, service)
+	var probe: ReflectionProbe = (screen.get_node("%BoardView") as BoardView).reflection_probe()
+	assert_eq(probe.reflection_mask & BoardView.FOLIAGE_BIT, 0, "без MSAA на старті")
+	root.msaa_3d = Viewport.MSAA_2X
+	(root.get_node("SettingsService") as Node).graphics_applied.emit()
+	assert_eq(probe.reflection_mask, 0xFFFFF, "MSAA увімкнено в налаштуваннях")
+	root.msaa_3d = was

@@ -582,6 +582,7 @@ func _wire_view_post(board: Board) -> void:
 				_board_view.props().ruin_smoke_point_at)
 	_camera_rig.set_bounds(Vector2i(board.width, board.height))
 	_weather.attach_probe(_board_view.reflection_probe())
+	_board_view.apply_msaa(get_viewport().msaa_3d)
 	_follow_weather()
 
 	_zone_overlay = ZoneOverlay.new(_board_view)
@@ -1105,6 +1106,9 @@ func _input(_event: InputEvent) -> void:
 
 func _on_graphics_applied() -> void:
 	_prev_max_fps = Engine.max_fps
+	# Дешевший шлях листя залежить від MSAA (BoardView.apply_msaa).
+	if _board_view != null:
+		_board_view.apply_msaa(get_viewport().msaa_3d)
 
 
 func _on_idle_timeout() -> void:

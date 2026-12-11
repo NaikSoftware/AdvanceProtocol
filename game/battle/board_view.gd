@@ -21,6 +21,10 @@ enum { LAYER_ZONES, LAYER_PATH, LAYER_TARGETS, LAYER_INSPECT }
 ## у річці. Шар 2 — юніти, 3 — міни (MineLayer.MARKER_LAYER). Лінії, які домальовують крони лісу
 ## (шар 1), шейдер крони малює лише для камери з цим шаром — зонд їх теж не бачить.
 const OVERLAY_LAYER: int = 4
+## Шар листя (ForestLayer, VegetationLayer): зонд його знімає завжди, а відбиває на ньому лише з MSAA
+## (`apply_msaa`).
+const FOLIAGE_LAYER: int = 5
+const FOLIAGE_BIT: int = 1 << (FOLIAGE_LAYER - 1)
 
 ## Крок часу імли (`fog_time` у surroundings.gdshaderinc), секунд. Кожне оновлення коштує
 ## один намальований кадр: на 10 Гц дошка без руху малює 10 кадрів на секунду, а крок не міняє
@@ -403,7 +407,7 @@ func _build_finish(board: Board, ctx: Dictionary) -> void:
 		_probe = ReflectionProbe.new()
 		_probe.name = "ReflectionProbe"
 		_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		_probe.cull_mask = 1
+		_probe.cull_mask = 1 | FOLIAGE_BIT
 		_probe.box_projection = true
 		# З кільцем зонд гасне плавно за 1.5 клітинки від краю коробки (дошка + 2): інакше вода
 		# кільця міняла б яскравість різкою прямою лінією. Клітинки дошки лишаються в неослабленій
@@ -977,6 +981,17 @@ func set_reveal_cells(cells: Array[Vector2i], instant: bool = false) -> void:
 
 func forest() -> ForestLayer:
 	return _forest
+
+
+## Без MSAA зонд не світить на листя (ліс і рослинність): кадр той самий, а на телефоні це близько −7 мс
+## кадру River z12 (масштаб 60 %) — вибірка зонда в кожному пікселі кількох шарів карток крон. З MSAA край
+## крони — alpha-to-coverage, і на Pixel та сама маска помітно рідшала голі крони, тож там зонд світить на все.
+## Compatibility не змінюється: там листя поза зондом бере інше розсіяне світло й темнішає на ~12 рівнів.
+## `msaa` — Viewport.msaa_3d кореня.
+func apply_msaa(msaa: Viewport.MSAA) -> void:
+	var cheap: bool = msaa == Viewport.MSAA_DISABLED and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	if _probe != null:
+		_probe.reflection_mask = (0xFFFFF & ~FOLIAGE_BIT) if cheap else 0xFFFFF
 
 
 ## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.
