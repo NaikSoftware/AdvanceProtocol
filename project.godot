@@ -71,6 +71,18 @@ sky_reflection_gain={
 "type": "float",
 "value": 1.0
 }
+fx_sky_reflection={
+"type": "float",
+"value": 1.0
+}
+fx_rain_ripples={
+"type": "float",
+"value": 1.0
+}
+fx_cloud_shadows={
+"type": "float",
+"value": 1.0
+}
 fog_time={
 "type": "float",
 "value": 0.0

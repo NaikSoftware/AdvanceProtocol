@@ -216,7 +216,7 @@ void fragment() {
 #include "res://game/battle/shaders/ground_dynamic.gdshaderinc"
 #include "res://game/battle/shaders/ground_tail.gdshaderinc"
 		ALBEDO = alb;
-		EMISSION = refl * sky_reflection_gain;
+		EMISSION = refl * sky_reflection_gain * fx_sky_reflection;
 		ROUGHNESS = rough;
 		SPECULAR = spec * (1.0 - 0.8 * scar_dark);
 		NORMAL_MAP = vec3(nxy * 0.5 + 0.5, 1.0);

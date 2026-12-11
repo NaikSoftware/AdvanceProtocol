@@ -5,6 +5,11 @@ global uniform float weather_wetness;
 global uniform float cloud_shadow_strength;
 // Сила власного відбиття неба в калюжах і на мокрому березі (див. water.gdshader).
 global uniform float sky_reflection_gain;
+// Перемикачі ефектів у налаштуваннях (SettingsService): 1 — увімкнено, 0 — вимкнено. Множать те, що поставив
+// WeatherRig, а не підміняють, і вимкнений ефект не рахується зовсім.
+global uniform float fx_sky_reflection;
+global uniform float fx_rain_ripples;
+global uniform float fx_cloud_shadows;
 // Тон трави й листя за порою року (`BattleLook.foliage_tint`); дорогу не зачіпає.
 global uniform vec3 foliage_tint;
 // Суха протоптана стежка карти (`BattleLook.path_earth_dry`, `path_trod_dry`, `path_dry_k`).

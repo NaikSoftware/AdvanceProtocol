@@ -3,9 +3,9 @@
 // p, dpx, dpy, world_pos. Лишає refl (відбите небо, ще без sky_reflection_gain).
 		// Дощ на воді — ті самі кола, що й на річці, плюс повільна брижа від вітру: небо у воді
 		// тоді не рівна пляма, а йде градієнтом і ворушиться.
-		float rv = puddle > 0.0 ? rv_all : 0.0;
+		float rv = puddle > 0.0 && fx_rain_ripples > 0.0 ? rv_all : 0.0;
 		vec2 wind = vec2(vnoise(p * 6.0 + vec2(TIME * 0.35, 0.0)), vnoise(p * 6.0 + vec2(17.0, TIME * 0.3))) - 0.5;
-		vec2 ripple = puddle > 0.0 ? rain_ripples(p, TIME) * (1.2 + 1.5 * pool) * wet * rv + wind * 0.7 * pool : vec2(0.0);
+		vec2 ripple = puddle > 0.0 ? (rv > 0.0 ? rain_ripples(p, TIME) * (1.2 + 1.5 * pool) * wet * rv : vec2(0.0)) + wind * 0.7 * pool : vec2(0.0);
 		// Калюжа й вікно болота матові для світла: небо в них — лише EMISSION з обмеженою часткою
 		// нижче. Глянець через звичайне освітлення додавав зонд і сонце — біле дзеркало, світлий
 		// обвід по краю й білі цятки на колах дощу.
@@ -13,7 +13,7 @@
 		// Бризки від крапель на землі й дорозі: у клітинці 0.5 м раз на 2.5 с на ~0.12 с світлішає
 		// пляма ~10 см (у 40 % клітинок). Лише в дощ; здалеку, коли клітинка менша за ~4 px,
 		// гаснуть — інакше мерехтіли б окремими пікселями.
-		if (wet > 0.0) {
+		if (wet > 0.0 && fx_rain_ripples > 0.0) {
 			vec2 sq = p * 16.0;
 			vec2 sc = floor(sq);
 			float sh = hash12(sc + 3.0);
@@ -29,7 +29,7 @@
 		// не дає; небо видно в калюжах (puddle).
 		float mirror = max(max(puddle * mix(2.5, 5.0, ps), pool * 6.0), mx);
 		vec3 refl = vec3(0.0);
-		if (mirror > 0.0 && sky_reflection_gain > 0.0) {
+		if (mirror > 0.0 && sky_reflection_gain * fx_sky_reflection > 0.0) {
 			// Як overcast_reflection (F0 0.1), але частку неба обмежено PUDDLE_SKY_MAX: на скісному
 			// куті вага 2.5 інакше дає майже біле дзеркало.
 			vec3 nw = slope_to_world(ripple);

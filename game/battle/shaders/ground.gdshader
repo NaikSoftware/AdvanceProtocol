@@ -91,7 +91,7 @@ void fragment() {
 #include "res://game/battle/shaders/ground_static_b.gdshaderinc"
 #include "res://game/battle/shaders/ground_tail.gdshaderinc"
 		ALBEDO = alb;
-		EMISSION = refl * sky_reflection_gain;
+		EMISSION = refl * sky_reflection_gain * fx_sky_reflection;
 		if (debug_view > 0) {
 			int c = top[0] + 1;
 			vec3 dc = vec3(float(c & 1), float((c >> 1) & 1), float((c >> 2) & 1));
