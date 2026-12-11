@@ -118,7 +118,7 @@ func test_preset_tap_updates_every_option_row() -> void:
 	var got: Array[Dictionary] = _stash_graphics()
 	_screen.choice_buttons(&"quality")[SettingsService.Preset.LOW].pressed.emit()
 	assert_true(_screen.choice_buttons(&"msaa")[SettingsService.Msaa.OFF].button_pressed)
-	assert_true(_screen.choice_buttons(&"shadows")[SettingsService.Shadows.OFF].button_pressed)
+	assert_true(_screen.choice_buttons(&"shadows")[SettingsService.Shadows.LOW].button_pressed)
 	assert_true(_screen.choice_buttons(&"render_scale")[0].button_pressed)
 	assert_false(_screen.toggle(&"fx_sky_reflection").button_pressed)
 	# Опція поодинці — набору вже нема.

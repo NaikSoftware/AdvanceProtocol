@@ -21,9 +21,10 @@ const FPS_CAPS: Array[int] = [60, 90, 120]
 ## Повні тіні (HIGH) — атлас, який проєкт уже дає цьому пристрою, прості (LOW) — удвічі менший.
 const _SHADOW_SIZE_SETTING: String = "rendering/lights_and_shadows/directional_shadow/size"
 const _MSAA_MODES: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-## Набори: [render_scale, msaa, shadows, ефекти]. HIGH — вигляд гри без налаштувань.
+## Набори: [render_scale, msaa, shadows, ефекти]. HIGH — вигляд гри без налаштувань. Жоден набір не
+## гасить тіні: юніти кидають справжню тінь на кожній мапі (§8).
 const PRESETS: Array[Array] = [
-	[0.5, Msaa.OFF, Shadows.OFF, false],
+	[0.5, Msaa.OFF, Shadows.LOW, false],
 	[0.75, Msaa.X2, Shadows.LOW, true],
 	[1.0, Msaa.X2, Shadows.HIGH, true],
 ]

@@ -141,7 +141,8 @@ func test_preset_sets_every_graphics_option() -> void:
 	s.set_preset(SettingsScript.Preset.LOW)
 	assert_eq(s.render_scale, 0.5)
 	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
-	assert_eq(s.shadows, SettingsScript.Shadows.OFF)
+	# §8: юніти кидають справжню тінь на кожній мапі — і в найнижчому наборі.
+	assert_eq(s.shadows, SettingsScript.Shadows.LOW)
 	assert_false(s.fx_sky_reflection)
 	assert_false(s.fx_rain_ripples)
 	assert_false(s.fx_cloud_shadows)
