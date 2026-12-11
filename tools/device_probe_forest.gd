@@ -97,8 +97,7 @@ func _draw_overlays(c: Vector2i) -> void:
 
 
 ## Стани листя. true_old — листя на шарі 1, зонд знімає лише шар 1 і світить на все: збірка до зміни. old —
-## те саме на шарі листя. cheap — apply_msaa без MSAA. Кожен стан
-## заново ставить маски зонда, тож зонд перезнімає світ у кожному однаково.
+## те саме на шарі листя. cheap — apply_msaa без MSAA. Кожен стан перезнімає зонд.
 func _state(s: String) -> void:
 	var probe: ReflectionProbe = _bv.reflection_probe()
 	var foliage: Array[Node] = []
@@ -109,6 +108,9 @@ func _state(s: String) -> void:
 		v.layers = layer
 	probe.cull_mask = 1 if s == "true_old" else 1 | BoardView.FOLIAGE_BIT
 	_bv.apply_msaa(Viewport.MSAA_DISABLED if s == "cheap" else Viewport.MSAA_2X)
+	# Зонд UPDATE_ONCE: на зміну масок покладатися не можна, тож перезйомку просимо явно, як BoardView після
+	# перебудови, — інакше кадр могли б порівнювати зі знімком попереднього стану.
+	_bv._request_probe_capture()
 
 
 func _measure() -> void:
