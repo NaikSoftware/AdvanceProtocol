@@ -99,7 +99,7 @@ func _ready() -> void:
 	for f in 60:
 		await get_tree().process_frame
 	_say("base_again", await _gpu())
-	await _bisect(mats[0] as ShaderMaterial)
+	await _knockouts(mats[0] as ShaderMaterial)
 	print("GPUDIAG DONE")
 	get_tree().quit()
 	return
@@ -206,6 +206,57 @@ func _bisect(mat: ShaderMaterial) -> void:
 	for item: Array in variants:
 		var sh := Shader.new()
 		sh.code = item[1]
+		mat.shader = sh
+		for k: String in params:
+			mat.set_shader_parameter(k, params[k])
+		for f in 20:
+			await RenderingServer.frame_post_draw
+		_say(item[0], await _gpu())
+	mat.shader = orig
+	for k: String in params:
+		mat.set_shader_parameter(k, params[k])
+	_say("orig_again", await _gpu())
+
+
+const _INC_NOISE := "res://game/battle/shaders/terrain_noise.gdshaderinc"
+const _INC_SKY := "res://game/battle/shaders/overcast_sky.gdshaderinc"
+const _K_NOISE := ["float vnoise(vec2 p) {", "float vnoise(vec2 p) { return 0.5; }\nfloat vnoise_off(vec2 p) {"]
+const _K_SKY := ["vec3 overcast_sky_at(vec3 r, float t, float clear) {", "vec3 overcast_sky_at(vec3 r, float t, float clear) { return vec3(0.15); }\nvec3 overcast_sky_at_off(vec3 r, float t, float clear) {"]
+const _K_LAYER := ["void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade, out vec3 alb, out vec2 nxy, out float hgt, out float cav) {", "void sample_layer(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade, out vec3 alb, out vec2 nxy, out float hgt, out float cav) { alb = vec3(0.3); nxy = vec2(0.0); hgt = 0.5; cav = 0.0; }\nvoid sample_layer_off(int layer, vec2 p, vec2 dpx, vec2 dpy, vec2 pom_w, float dfade, out vec3 alb, out vec2 nxy, out float hgt, out float cav) {"]
+const _K_STONE := ["void stone_sample(vec2 p, vec2 dpx, vec2 dpy, bool full, out vec3 col, out vec2 nrm, out float hgt) {", "void stone_sample(vec2 p, vec2 dpx, vec2 dpy, bool full, out vec3 col, out vec2 nrm, out float hgt) { col = vec3(0.3); nrm = vec2(0.0); hgt = 0.5; }\nvoid stone_sample_off(vec2 p, vec2 dpx, vec2 dpy, bool full, out vec3 col, out vec2 nrm, out float hgt) {"]
+
+
+## Вимикає по одній важкі частини шейдера землі (шум, небо у відбитті, шари, каміння) і міряє.
+## Вигляд при цьому неправильний: це лише ціна кожної частини.
+func _knockouts(mat: ShaderMaterial) -> void:
+	var orig: Shader = mat.shader
+	var params: Dictionary = {}
+	for u: Dictionary in orig.get_shader_uniform_list():
+		params[u.name] = mat.get_shader_parameter(u.name)
+	var sky: String = (load(_INC_SKY) as ShaderInclude).code
+	var noise: String = (load(_INC_NOISE) as ShaderInclude).code
+	var sets: Array = [
+		["k_none", []],
+		["k_noise", [_K_NOISE]],
+		["k_sky", [_K_SKY]],
+		["k_layers", [_K_LAYER]],
+		["k_stone", [_K_STONE]],
+		["k_noise_sky", [_K_NOISE, _K_SKY]],
+		["k_all4", [_K_NOISE, _K_SKY, _K_LAYER, _K_STONE]],
+	]
+	for item: Array in sets:
+		var sk: String = sky
+		var nz: String = noise
+		var code: String = orig.code
+		for k: Array in item[1]:
+			assert(sk.contains(k[0]) or nz.contains(k[0]) or code.contains(k[0]))
+			sk = sk.replace(k[0], k[1])
+			nz = nz.replace(k[0], k[1])
+			code = code.replace(k[0], k[1])
+		nz = nz.replace("#include \"%s\"" % _INC_SKY, sk)
+		code = code.replace("#include \"%s\"" % _INC_NOISE, nz)
+		var sh := Shader.new()
+		sh.code = code
 		mat.shader = sh
 		for k: String in params:
 			mat.set_shader_parameter(k, params[k])
