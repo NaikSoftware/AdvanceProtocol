@@ -545,6 +545,10 @@ func bake_ground(globals: Dictionary, progress: Callable = Callable()) -> void:
 	if _ground == null:
 		return
 	await _ground.bake(globals, progress)
+	# Зонд знімає світ раз, а під завантаженням земля до запікання схована: без нової зйомки у відбитті
+	# води землі не було б.
+	if _probe != null:
+		_request_probe_capture()
 
 
 ## Скільки тривало останнє запікання землі, мс.

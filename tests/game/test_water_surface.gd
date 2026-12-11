@@ -289,3 +289,13 @@ func test_ring_lies_on_the_water_not_the_bed() -> void:
 			on_water += 1
 			assert_almost_eq(v.y, TerrainHeight.WATER_LEVEL + 0.04, 1e-6, "float32 вершини")
 	assert_gt(on_water, 0, "передумова: кільце заходить на річку")
+
+
+## Зонд знімає світ один раз, а під завантаженням земля схована до запікання: після запікання він мусить
+## зняти її ще раз, інакше у відбитті води землі нема.
+func test_ground_bake_requests_a_probe_recapture() -> void:
+	view.build(_river())
+	var before: int = view.probe_captures_requested
+	await view.bake_ground({})
+	assert_eq(view.probe_captures_requested, before + 1)
+	assert_eq(view.reflection_probe().update_mode, ReflectionProbe.UPDATE_ONCE)
