@@ -8,6 +8,10 @@ extends Node
 ## тож працює справжній шлях BattleScreen (`_input`, стеження за простоєм, ріг). `--mode=script` — старий пан викликом
 ## rig.pan() без жодного вводу (знімає й не знімає обмеження спокою — див. `cap_*`). У рядку `PC`: `cap_min/cap_max` —
 ## найменше й найбільше Engine.max_fps за кадри запису, `capped` — скільки кадрів обмеження було нижче за початкове.
+## `--jit` — розбивка кожного кадру: wall (між двома _process), proc (від _process до frame_pre_draw: усі _process, ввід, сигнали),
+## draw (frame_pre_draw..frame_post_draw: CPU рендера й очікування present), tail (після post_draw до наступного _process:
+## ліміт кадрів і vsync), монітор TIME_PROCESS, CPU- і GPU-час вʼюпорта. Рядки `PCJ` — підсумок по складових і за типом довгих кадрів
+## (>20 мс), `PCJW` — найгірші кадри. `--off=bars,contacts,props,units` вимикає _process цих вузлів (вартість = різниця TIME_PROCESS).
 ## `--sustain=N` — лише River z12, N секунд пану; `PCW <с> ...` — вікно за 30 с тих самих метрик (нагрів).
 ## Аргументи на Android — слова з pc_args.txt у SAVE_DIR. `--only=river_z12,...`
 
@@ -27,6 +31,11 @@ var _frames: PackedFloat64Array = PackedFloat64Array()
 var _last_usec: int = 0
 var _recording: bool = false
 var _cap0: int = 0
+var _jit: bool = false
+var _j_start: float = 0.0
+var _j_pre: float = 0.0
+var _j_post: float = 0.0
+var _j_rows: Array = []
 ## Секундні вікна для зіставлення з частотою GPU (logcat -v epoch + freq_<тег>.log): `PCF <мапа_зум> <ГП мс середнє> <кадри мс...>`.
 var _tag: String = ""
 var _win: PackedFloat64Array = PackedFloat64Array()
@@ -58,6 +67,10 @@ func _ready() -> void:
 			" msaa ", get_tree().root.msaa_3d, " fps_cap ", Engine.max_fps, " vsync ", DisplayServer.window_get_vsync_mode(),
 			" refresh ", DisplayServer.screen_get_refresh_rate())
 	_cap0 = Engine.max_fps
+	_jit = _args().has("--jit")
+	if _jit:
+		RenderingServer.frame_pre_draw.connect(func() -> void: _j_pre = Time.get_ticks_usec() / 1000.0)
+		RenderingServer.frame_post_draw.connect(func() -> void: _j_post = Time.get_ticks_usec() / 1000.0)
 	var sustain: float = float(_arg("sustain", "0"))
 	if sustain > 0.0:
 		await _scene("river", 12.0, sustain)
@@ -82,6 +95,12 @@ func _process(_delta: float) -> void:
 		var ms: float = _frames[_frames.size() - 1]
 		_win.append(ms)
 		_win_ms += ms
+		if _jit and _tag != "" and _j_start > 0.0:
+			var st: float = now / 1000.0
+			_j_rows.append([st - _j_start, _j_pre - _j_start, _j_post - _j_pre, st - _j_post,
+					Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+					RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),
+					RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
 		_win_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 		if _win_ms >= 1000.0 and _tag != "":
 			var parts: PackedStringArray = PackedStringArray()
@@ -92,6 +111,7 @@ func _process(_delta: float) -> void:
 			_win_ms = 0.0
 			_win_gpu = 0.0
 	_last_usec = now
+	_j_start = now / 1000.0
 
 
 func _scene(map: String, zoom: float, pan_s: float) -> void:
@@ -111,6 +131,7 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	await ground.bake((_screen.get_node("WeatherRig") as WeatherRig).applied_globals)
 	ground.visible = true
 	_apply_hide(_screen)
+	_apply_off(_screen)
 	_frames = PackedFloat64Array()
 	_rig = _screen.get_node("%CameraRig")
 	var unit_at: Vector2i = MatchService.state.units_of(0)[0].pos
@@ -160,7 +181,10 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 			window_start = _frames.size()
 			next_window += 30.0
 	_recording = false
+	var tag_done: String = _tag
 	_tag = ""
+	if _jit:
+		_print_jit(tag_done)
 	if touch:
 		_send_touch(finger, false)
 	print("PCT process_ms %.1f physics_ms %.1f gpu_ms %.1f cpu_render_ms %.1f draws %d" % [
@@ -183,6 +207,67 @@ func _apply_hide(screen: Node) -> void:
 	if "shadow" in what:
 		for l: Node in screen.find_children("*", "DirectionalLight3D", true, false):
 			(l as DirectionalLight3D).shadow_enabled = false
+
+
+func _col(rows: Array, i: int) -> PackedFloat64Array:
+	var c := PackedFloat64Array()
+	for r: Array in rows:
+		c.append(r[i])
+	return c
+
+
+func _pcts(c: PackedFloat64Array) -> String:
+	if c.is_empty():
+		return "-"
+	var s: PackedFloat64Array = c.duplicate()
+	s.sort()
+	var n: int = s.size()
+	var sum: float = 0.0
+	for v: float in s:
+		sum += v
+	return "mean %.2f p50 %.2f p95 %.2f p99 %.2f max %.2f" % [sum / n, s[n / 2], s[int(n * 0.95)], s[int(n * 0.99)], s[n - 1]]
+
+
+## Рядок: [wall, proc, draw, tail, TIME_PROCESS, cpu_render, gpu] (мс). Довгий кадр (>20 мс) — до складової, що його пояснює.
+func _print_jit(tag: String) -> void:
+	var rows: Array = _j_rows
+	_j_rows = []
+	for i: int in 7:
+		print("PCJ %s %s %s" % [tag, ["wall", "proc", "draw", "tail", "TIME_PROCESS", "cpu_render", "gpu"][i], _pcts(_col(rows, i))])
+	var kinds: Dictionary = {}
+	var long_rows: Array = []
+	for r: Array in rows:
+		if r[0] <= 20.0:
+			continue
+		long_rows.append(r)
+		var k: String = "other"
+		if r[1] > 10.0:
+			k = "proc>10"
+		elif r[2] > 12.0:
+			k = "draw>12"
+		elif r[6] > 15.0:
+			k = "gpu>15"
+		elif r[3] > 10.0:
+			k = "tail>10"
+		kinds[k] = int(kinds.get(k, 0)) + 1
+	print("PCJ %s long(>20ms) %d of %d kinds %s" % [tag, long_rows.size(), rows.size(), str(kinds)])
+	long_rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for r: Array in long_rows.slice(0, 8):
+		print("PCJW %s wall %.1f proc %.1f draw %.1f tail %.1f TP %.2f cpu_r %.2f gpu %.1f" % [tag, r[0], r[1], r[2], r[3], r[4], r[5], r[6]])
+
+
+## `--off=bars,contacts,props,units` — вимкнути _process цих вузлів (розбивка вартості, не для гри).
+func _apply_off(screen: Node) -> void:
+	var what: PackedStringArray = _arg("off", "").split(",", false)
+	if "bars" in what:
+		screen._hp_bars.set_process(false)
+	if "contacts" in what:
+		screen._contacts.set_process(false)
+	if "props" in what:
+		(screen.get_node("%BoardView")._props as Node).set_process(false)
+	if "units" in what:
+		for u: Node in screen.find_children("*", "UnitView", true, false):
+			u.set_process(false)
 
 
 func _send_touch(pos: Vector2, pressed: bool) -> void:
