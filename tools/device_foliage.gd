@@ -19,6 +19,7 @@ const SHOTS: Array = [
 	["ridge", 6.0, ""], ["ridge", 12.0, ""], ["ridge", 20.0, ""],
 	["river", 12.0, "lane"], ["crossroads", 12.0, "lane"],
 	["river", 12.0, "reveal"], ["crossroads", 12.0, "reveal"], ["ridge", 12.0, "reveal"],
+	["river", 12.0, "hull"], ["crossroads", 12.0, "hull"], ["ridge", 12.0, "hull"],
 ]
 
 var _vp: RID
@@ -62,7 +63,7 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _open(map: String, zoom: float, overlays: bool) -> void:
+func _open(map: String, zoom: float, overlays: bool, hull: bool = false) -> void:
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
@@ -77,11 +78,16 @@ func _open(map: String, zoom: float, overlays: bool) -> void:
 	ground.visible = true
 	var rig: IsoCameraRig = _screen.get_node("%CameraRig")
 	var unit_at: Vector2i = MatchService.state.units_of(0)[0].pos
-	var focus: Vector2i = _forest_near(unit_at) if overlays else unit_at
+	var focus: Vector2i = _forest_near(unit_at) if overlays and not hull else unit_at
 	rig.center_on(focus)
 	rig.zoom_by(zoom / rig.zoom_level)
 	if overlays:
 		_draw_overlays(focus)
+	if hull:
+		# Метки на самому юніті й поряд: корпус стоїть між кроною й міткою, мітка під ним мусить лишитись прихованою.
+		_bv.draw_marks([{"center": focus, "shape": 1, "color": Color(0.9, 0.2, 0.2)},
+				{"center": focus + Vector2i(1, 0), "shape": 0, "color": Color(0.9, 0.2, 0.2)},
+				{"center": focus + Vector2i(0, 1), "shape": 2, "color": Color(0.9, 0.2, 0.2)}] as Array[Dictionary])
 
 
 ## Лісова клітинка, найближча до p (щоб лінії лягли на крони).
@@ -226,10 +232,12 @@ func _frames() -> void:
 		if not only.is_empty() and not tag in only:
 			continue
 		Engine.time_scale = 1.0
-		await _open(shot[0], shot[1], true)
+		await _open(shot[0], shot[1], true, shot[2] == "hull")
 		get_tree().root.scaling_3d_scale = _scale
 		if shot[2] == "lane":
 			_break_lane()
+		elif shot[2] == "hull":
+			_bv.set_reveal_cells([MatchService.state.units_of(0)[0].pos] as Array[Vector2i], true)
 		elif shot[2] == "reveal":
 			# Юніти (їхні клітинки) під кронами: крони між ними й камерою стають розчиненими копіями.
 			var fc: Vector2i = _forest_near(MatchService.state.units_of(0)[0].pos)

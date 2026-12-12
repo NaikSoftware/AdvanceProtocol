@@ -354,6 +354,11 @@ func set_reveal_cells(cells: Array[Vector2i]) -> void:
 	_publish_unit_cells()
 
 
+## Картка клітинок показаних юнітів (R = 1): її ж бере розчинена рослинність (VegetationLayer.set_unit_cells).
+func unit_cells_texture() -> Texture2D:
+	return _unit_tex
+
+
 func _publish_unit_cells() -> void:
 	if _board.size.x <= 0 or _board.size.y <= 0:
 		return
@@ -429,17 +434,25 @@ float fade_far(vec3 v, mat4 view) {
 	return smoothstep(0.25, 0.6, d);
 }"""
 ## Чи не стоїть між камерою й точкою мітки w непрозоре — корпус юніта, будинок: глибина кадру перед прозорим
-## проходом, порівняна з глибиною мітки із запасом на нерівність ґрунту. Крони в неї не потрапляють — і на Mobile,
-## і в Compatibility (batch_code) вони в прозорому проході.
-const _MARK_CLEAR_GLSL: String = """uniform sampler2D fade_depth : hint_depth_texture, filter_nearest;
-float mark_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view) {
+## проходом, порівняна з глибиною мітки із запасом на нерівність ґрунту. Коли крони в прозорому проході (з MSAA, у
+## Compatibility), їх у цій глибині нема. Без MSAA на Mobile (`opaque_cut`) звичайні крони й рослини — в непрозорому
+## проході й теж лягають у неї, тож «щось ближче за мітку» там ще не корпус: рахується лише те, що стоїть над
+## клітинкою показаного юніта (`unit_at` у світовій точці глибини). `MARK_HULL_ANY` — рядок-прапорець: opaque_cut його знімає.
+const _MARK_CLEAR_GLSL: String = """#define MARK_HULL_ANY
+uniform sampler2D fade_depth : hint_depth_texture, filter_nearest;
+float mark_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view, mat4 inv_view) {
 	float d = texture(fade_depth, suv).r;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	d = d * 2.0 - 1.0;
 #endif
 	vec4 o = inv_proj * vec4(suv * 2.0 - 1.0, d, 1.0);
-	return step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
-}"""
+	float clear = step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
+#ifndef MARK_HULL_ANY
+	clear = max(clear, units_on ? 1.0 - float(unit_at((inv_view * vec4(o.xyz / o.w, 1.0)).xz)) : 1.0);
+#endif
+	return clear;
+}
+"""
 const _FADE_ALPHA_LINE: String = "ALPHA = mix(COLOR.a, 1.0, fade_far(VERTEX, VIEW_MATRIX));"
 
 
@@ -464,8 +477,8 @@ func _load_library() -> void:
 			["COLOR.a > 0.999 && (contour_on || ring_count > 0 || marks_on)", "marks_on"],
 			# Чи закриває мітку юніт, видно з глибини непрозорого кадру, а не з циліндра юніта (unit_at): циліндр ширший
 			# за корпус і гасить мітку й там, де промінь іде повз нього, — на бічних дугах кільця.
-			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + _MARK_CLEAR_GLSL],
-			["\t\t\tfloat above_mark = above;", "\t\t\tfloat above_mark = above * mark_clear(vec3(g.x, (use_height ? line_ground(g) : max(base_y, water_level)) + contour_lift, g.y), SCREEN_UV, INV_PROJECTION_MATRIX, VIEW_MATRIX);"],
+			["// Точка землі, яку закриває точка крони p: перший перетин", _MARK_CLEAR_GLSL + "\n// Точка землі, яку закриває точка крони p: перший перетин"],
+			["\t\t\tfloat above_mark = above;", "\t\t\tfloat above_mark = above * mark_clear(vec3(g.x, (use_height ? line_ground(g) : max(base_y, water_level)) + contour_lift, g.y), SCREEN_UV, INV_PROJECTION_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX);"],
 			["\t\t\t\tif (over) {\n\t\t\t\t\tabove_mark = 0.0;\n\t\t\t\t}\n", ""],
 			["ROUGHNESS = 1.0;", "ROUGHNESS = 1.0;\n\t" + _FADE_ALPHA_LINE],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"],
@@ -1194,6 +1207,8 @@ static func without_cheap_light(code: String) -> String:
 ## порогом наприкінці fragment(), після блоку ліній — ранній discard на Pixel ламає контури й мітки, бо блок бере
 ## похідні. Код без `alpha_to_coverage` (копії розчинення) лишається як є.
 static func opaque_cut(code: String) -> String:
+	# Копія розчинення: глибина кадру без MSAA містить і звичайні крони, тож корпус від листя відрізняє unit_at.
+	code = code.replace("#define MARK_HULL_ANY\n", "")
 	if not code.contains(", alpha_to_coverage"):
 		return code
 	return _replace_checked(code, [

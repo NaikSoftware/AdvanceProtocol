@@ -973,10 +973,12 @@ func vegetation() -> VegetationLayer:
 ## instant — без переходу (гейт передачі, §3.5): див. PropLayer.set_reveal_cells.
 func set_reveal_cells(cells: Array[Vector2i], instant: bool = false) -> void:
 	_props.set_reveal_cells(cells, instant)
-	if _vegetation != null:
-		_vegetation.set_reveal_cells(cells)
 	if _forest != null:
 		_forest.set_reveal_cells(cells)
+	if _vegetation != null:
+		# Клітинки юнітів — раніше за самі розчинені рослини: їхні матеріали беруть текстуру під час збирання.
+		_vegetation.set_unit_cells(_forest.unit_cells_texture() if _forest != null else null, not cells.is_empty())
+		_vegetation.set_reveal_cells(cells)
 
 
 func forest() -> ForestLayer:

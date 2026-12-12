@@ -584,3 +584,11 @@ func test_apply_msaa_switches_plant_light() -> void:
 	assert_true(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "без MSAA — дешеве світло")
 	v.apply_msaa(Viewport.MSAA_2X, "mobile")
 	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "з MSAA — рушій")
+
+
+## Без MSAA глибина кадру містить звичайне листя: прозорий прохід розчинення бере тоді корпус лише над клітинкою юніта.
+func test_opaque_cut_marks_the_fade_pass_too() -> void:
+	var fade: String = FileAccess.get_file_as_string("res://assets/props/vegetation/veg_fade.gdshader")
+	assert_false(VegetationLayer.opaque_cut(fade).is_empty())
+	assert_true(VegetationLayer.opaque_cut(fade).contains("#define VEG_OPAQUE_CUT\n"))
+	assert_false(VegetationLayer.without_cheap_light(fade).contains("VEG_OPAQUE_CUT"))

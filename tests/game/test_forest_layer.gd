@@ -578,3 +578,20 @@ func test_same_light_state_leaves_the_shaders_alone() -> void:
 	assert_eq(changes[0], 3, "інший стан міняє всі три шейдери")
 	for e: Array in layer._light_codes:
 		(e[0] as Shader).changed.disconnect(on_changed)
+
+
+## Без MSAA звичайні крони лежать у глибині кадру, тож копія розчинення відрізняє корпус від листя клітинкою юніта
+## (`unit_at` у світовій точці глибини); з MSAA й у Compatibility лишається чисте порівняння глибин.
+func test_fade_copy_tells_hulls_from_foliage_only_on_the_opaque_cut_path() -> void:
+	var f := _ring_layer()
+	var color_shader: Shader = (f._fade_color.values()[0] as ShaderMaterial).shader
+	var code: String = ""
+	for e: Array in f._light_codes:
+		if e[0] == color_shader:
+			code = e[1]
+	assert_true(code.contains("mark_clear("), "передумова: код копії розчинення")
+	var full: String = ForestLayer.opaque_cut(code)
+	var engine: String = ForestLayer.without_cheap_light(code)
+	assert_true(engine.contains("#define MARK_HULL_ANY\n"), "з MSAA: будь-що ближче за мітку закриває її")
+	assert_false(full.contains("#define MARK_HULL_ANY"), "без MSAA: прапорець знято")
+	assert_true(full.contains("unit_at((inv_view * vec4(o.xyz / o.w, 1.0)).xz)"), "і корпус — це те, що над клітинкою юніта")

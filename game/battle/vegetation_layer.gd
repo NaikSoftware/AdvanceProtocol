@@ -905,11 +905,24 @@ func set_mark_cells(tex: Texture2D) -> void:
 
 
 var _mark_tex: Texture2D
+var _unit_tex: Texture2D
+var _units_on: bool = false
+
+
+## Клітинки показаних юнітів (ForestLayer.unit_cells_texture): корпус відрізняється від листя в глибині кадру без MSAA.
+func set_unit_cells(tex: Texture2D, on: bool) -> void:
+	_unit_tex = tex
+	_units_on = on and tex != null
+	for ch in get_children():
+		if String(ch.name).ends_with("_c_faded"):
+			_wire_marks((ch as GeometryInstance3D).material_override as ShaderMaterial)
 
 
 func _wire_marks(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("marks_on", _mark_tex != null)
 	mat.set_shader_parameter("mark_cells", _mark_tex)
+	mat.set_shader_parameter("units_on", _units_on)
+	mat.set_shader_parameter("unit_cells", _unit_tex)
 	mat.set_shader_parameter("mark_lift", BoardView._CONTOUR_Y)
 	ForestLayer.wire_height(mat)
 
@@ -1141,6 +1154,9 @@ static func _msaa_is_off() -> bool:
 ## fragment(). Код без `alpha_to_coverage` (копія розчинення) лишається як є.
 static func opaque_cut(code: String) -> String:
 	if not code.contains(", alpha_to_coverage"):
+		# Прозорий прохід розчинення: без MSAA його глибина кадру містить і звичайне листя (див. veg_body.gdshaderinc).
+		if code.contains("#define VEG_FADE\n"):
+			return _replace(code, [["#define VEG_CHEAP_LIGHT\n", "#define VEG_CHEAP_LIGHT\n#define VEG_OPAQUE_CUT\n"]])
 		return code
 	return _replace(code, [
 			[", alpha_to_coverage", ""],

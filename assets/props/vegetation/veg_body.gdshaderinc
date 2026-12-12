@@ -61,6 +61,19 @@ uniform float height_origin = -0.5;
 uniform float water_level = -0.15625;
 // Поверхня за пікселем вища за ґрунт більше ніж на стільки — це вже не земля.
 const float MARK_ON_GROUND = 0.05;
+// Клітинки показаних юнітів (ForestLayer.unit_cells_texture): без MSAA (VEG_OPAQUE_CUT) глибина кадру містить і
+// звичайне листя, тож корпус від нього відрізняє лише те, що стоїть над клітинкою юніта (як unit_at в кроні).
+uniform bool units_on = false;
+uniform sampler2D unit_cells : filter_nearest, repeat_disable;
+const float UNIT_REACH = 0.45;
+bool unit_at(vec2 p) {
+	ivec2 c = ivec2(floor(p + 0.5));
+	ivec2 ts = textureSize(unit_cells, 0);
+	if (c.x < 0 || c.y < 0 || c.x >= ts.x || c.y >= ts.y) {
+		return false;
+	}
+	return texelFetch(unit_cells, c, 0).r > 0.5 && length(p - vec2(c)) < UNIT_REACH;
+}
 #include "res://game/battle/shaders/unit_mark.gdshaderinc"
 
 float mark_ground(vec2 g) {
@@ -206,7 +219,13 @@ void fragment() {
 		// розгалуженням: усередині нерівномірної гілки вони не визначені.
 		vec3 eye = CAMERA_POSITION_WORLD;
 		vec2 g = mix(eye.xz, behind.xz, (eye.y - h - mark_lift) / max(eye.y - behind.y, 1e-4));
-		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * step(behind.y, h + MARK_ON_GROUND);
+#if defined(VEG_OPAQUE_CUT)
+		// Прозора рослина над міткою лишається лише там, де перед міткою стоїть корпус; листя в глибині — не перешкода.
+		float on_ground = (units_on && unit_at(behind.xz)) ? step(behind.y, h + MARK_ON_GROUND) : 1.0;
+#else
+		float on_ground = step(behind.y, h + MARK_ON_GROUND);
+#endif
+		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * on_ground;
 	}
 #elif defined(VEG_OPAQUE_CUT)
 	// Без MSAA (VegetationLayer.set_cheap_light): край — відсікання за порогом, без alpha-to-coverage. Наприкінці
