@@ -2,6 +2,8 @@
 # device_hz.sh <тег> [аргументи сцени] — збирає APK із головною сценою device_hz (без запікання карт), ставить на
 # телефон, і поки сцена крутить рух, раз на 2 с знімає dumpsys display/SurfaceFlinger у build/hz_<тег>.dump.
 # Телефон не розблоковуємо: якщо заблокований чи зайнятий — чекаємо на лаунчер.
+# PSET="display/window/..=значення;.." — рядки під [display] у project.godot на час збирання;
+# GAME=1 — контроль: категорія «Game» (2) замість «Undefined» (tools/android_category.sh), на 60 Гц-телефоні це 60 Гц.
 # SKIP_BUILD=1 — без збирання. Імпорт Godot під час logcat не запускати.
 set -u
 cd "$(dirname "$0")/.."
@@ -18,12 +20,18 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 	trap restore EXIT
 	git checkout -q -b tmp/hz-run || exit 1
 	sed -i 's#^run/main_scene=.*#run/main_scene="res://tools/device_hz.tscn"#' project.godot
+	IFS=';' read -ra KV <<< "${PSET:-}"
+	for kv in "${KV[@]}"; do [ -n "$kv" ] && sed -i "/^\[display\]/a ${kv#display/}" project.godot; done
 	git commit -q -m "tmp: hz scene" project.godot
+	tools/android_category.sh Android || exit 1
+	cp export_presets.cfg build/export_presets.bak
+	[ -z "${GAME:-}" ] || sed -i 's#^package/app_category=.*#package/app_category=2#' export_presets.cfg
 	mkdir -p build
 	"$GODOT" --headless --path . --import >/dev/null 2>&1
 	git checkout -q -- project.godot 2>/dev/null
 	"$GODOT" --headless --path . --export-release Android build/hz.apk > build/export.log 2>&1; rc=$?
 	git checkout -q -- project.godot 2>/dev/null
+	cp build/export_presets.bak export_presets.cfg
 	restore; trap - EXIT
 	[ $rc -eq 0 ] || { echo "export failed"; tail -5 build/export.log; exit 1; }
 	adb -s $S install -r build/hz.apk >/dev/null 2>&1 || { echo install failed; exit 1; }
@@ -44,8 +52,8 @@ OUT=build/hz_$TAG.dump
 while ! adb -s $S logcat -d -s godot:* | grep -q 'HZ DONE\|SCRIPT ERROR'; do
 	{
 		echo "=== $(date +%s.%N)"
-		adb -s $S shell "dumpsys display | grep -E 'renderFrameRate|mActiveSfDisplayMode|appRequestedRefreshRate|mAppRequestedRefreshRate|mRequestedRefreshRate|mPreferredRefreshRate' | head -12"
-		adb -s $S shell "dumpsys SurfaceFlinger | grep -E 'GameFrameRateOverrides|FrameRateOverride|refresh-rate|Frame Rate Override|touchBoost|activeMode=|ActiveMode' | head -12"
+		adb -s $S shell "dumpsys display | grep -oE 'renderFrameRate [0-9.]+|mActiveSfDisplayMode[^,]*|requestedRefreshRate=[0-9.]+|preferredRefreshRate=[0-9.]+|preferredModeId=[0-9]+' | sort | uniq -c"
+		adb -s $S shell "dumpsys SurfaceFlinger | grep -E -A2 'GameFrameRateOverrides|^FrameRateOverrides' | cut -c1-160"
 	} >> "$OUT"
 	sleep 2
 done
