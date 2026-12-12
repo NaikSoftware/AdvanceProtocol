@@ -197,6 +197,10 @@ func _measure() -> void:
 	for set: Array in SETS:
 		get_tree().root.scaling_3d_scale = set[1]
 		get_tree().root.msaa_3d = set[2]
+		# Шейдери лишились у стані попереднього набору (`old`): без повернення в `new` _collect() збирає старий код,
+		# і другий набір міряє `old` проти `old` (так «60 %» показав 0 мс).
+		if not _shaders.is_empty():
+			_shader_state("new")
 		_bv.apply_msaa(set[2])
 		# «Як зараз» — код після apply_msaa: з MSAA на старті бою шейдери стоять зі світлом рушія, і «new» = «old».
 		_collect()
