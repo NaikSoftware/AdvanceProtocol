@@ -56,6 +56,9 @@ func _ready() -> void:
 	_vp = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp, true)
 	_scale = float(_arg("scale", "0.6"))
+	# Вертикальна синхронізація тримає кадр на 60 Гц, GPU простоює, а драйвер зменшує його частоту: заміри «пливуть».
+	if _arg("vsync", "off") == "off":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var args: PackedStringArray = _args()
 	print("FL cfg ", " ".join(args), " renderer ", RenderingServer.get_current_rendering_method())
 	if not args.has("--frames-only"):
@@ -196,6 +199,10 @@ func _state(name: String) -> void:
 
 func _measure() -> void:
 	await _open("river", 12.0, false)
+	# Настройки як у device_forest_cost: прості тіні (кадр легший, частота GPU рівніша); решта — типові.
+	SettingsService.shadows = SettingsService.Shadows.LOW
+	SettingsService.apply_graphics()
+	Engine.max_fps = 0
 	get_tree().root.scaling_3d_scale = _scale
 	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED
 	_msaa = Viewport.MSAA_DISABLED
