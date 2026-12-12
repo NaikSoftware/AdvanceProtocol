@@ -4,6 +4,10 @@ extends Node
 ## (скрипт), кадр міряється між двома _process. Рядки:
 ##   `PC <мапа> z<зум> n <кадрів> over16.7 <%> over20 <%> over33 <шт> p50 <мс> p95 <мс> p99 <мс> max <мс> open_max <мс>`
 ## open_max — найдовший кадр у перші 3 с після відкриття бою (компіляція шейдерів, перемикання світла й A2C).
+## `--mode=touch` (типово) — пан як гравець: InputEventScreenTouch + щокадру InputEventScreenDrag через Input.parse_input_event,
+## тож працює справжній шлях BattleScreen (`_input`, стеження за простоєм, ріг). `--mode=script` — старий пан викликом
+## rig.pan() без жодного вводу (знімає й не знімає обмеження спокою — див. `cap_*`). У рядку `PC`: `cap_min/cap_max` —
+## найменше й найбільше Engine.max_fps за кадри запису, `capped` — скільки кадрів обмеження було нижче за початкове.
 ## `--sustain=N` — лише River z12, N секунд пану; `PCW <с> ...` — вікно за 30 с тих самих метрик (нагрів).
 ## Аргументи на Android — слова з pc_args.txt у SAVE_DIR. `--only=river_z12,...`
 
@@ -22,6 +26,15 @@ var _rig: IsoCameraRig
 var _frames: PackedFloat64Array = PackedFloat64Array()
 var _last_usec: int = 0
 var _recording: bool = false
+var _cap0: int = 0
+## Секундні вікна для зіставлення з частотою GPU (logcat -v epoch + freq_<тег>.log): `PCF <мапа_зум> <ГП мс середнє> <кадри мс...>`.
+var _tag: String = ""
+var _win: PackedFloat64Array = PackedFloat64Array()
+var _win_ms: float = 0.0
+var _win_gpu: float = 0.0
+var _cap_min: int = 0
+var _cap_max: int = 0
+var _capped: int = 0
 
 
 func _args() -> PackedStringArray:
@@ -44,6 +57,7 @@ func _ready() -> void:
 	print("PC cfg renderer ", RenderingServer.get_current_rendering_method(), " scale ", get_tree().root.scaling_3d_scale,
 			" msaa ", get_tree().root.msaa_3d, " fps_cap ", Engine.max_fps, " vsync ", DisplayServer.window_get_vsync_mode(),
 			" refresh ", DisplayServer.screen_get_refresh_rate())
+	_cap0 = Engine.max_fps
 	var sustain: float = float(_arg("sustain", "0"))
 	if sustain > 0.0:
 		await _scene("river", 12.0, sustain)
@@ -61,6 +75,22 @@ func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_usec()
 	if _recording and _last_usec > 0:
 		_frames.append(float(now - _last_usec) / 1000.0)
+		var cap: int = Engine.max_fps
+		_cap_min = mini(_cap_min, cap) if _cap_min != -1 else cap
+		_cap_max = maxi(_cap_max, cap)
+		_capped += int(cap != _cap0)
+		var ms: float = _frames[_frames.size() - 1]
+		_win.append(ms)
+		_win_ms += ms
+		_win_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+		if _win_ms >= 1000.0 and _tag != "":
+			var parts: PackedStringArray = PackedStringArray()
+			for f: float in _win:
+				parts.append("%.1f" % f)
+			print("PCF %s %.1f %s" % [_tag, _win_gpu / _win.size(), " ".join(parts)])
+			_win = PackedFloat64Array()
+			_win_ms = 0.0
+			_win_gpu = 0.0
 	_last_usec = now
 
 
@@ -70,6 +100,7 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 		await get_tree().process_frame
 	_frames = PackedFloat64Array()
 	_last_usec = 0
+	_tag = ""
 	_recording = true
 	_screen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 	add_child(_screen)
@@ -79,6 +110,7 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	ground.visible = false
 	await ground.bake((_screen.get_node("WeatherRig") as WeatherRig).applied_globals)
 	ground.visible = true
+	_apply_hide(_screen)
 	_frames = PackedFloat64Array()
 	_rig = _screen.get_node("%CameraRig")
 	var unit_at: Vector2i = MatchService.state.units_of(0)[0].pos
@@ -89,6 +121,18 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	for ms: float in _frames:
 		open_max = maxf(open_max, ms)
 	_frames = PackedFloat64Array()
+	_tag = "%s_z%d" % [map, int(zoom)]
+	_win = PackedFloat64Array()
+	_win_ms = 0.0
+	_win_gpu = 0.0
+	_cap_min = -1
+	_cap_max = 0
+	_capped = 0
+	var touch: bool = _arg("mode", "touch") == "touch"
+	var vis: Rect2 = get_viewport().get_visible_rect()
+	var finger: Vector2 = vis.size * 0.5
+	if touch:
+		_send_touch(finger, true)
 	var t: float = 0.0
 	var nopan: bool = _args().has("--nopan")
 	var window_start: int = 0
@@ -100,18 +144,53 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 		# Вісімка: камера ходить туди й назад по дошці, не впираючись у межі.
 		var v := Vector2(cos(t * 0.9), sin(t * 0.6) * 0.7) * PAN_PX_PER_S * dt
 		if not nopan:
-			_rig.pan(v)
+			if touch:
+				# Позиція лишається на екрані, а relative — чесний рух пальця.
+				finger = (finger + v).clamp(vis.position + vis.size * 0.15, vis.end - vis.size * 0.15)
+				var drag := InputEventScreenDrag.new()
+				drag.index = 0
+				drag.position = finger
+				drag.relative = v
+				drag.velocity = v / maxf(dt, 0.001)
+				Input.parse_input_event(drag)
+			else:
+				_rig.pan(v)
 		if pan_s > 60.0 and t >= next_window:
 			print("PCW %d %s" % [int(next_window), _stats(_frames.slice(window_start))])
 			window_start = _frames.size()
 			next_window += 30.0
 	_recording = false
+	_tag = ""
+	if touch:
+		_send_touch(finger, false)
 	print("PCT process_ms %.1f physics_ms %.1f gpu_ms %.1f cpu_render_ms %.1f draws %d" % [
 			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 			RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))])
-	print("PC %s z%d %s open_max %.1f" % [map, int(zoom), _stats(_frames), open_max])
+	print("PC %s z%d [hide=%s] %s cap_min %d cap_max %d capped %d cap0 %d cam %s open_max %.1f" % [
+			map, int(zoom), _arg("hide", "-"), _stats(_frames), _cap_min, _cap_max, _capped, _cap0, str(_rig.global_position), open_max])
+
+
+## `--hide=forest,veg,shadow` — розбивка вартості кадру (лише для діагностики, не для заміру гри): ліс, рослинність, тіні сонця.
+func _apply_hide(screen: Node) -> void:
+	var what: PackedStringArray = _arg("hide", "").split(",", false)
+	var bv: Node = screen.get_node("%BoardView")
+	if "forest" in what:
+		(bv.get_node("Forest") as Node3D).visible = false
+	if "veg" in what:
+		(bv.get_node("Vegetation") as Node3D).visible = false
+	if "shadow" in what:
+		for l: Node in screen.find_children("*", "DirectionalLight3D", true, false):
+			(l as DirectionalLight3D).shadow_enabled = false
+
+
+func _send_touch(pos: Vector2, pressed: bool) -> void:
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.position = pos
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
 
 
 func _stats(f: PackedFloat64Array) -> String:
