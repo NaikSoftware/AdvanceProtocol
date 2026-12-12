@@ -20,8 +20,8 @@ shader_type spatial;
 // alpha_to_coverage вмикає покриття MSAA: без нього ALPHA_ANTIALIASING_EDGE нічого не дає.
 // Розсіяне світло і тіні рушія вимкнено: на Pixel 10 Pro XL ліс — до 8–12 мс кадру, з них 5–7 мс — розсіяне
 // світло з відбиттям зонда на кожен піксель крони, 4–5 мс — вибірка тіні сонця. Розсіяне світло крона
-// додає сама, одним сталим кольором (foliage_ambient). Тінь на крону не падає: тінь сусідів у кроні
-// й так наполовину прибрана (light()), а ліс має власну запечену тінь на землі.
+// додає сама, одним сталим кольором (foliage_ambient). Тінь на крону не падає: ліс сам тіні в реальному
+// часі не кидає (запечена тінь на землі), тож втрачаються лише тіні юнітів і будинків на кронах.
 render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage, ambient_light_disabled, shadows_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;

@@ -536,3 +536,17 @@ func test_crown_light_follows_the_msaa_switch_on_every_shader() -> void:
 func test_crown_light_stays_with_the_engine_on_compatibility() -> void:
 	var gl: String = ForestLayer.batch_code("gl_compatibility")
 	assert_eq(ForestLayer.without_cheap_light(gl), gl, "уже без дешевого світла — без змін")
+
+
+# Shader.code перекомпільовує шейдер навіть із тим самим кодом: повторний виклик з тим самим станом
+# не має чіпати шейдери, бо apply_msaa приходить після будь-якої зміни графіки.
+func test_same_light_state_leaves_the_shaders_alone() -> void:
+	var layer := _layer(&"summer")
+	layer.set_cheap_light(false)
+	var changes: Array[int] = [0]
+	for e: Array in layer._light_codes:
+		(e[0] as Shader).changed.connect(func() -> void: changes[0] += 1)
+	layer.set_cheap_light(false)
+	assert_eq(changes[0], 0, "той самий стан — без перекомпіляції")
+	layer.set_cheap_light(true)
+	assert_eq(changes[0], 3, "інший стан міняє всі три шейдери")

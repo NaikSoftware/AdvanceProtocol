@@ -133,6 +133,8 @@ var _light_codes: Array = []
 ## а BoardView.apply_msaa вимикає його з MSAA. У Compatibility дешевого світла немає взагалі.
 var _cheap_light: bool = true
 var _cheap_possible: bool = true
+## Варіант, що зараз стоїть у шейдерах: -1 — ще жодного, 0 — світло рушія, 1 — дешеве.
+var _light_applied: int = -1
 var _atlas_cut: Dictionary = {}
 ## Розчинення: атлас -> ShaderMaterial прохід лише глибини (`_fade_color` — прохід кольору; окремі вузли, не
 ## next_pass: next_pass малюється одразу за своїм проходом, і колір ближчого атласу ліг би поверх кольору
@@ -479,6 +481,8 @@ func _load_library() -> void:
 	# Обидва варіанти шейдера крони (дешеве світло й світло рушія) збирає цей клас; шейдер лишається тим самим
 	# об'єктом, міняється лише код, тож матеріали й `_wired()` нічого не помічають.
 	_light_codes = [[_batch_shader, batch_code(renderer)], [color_shader, color_code], [depth_shader, depth_code]]
+	# Шейдери щойно створені й порожні: код ставиться завжди.
+	_light_applied = -1
 	set_cheap_light(_cheap_light)
 	for path: String in [_DIR + "forest_conifer.glb", _DIR + "forest_broadleaf_%s.glb" % _season]:
 		var root: Node = (load(path) as PackedScene).instantiate()
@@ -1168,6 +1172,11 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 func set_cheap_light(on: bool) -> void:
 	_cheap_light = on
 	var cheap: bool = on and _cheap_possible
+	# Кожне присвоєння Shader.code перекомпільовує шейдер навіть із тим самим кодом, а apply_msaa
+	# приходить після будь-якої зміни графіки — без цієї перевірки бій гальмував би на трьох компіляціях.
+	if int(cheap) == _light_applied:
+		return
+	_light_applied = int(cheap)
 	for e: Array in _light_codes:
 		(e[0] as Shader).code = e[1] if cheap else without_cheap_light(e[1])
 
