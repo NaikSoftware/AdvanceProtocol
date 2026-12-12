@@ -57,7 +57,7 @@ func test_round_trip_restores_every_field() -> void:
 	a.fx_sky_reflection = false
 	a.fx_rain_ripples = false
 	a.fx_cloud_shadows = false
-	a.show_fps = true
+	a.show_fps = false
 	assert_eq(a.save(_test_path), OK)
 
 	var b: Node = autofree(SettingsScript.new())
@@ -73,11 +73,11 @@ func test_round_trip_restores_every_field() -> void:
 	assert_false(b.fx_sky_reflection)
 	assert_false(b.fx_rain_ripples)
 	assert_false(b.fx_cloud_shadows)
-	assert_true(b.show_fps)
+	assert_false(b.show_fps)
 
 
 ## Без файлу — сьогоднішній вигляд: повна роздільність, MSAA 2x, повні тіні, усі ефекти, 60 кадрів,
-## лічильник кадрів вимкнено.
+## лічильник кадрів увімкнено.
 func test_load_without_file_keeps_defaults() -> void:
 	var s: Node = autofree(SettingsScript.new())
 	s.load(_test_path)
@@ -90,7 +90,7 @@ func test_load_without_file_keeps_defaults() -> void:
 	assert_true(s.fx_sky_reflection)
 	assert_true(s.fx_rain_ripples)
 	assert_true(s.fx_cloud_shadows)
-	assert_false(s.show_fps)
+	assert_true(s.show_fps, "лічильник кадрів типово ввімкнено")
 	assert_eq(s.preset(), SettingsScript.Preset.HIGH)
 
 

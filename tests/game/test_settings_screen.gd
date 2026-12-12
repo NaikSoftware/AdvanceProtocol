@@ -93,7 +93,7 @@ func test_graphics_taps_apply_once_on_back() -> void:
 	_screen.choice_buttons(&"render_scale")[0].pressed.emit()
 	_screen.choice_buttons(&"fps_cap")[1].pressed.emit()
 	_screen.toggle(&"fx_rain_ripples").button_pressed = false
-	_screen.toggle(&"show_fps").button_pressed = true
+	_screen.toggle(&"show_fps").button_pressed = false
 	assert_eq(got.size(), 0, "дотик не застосовує")
 	assert_eq(_saves, 0, "і не пише на диск")
 	_screen._on_back_pressed()
@@ -102,7 +102,7 @@ func test_graphics_taps_apply_once_on_back() -> void:
 	assert_eq(got[0]["scaling_3d_scale"], 0.5)
 	assert_eq(got[0]["max_fps"], 90)
 	assert_eq(got[0]["fx_rain_ripples"], 0.0)
-	assert_eq(got[0]["show_fps"], true)
+	assert_eq(got[0]["show_fps"], false)
 	assert_eq(_saves, 1, "і зберігає")
 	_restore_graphics()
 

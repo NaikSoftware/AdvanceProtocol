@@ -56,8 +56,8 @@ var fps_cap: int = 120
 var fx_sky_reflection: bool = true
 var fx_rain_ripples: bool = true
 var fx_cloud_shadows: bool = true
-## Лічильник кадрів у куті кожного екрана.
-var show_fps: bool = false
+## Лічильник кадрів у куті кожного екрана; типово ввімкнено (власник дивиться на нього під час гри).
+var show_fps: bool = true
 
 ## Атлас тіні сонця без налаштувань (на Mobile 2048, на ПК 4096): «Повні» тіні не важчі за гру без них.
 var shadow_atlas_base: int = int(ProjectSettings.get_setting_with_override(_SHADOW_SIZE_SETTING))
