@@ -23,6 +23,9 @@ const RENDER_SCALES: Array[float] = [0.5, 0.6, 0.75, 1.0]
 ## Типове на телефоні, коли гравець ще нічого не зберігав: 60 % роздільності й без MSAA тримають
 ## кадр бою; на ПК типові значення лишаються повними.
 const PHONE_RENDER_SCALE: float = 0.6
+## Версія файлу налаштувань. 2 — типові значення телефона (60 %, без MSAA, лічильник кадрів): старіший
+## файл на телефоні один раз отримує їх замість збережених 1.0 / MSAA 2x, далі виграє збережене гравцем.
+const SETTINGS_VERSION: int = 2
 const FPS_CAPS: Array[int] = [60, 90, 120]
 ## Якість м'якого фільтра тіні не міняємо: її зміна наживо коштувала на телефоні +78 мс на кадр.
 ## Повні тіні (HIGH) — атлас, який проєкт уже дає цьому пристрою, прості (LOW) — удвічі менший.
@@ -63,6 +66,9 @@ var show_fps: bool = true
 var shadow_atlas_base: int = int(ProjectSettings.get_setting_with_override(_SHADOW_SIZE_SETTING))
 ## Куди йдуть значення графіки; тести підміняють, щоб перевірити точні значення без рушія.
 var sink: Callable = _apply_to_engine
+## Лічильник у кадрах знімальних інструментів (tools/*) забруднює їх: його не створюємо, коли Godot
+## запущено зі сценою чи скриптом з tools/ або з `--no-fps`. На телефоні (проби) лічильник лишається.
+var counter_allowed: bool = not is_capture_run(OS.get_cmdline_args(), OS.has_feature("mobile"))
 var _fps_counter: CanvasLayer = null
 
 
@@ -86,6 +92,7 @@ func save(path: String = "") -> Error:
 	if path == "":
 		path = config_path
 	var cfg := ConfigFile.new()
+	cfg.set_value("general", "settings_version", SETTINGS_VERSION)
 	cfg.set_value("general", "locale", locale)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
@@ -118,6 +125,10 @@ func load(path: String = "") -> void:
 		fx_rain_ripples = bool(cfg.get_value("graphics", "fx_rain_ripples", fx_rain_ripples))
 		fx_cloud_shadows = bool(cfg.get_value("graphics", "fx_cloud_shadows", fx_cloud_shadows))
 		show_fps = bool(cfg.get_value("graphics", "show_fps", show_fps))
+		if is_mobile and int(cfg.get_value("general", "settings_version", 1)) < SETTINGS_VERSION:
+			apply_device_defaults()
+			show_fps = true
+			save(path)
 	apply_locale()
 
 
@@ -186,11 +197,24 @@ func _apply_to_engine(g: Dictionary) -> void:
 	Engine.max_fps = g["max_fps"]
 	for fx: String in ["fx_sky_reflection", "fx_rain_ripples", "fx_cloud_shadows"]:
 		RenderingServer.global_shader_parameter_set(StringName(fx), g[fx])
-	if g["show_fps"] and _fps_counter == null and is_inside_tree():
+	if g["show_fps"] and counter_allowed and _fps_counter == null and is_inside_tree():
 		_fps_counter = _FpsCounter.new()
 		add_child(_fps_counter)
 	if _fps_counter != null:
 		_fps_counter.visible = g["show_fps"]
+
+
+## Чи це запуск знімального інструмента: сцена або скрипт (-s/--script) з tools/, або прапорець --no-fps.
+## Прапорець діє й на телефоні; решта лише на ПК, бо на телефоні проби самі ховають лічильник на мить знімка.
+static func is_capture_run(args: PackedStringArray, mobile: bool) -> bool:
+	if args.has("--no-fps"):
+		return true
+	if mobile:
+		return false
+	for a: String in args:
+		if a.begins_with("res://tools/") or a.begins_with("tools/"):
+			return true
+	return false
 
 
 static func _nearest_f(options: Array[float], v: float) -> float:

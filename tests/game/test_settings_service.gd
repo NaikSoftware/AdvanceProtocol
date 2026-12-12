@@ -123,6 +123,80 @@ func test_phone_saved_settings_are_not_overridden() -> void:
 	assert_eq(s.msaa, SettingsScript.Msaa.X4)
 
 
+## Проводка в _ready: типові до читання файлу. Без виклику типових файлу немає чим перекрити, а з
+## переставленим порядком типові затирають збережене гравцем.
+func _ready_node(mobile: bool) -> Node:
+	var s: Node = autofree(SettingsScript.new())
+	s.is_mobile = mobile
+	s.config_path = _test_path
+	s.sink = func(_g: Dictionary) -> void: pass
+	s._ready()
+	return s
+
+
+func test_ready_applies_phone_defaults_without_a_file() -> void:
+	var s: Node = _ready_node(true)
+	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
+
+
+func test_ready_lets_the_saved_file_win_over_phone_defaults() -> void:
+	var a: Node = autofree(SettingsScript.new())
+	a.render_scale = 1.0
+	a.msaa = SettingsScript.Msaa.X4
+	a.save(_test_path)
+	var s: Node = _ready_node(true)
+	assert_eq(s.render_scale, 1.0)
+	assert_eq(s.msaa, SettingsScript.Msaa.X4)
+
+
+## Файл старої версії на телефоні: один раз типові 60 % / без MSAA / лічильник, решту лишаємо.
+func test_old_settings_file_migrates_once_on_a_phone() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("graphics", "render_scale", 1.0)
+	cfg.set_value("graphics", "msaa", SettingsScript.Msaa.X2)
+	cfg.set_value("graphics", "shadows", SettingsScript.Shadows.LOW)
+	cfg.set_value("graphics", "fps_cap", 90)
+	cfg.set_value("graphics", "show_fps", false)
+	cfg.save(_test_path)
+	var s: Node = _ready_node(true)
+	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
+	assert_true(s.show_fps)
+	assert_eq(s.shadows, SettingsScript.Shadows.LOW, "решта налаштувань лишається")
+	assert_eq(s.fps_cap, 90)
+	# Далі виграє вибір гравця: він міняє налаштування, зберігає, і міграція вдруге не стається.
+	s.render_scale = 0.75
+	s.msaa = SettingsScript.Msaa.X4
+	s.show_fps = false
+	s.save()
+	var t: Node = _ready_node(true)
+	assert_eq(t.render_scale, 0.75)
+	assert_eq(t.msaa, SettingsScript.Msaa.X4)
+	assert_false(t.show_fps)
+
+
+func test_old_settings_file_is_left_alone_on_desktop() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("graphics", "render_scale", 1.0)
+	cfg.set_value("graphics", "msaa", SettingsScript.Msaa.X4)
+	cfg.set_value("graphics", "show_fps", false)
+	cfg.save(_test_path)
+	var s: Node = _ready_node(false)
+	assert_eq(s.render_scale, 1.0)
+	assert_eq(s.msaa, SettingsScript.Msaa.X4)
+	assert_false(s.show_fps)
+
+
+func test_capture_runs_do_not_get_the_fps_counter() -> void:
+	assert_true(SettingsScript.is_capture_run(PackedStringArray(["--path", ".", "res://tools/hud_shot.tscn"]), false))
+	assert_true(SettingsScript.is_capture_run(PackedStringArray(["-s", "tools/ground_shot.gd"]), false))
+	assert_true(SettingsScript.is_capture_run(PackedStringArray(["--no-fps"]), true), "прапорець діє й на телефоні")
+	assert_false(SettingsScript.is_capture_run(PackedStringArray(["--path", ".", "res://tools/hud_shot.tscn"]), true), "проба на телефоні лічильник показує")
+	assert_false(SettingsScript.is_capture_run(PackedStringArray(["--path", ".", "-s", "addons/gut/gut_cmdln.gd"]), false), "тести не знімальний запуск")
+	assert_false(SettingsScript.is_capture_run(PackedStringArray(["--path", "."]), false), "звичайна гра")
+
+
 func test_phone_partial_file_keeps_phone_default_for_missing_keys() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("graphics", "fps_cap", 60)
@@ -300,6 +374,7 @@ func test_engine_sink_applies_to_root_and_engine() -> void:
 
 func test_fps_counter_follows_setting() -> void:
 	var s: Node = _in_tree()
+	s.counter_allowed = true
 	s.show_fps = true
 	s.apply_graphics()
 	assert_not_null(s.fps_counter())
