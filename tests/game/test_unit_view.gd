@@ -2264,3 +2264,24 @@ func test_walking_figures_turn_smoothly_between_facing_steps() -> void:
 	view._face_tween.custom_step(FACE_TURN_HALF)
 	view._process(0.0)
 	assert_eq(float(hull.get_instance_shader_parameter("walk_turn")), 0.0, "поворот у спокої сітці спокою кута не додає")
+
+
+## Пляма перераховується лише коли щось змінилося: нерухомий екран не проходить усіма юнітами щокадру.
+func test_contacts_do_not_run_every_frame_and_follow_a_moved_unit() -> void:
+	WeatherRig.unit_contact = 0.6
+	var contacts := _with_contacts()
+	view.bind(_unit(5, 0, Vector2i(4, 7)))
+	await wait_frames(3)
+	assert_false(contacts.is_processing(), "плями не мають власного кадру")
+	var settled: int = contacts.syncs
+	await wait_frames(5)
+	assert_eq(contacts.syncs, settled, "нічого не рухалось — жодного проходу")
+	var before: Transform3D = contacts.transform_of(0)
+	view.position = Vector3(6.0, 0.0, 9.0)
+	await wait_frames(3)
+	assert_gt(contacts.syncs, settled, "юніт зрушив — пляма перерахована")
+	assert_ne(contacts.transform_of(0), before, "і пішла за ним")
+	assert_almost_eq(contacts.transform_of(0).origin.x, 6.0, 0.01)
+	var after_move: int = contacts.syncs
+	await wait_frames(5)
+	assert_eq(contacts.syncs, after_move, "і знову тиша")

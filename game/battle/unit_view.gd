@@ -229,6 +229,8 @@ var _tilts: bool = true
 func _ready() -> void:
 	# Кадр потрібен лише поки твін крутить юніт (див. _process).
 	set_process(false)
+	# Зсув вузла зовні (твін позиції, перебудова) теж мусить дійти до плями в UnitContacts.
+	set_notify_transform(true)
 	# Заступники текстур: суцільний колір замість реального арту, той самий
 	# підхід, що й нейтральні кольори-плейсхолдери мін (MineLayer). HP-смуга сюди не
 	# входить — її текстуру повністю володіє set_hp(), який і так кличеться
@@ -295,6 +297,17 @@ func bind(unit: Unit) -> void:
 		# Спрайт лишається вузлом стану (текстура, видимість), а малює смугу спільний MultiMesh.
 		_hp_bar.layers = 0
 		hp_bars.track(self)
+
+
+## Пляма юніта в `UnitContacts` мусить перерахуватися: сам він за вузлами не стежить (нерухомий екран нічого не коштує).
+func _contacts_dirty() -> void:
+	if contacts != null and is_instance_valid(contacts):
+		contacts.mark_dirty()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_contacts_dirty()
 
 
 ## Силует перебудовується на кожен bind(), тож шар ставиться після нього.
@@ -625,6 +638,7 @@ func _process(_delta: float) -> void:
 func _hold_slots() -> void:
 	if not _has_figures():
 		return
+	_contacts_dirty()
 	var hull := _silhouette.get_node("Hull") as MeshInstance3D
 	hull.rotation.y = -rotation.y
 	var built: float = deg_to_rad(_degrees_for_facing(_face_index_of(_built_face)))
@@ -645,6 +659,7 @@ func _face_index_of(step: int) -> int:
 ## центр не входять у ґрунт; на схилі, крутішому за MAX_TILT_DEG, нижній край висить.
 ## Відділення не нахиляється: фігури на одній основі завалювались би разом із нею.
 func _pose(at: Vector3) -> void:
+	_contacts_dirty()
 	_posed_yaw = rotation.y
 	var th: TerrainHeight = TerrainHeight.active
 	if th == null:
@@ -873,6 +888,7 @@ func layout() -> int:
 
 ## Відділення несе лише стоячих: хто впав, лежить у шарі тіл (`WreckLayer`) там, де впав.
 func _set_standing(count: int) -> void:
+	_contacts_dirty()
 	if not (UnitSilhouettes.spec(_type_id, _set_id()).extras as Array).has(&"figures"):
 		_standing = 0
 		return
@@ -961,6 +977,7 @@ func play_destroyed() -> Signal:
 			n.visible = false
 		_set_standing(0)
 		_contact_on = false
+		_contacts_dirty()
 		tween.tween_interval(_FALL_SEC)
 		return tween.finished
 	# Куля — у контейнері, не в цьому вузлі: вузол юніта звільнить перебудова дошки,
@@ -969,7 +986,9 @@ func play_destroyed() -> Signal:
 	for n: Node3D in [_hp_bar, _hp_label, _drone_icon]:
 		n.visible = false
 	tween.tween_interval(KILL_HIDE_DELAY)
-	tween.tween_callback(func() -> void: _silhouette.visible = false)
+	tween.tween_callback(func() -> void:
+		_silhouette.visible = false
+		_contacts_dirty())
 	return tween.finished
 
 

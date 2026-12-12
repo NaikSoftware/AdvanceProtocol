@@ -64,7 +64,6 @@ func track(view: UnitView) -> void:
 		return
 	_views.append(view)
 	_resize()
-	set_process(true)
 
 
 func untrack(view: UnitView) -> void:
@@ -72,7 +71,6 @@ func untrack(view: UnitView) -> void:
 		return
 	_views.erase(view)
 	_resize()
-	set_process(not _views.is_empty())
 
 
 ## Рельєф під плямою — з активної карти висот (як і раніше в плями на вузлі юніта).
@@ -112,8 +110,30 @@ func _resize() -> void:
 	sync()
 
 
+## Юніт кличе, коли в нього змінилося те, від чого залежить пляма (позиція, поворот, постать, видимість, стоячі бійці).
+## Синхронізація — один раз за кадр, відкладена до кінця кадру (після tween-ів і _process вузлів), а не щокадру
+## для кожного юніта: нерухомий екран не коштує нічого, а рух юніта лишає пляму в тому ж кадрі, не на кадр позаду.
+func mark_dirty() -> void:
+	if _dirty:
+		return
+	_dirty = true
+	_sync_dirty.call_deferred()
+
+
+func _sync_dirty() -> void:
+	_dirty = false
+	if is_inside_tree():
+		sync()
+
+
+var _dirty: bool = false
+## Скільки разів `sync()` реально проходив усіма юнітами (для тестів: нерухомий екран не мусить рахувати).
+var syncs: int = 0
+
+
 ## Ставить квади за поточним станом юнітів; незмінені не чіпає, щоб нерухомий екран не будив кадр.
 func sync() -> void:
+	syncs += 1
 	if _slot_count() != _placed.size():
 		_resize()  # перев'язаний вигляд міг стати іншим типом, з іншим числом квадів
 		return
@@ -150,6 +170,3 @@ func _on_road(view: UnitView) -> bool:
 	var kind: int = map.outer_kind_at(IsoCameraRig.world_to_cell(view.position))
 	return kind == Terrain.Kind.ROAD or kind == Terrain.Kind.BRIDGE
 
-
-func _process(_delta: float) -> void:
-	sync()
