@@ -497,3 +497,66 @@ func test_reed_mask_empty_without_reeds() -> void:
 	var board: Board = _board("river")
 	water.set_reeds(VegetationLayer.reed_mask(plants, Vector2i(board.width, board.height)), Vector2i(board.width, board.height))
 	assert_true(mat.get_shader_parameter("use_reeds"))
+
+
+# --- Дешеве світло рослинності: як у кронах лісу (ForestLayer.set_cheap_light) --------------------------
+
+## Шейдери рослини, що кладе в матеріали veg_mesh (звичайний і прозорий прохід розчинення), і злитий.
+func _veg_codes() -> Array[String]:
+	var src: Mesh = _any_veg_mesh()
+	var plain: ShaderMaterial = VegetationLayer.veg_mesh(src).surface_get_material(0) as ShaderMaterial
+	var faded: ShaderMaterial = VegetationLayer.veg_mesh(src, 0.5).surface_get_material(0) as ShaderMaterial
+	return [VegetationLayer._batch_shader(&"plant").code, plain.shader.code, (faded.next_pass as ShaderMaterial).shader.code]
+
+
+func _any_veg_mesh() -> Mesh:
+	var scene := load("res://assets/props/vegetation/bank_veg_summer.glb") as PackedScene
+	var lib: Node3D = scene.instantiate()
+	var mesh: Mesh = (lib.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	lib.free()
+	return mesh
+
+
+func after_each() -> void:
+	VegetationLayer.set_cheap_light(true, "mobile")
+
+
+func test_plant_light_follows_the_msaa_switch_on_every_shader() -> void:
+	VegetationLayer.set_cheap_light(false, "mobile")
+	for code: String in _veg_codes():
+		assert_false(code.contains("ambient_light_disabled"), "MSAA: розсіяне світло рушія")
+		assert_false(code.contains("shadows_disabled"), "MSAA: тіні рушія")
+		assert_false(code.contains("#define VEG_CHEAP_LIGHT"), "MSAA: без власного розсіяного світла, інакше удвічі")
+	VegetationLayer.set_cheap_light(true, "mobile")
+	for code: String in _veg_codes():
+		assert_true(code.contains("ambient_light_disabled, shadows_disabled"), "без MSAA: дешеве світло")
+		assert_true(code.contains("#define VEG_CHEAP_LIGHT"), "без MSAA: власне розсіяне світло")
+	VegetationLayer.set_cheap_light(false, "mobile")
+	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "знову з MSAA")
+
+
+func test_plant_light_stays_with_the_engine_on_compatibility() -> void:
+	VegetationLayer.set_cheap_light(true, "gl_compatibility")
+	for code: String in _veg_codes():
+		assert_false(code.contains("ambient_light_disabled"), "Compatibility: розсіяне світло рушія")
+		assert_false(code.contains("#define VEG_CHEAP_LIGHT"))
+
+
+func test_same_plant_light_state_leaves_the_shaders_alone() -> void:
+	VegetationLayer.set_cheap_light(false, "mobile")
+	var shaders: Array[Shader] = [VegetationLayer._batch_shader(&"plant")]
+	var changes: Array[int] = [0]
+	for sh: Shader in shaders:
+		sh.changed.connect(func() -> void: changes[0] += 1)
+	VegetationLayer.set_cheap_light(false, "mobile")
+	assert_eq(changes[0], 0, "той самий стан — без перекомпіляції")
+	VegetationLayer.set_cheap_light(true, "mobile")
+	assert_eq(changes[0], 1, "інший стан міняє шейдер")
+
+
+func test_apply_msaa_switches_plant_light() -> void:
+	var v: BoardView = _view("river")
+	v.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_true(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "без MSAA — дешеве світло")
+	v.apply_msaa(Viewport.MSAA_2X, "mobile")
+	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "з MSAA — рушій")

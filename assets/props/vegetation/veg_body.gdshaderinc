@@ -6,6 +6,10 @@
 // Альфа кольору екземпляра — розчинення над юнітом: у veg.gdshader цілими пучками (як у
 // лісі), у veg_fade.gdshader — справжньою прозорістю (VEG_FADE), без растру.
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+#if defined(VEG_CHEAP_LIGHT)
+// Розсіяне світло карти, сталий колір (WeatherRig), — як у кроні лісу.
+global uniform vec3 foliage_ambient;
+#endif
 uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.5;
 // Тон листя під світло карти (BattleLook.foliage_tint, ставить WeatherRig): похмуре
 // синювате розсіяне світло робить буре фіолетовим, і цей множник його повертає.
@@ -171,6 +175,9 @@ void fragment() {
 	ALBEDO = rgb * mix(vec3(COLOR.r), vec3(1.0), is_card) * inst_tone * tint * r * occ;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.15;
+#if defined(VEG_CHEAP_LIGHT)
+	EMISSION += ALBEDO * foliage_ambient;
+#endif
 	// Край пучка — alpha-to-coverage (MSAA): м'який перехід на 1–2 пікселі без растру й без
 	// окремого прозорого проходу. Без MSAA це звичайний alpha-cut за тим самим порогом.
 #if defined(VEG_FADE_DEPTH)

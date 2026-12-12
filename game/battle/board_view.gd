@@ -996,6 +996,8 @@ func apply_msaa(msaa: Viewport.MSAA, renderer: String = RenderingServer.get_curr
 	# Крони лісу без зонда світять сталим кольором, а з MSAA — як раніше, рушієм (інакше з MSAA темнішають на ~8 рівнів).
 	if _forest != null:
 		_forest.set_cheap_light(cheap)
+	# Рослинність так само (на телефоні без MSAA це близько −1,4 мс кадру на 60 %); шейдери спільні для всіх дощок.
+	VegetationLayer.set_cheap_light(cheap, renderer)
 
 
 ## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.

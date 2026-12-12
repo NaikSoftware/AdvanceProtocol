@@ -141,6 +141,11 @@ static var _lib_meshes: Dictionary = {}
 static var _ready_meshes: Dictionary = {}
 ## Шейдери злитого меша (рослина й пляма) і масиви поверхонь вузлів бібліотеки.
 static var _batch_shaders: Dictionary = {}
+## Шейдери рослини, чий код міняє set_cheap_light: [Shader, код «як у файлі» (з дешевим світлом), ключ, що зараз
+## стоїть: 0 — світло рушія, 1 — дешеве]. Спільні для всіх дощок: ресурс один, а перемикач — стан процесу.
+static var _light_shaders: Array[Array] = []
+static var _cheap_on: bool = true
+static var _cheap_possible: bool = true
 static var _surface_arrays: Dictionary = {}
 ## Для кожної рослини з `placements`: батч, у якому вона зліпилась, і номер у ньому (−1 — не малюється).
 var _slot_batch: Array[FoliageBatch] = []
@@ -1091,16 +1096,74 @@ static func _batch_shader(kind: StringName) -> Shader:
 				["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);",
 						FoliageBatch.glsl_fetch() + "\n\tinst_tone = batch_a.rgb;\n\tCOLOR.a *= batch_a.a;"],
 				["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"]])
-		code = _replace((load("res://assets/props/vegetation/veg.gdshader") as Shader).code, [
+		code = _replace(_cheap_code(_file_shader("res://assets/props/vegetation/veg.gdshader")), [
 				['#include "res://assets/props/vegetation/veg_body.gdshaderinc"', body]])
 	else:
 		code = _replace((load("res://assets/props/vegetation/veg_shade.gdshader") as Shader).code, [
 				["uniform float cast = 0.0;", "uniform float cast = 0.0;\n" + FoliageBatch.glsl_decl()],
 				["vec3 centre = MODEL_MATRIX[3].xyz;", FoliageBatch.glsl_fetch(true) + "\n\tvec3 centre = batch_origin;"]])
 	var sh := Shader.new()
+	if kind == &"plant":
+		_light_shaders.append([sh, code, kind, int(_wanted())])
+		code = _light_variant(code)
 	sh.code = code
 	_batch_shaders[kind] = sh
 	return sh
+
+
+## Дешеве світло рослини (BoardView.apply_msaa), як у крон лісу (ForestLayer.set_cheap_light): без MSAA —
+## розсіяне світло й тіні рослина не бере в рушія, а додає розсіяне сама сталим кольором (foliage_ambient); з MSAA
+## і в Compatibility — рушій. Діє наживо на всі шейдери рослини: звичайний, прозорий прохід розчинення, злитий.
+static func set_cheap_light(on: bool, renderer: String = RenderingServer.get_current_rendering_method()) -> void:
+	_cheap_on = on
+	_cheap_possible = renderer != "gl_compatibility"
+	for e: Array in _light_shaders:
+		_sync_light(e)
+
+
+## Код шейдера рослини зі світлом рушія: без `ambient_light_disabled, shadows_disabled` і власного розсіяного світла.
+static func without_cheap_light(code: String) -> String:
+	if not code.contains(", ambient_light_disabled, shadows_disabled"):
+		return code
+	return _replace(code, [
+			[", ambient_light_disabled, shadows_disabled", ""],
+			["#define VEG_CHEAP_LIGHT\n", ""]])
+
+
+static func _wanted() -> bool:
+	return _cheap_on and _cheap_possible
+
+
+static func _light_variant(cheap_code: String) -> String:
+	return cheap_code if _wanted() else without_cheap_light(cheap_code)
+
+
+## Кожне присвоєння Shader.code перекомпільовує шейдер навіть із тим самим кодом, а apply_msaa приходить після
+## будь-якої зміни графіки: код міняється лише коли варіант справді інший.
+static func _sync_light(e: Array) -> void:
+	var want: int = int(_wanted())
+	if e[3] == want:
+		return
+	e[3] = want
+	(e[0] as Shader).code = _light_variant(e[1])
+
+
+## Шейдер файлу рослини з реєстру світла: ресурс спільний, тож код «як у файлі» запам'ятовується до першої зміни.
+static func _file_shader(path: String) -> Shader:
+	for e: Array in _light_shaders:
+		if e[2] == path:
+			return e[0]
+	var sh: Shader = load(path)
+	_light_shaders.append([sh, sh.code, path, 1])
+	_sync_light(_light_shaders.back())
+	return sh
+
+
+static func _cheap_code(sh: Shader) -> String:
+	for e: Array in _light_shaders:
+		if e[0] == sh:
+			return e[1]
+	return sh.code
 
 
 ## Заміна рядків шейдера; рядок, що зник із джерела, — помилка навіть у релізі: злитий меш без неї
@@ -1142,14 +1205,14 @@ static func veg_mesh(src: Mesh, fade: float = -1.0, fade_floor: float = 0.0, cas
 		sm.shader = load("res://assets/props/vegetation/veg_fade_depth.gdshader")
 		sm.render_priority = PropLayer.FADE_DEPTH_PRIORITY
 		var col := ShaderMaterial.new()
-		col.shader = load("res://assets/props/vegetation/veg_fade.gdshader")
+		col.shader = _file_shader("res://assets/props/vegetation/veg_fade.gdshader")
 		col.set_shader_parameter("albedo_tex", tex)
 		col.render_priority = PropLayer.FADE_DEPTH_PRIORITY + 1
 		for m: ShaderMaterial in [sm, col]:
 			m.set_shader_parameter("fade_floor", fade_floor)
 		sm.next_pass = col
 	else:
-		sm.shader = load("res://assets/props/vegetation/veg.gdshader")
+		sm.shader = _file_shader("res://assets/props/vegetation/veg.gdshader")
 	var mesh: Mesh = src.duplicate()
 	if not with_shade and mesh.get_surface_count() > 1:
 		# Пляма затінення вже в злитому мейші: двійник над юнітом малює лише рослину, інакше пляма темнішала б удвічі.
