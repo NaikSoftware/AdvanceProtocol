@@ -3,9 +3,8 @@ extends Node
 ##
 ## Стани (кожен повністю задає код шейдерів листя, тож порядок не має значення):
 ## - `base` — рослинність зі світлом рушія (ліс уже на дешевому світлі);
-## - `vcheap` — як у грі: рослинність на дешевому світлі, alpha-to-coverage лишається;
-## - `a2coff` — `vcheap` без alpha-to-coverage на кронах і рослинах: непрозорий прохід, край — відсікання
-##   `if (t.a < cut) { discard; }` наприкінці fragment(), після блоку ліній (ранній discard ламав мітки на Pixel).
+## - `vcheap` — гра до зміни: дешеве світло, alpha-to-coverage лишається (без MSAA код «як у файлі»; з MSAA — як у грі);
+## - `a2coff` — гра як є: без MSAA крони й рослини без alpha-to-coverage, відсікання наприкінці fragment().
 ## Заміри: River z12, запечена земля, без MSAA, масштаб 60 %. Кожен стан стоїть між двома замірами еталона `--ref=`:
 ## `FL <стан> <мс> base <a>/<b> delta <різниця>`; `FLR` — те саме з межами в epoch для відбору за частотою GPU.
 ## Кадри: River, Crossroads, Ridge на z6/z12/z20 з контуром зон, кільцем і мітками поверх лісу, плюс просіка;
@@ -13,16 +12,13 @@ extends Node
 ## Аргументи: --measure-only --frames-only --rounds=4 --ref=base --cmp=vcheap --only=river_z12 --msaas=0,2 --scale=0.6
 
 const SAVE_DIR: String = "/sdcard/Android/data/org.advanceprotocol.probe/files"
-## [мапа, зум, просіка].
+## [мапа, зум, "" / "lane" (просіка) / "reveal" (юніти під кронами)].
 const SHOTS: Array = [
-	["river", 6.0, false], ["river", 12.0, false], ["river", 20.0, false],
-	["crossroads", 6.0, false], ["crossroads", 12.0, false], ["crossroads", 20.0, false],
-	["ridge", 6.0, false], ["ridge", 12.0, false], ["ridge", 20.0, false],
-	["river", 12.0, true], ["crossroads", 12.0, true],
-]
-const A2C_PAIRS: Array = [
-	[", alpha_to_coverage", ""],
-	["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"],
+	["river", 6.0, ""], ["river", 12.0, ""], ["river", 20.0, ""],
+	["crossroads", 6.0, ""], ["crossroads", 12.0, ""], ["crossroads", 20.0, ""],
+	["ridge", 6.0, ""], ["ridge", 12.0, ""], ["ridge", 20.0, ""],
+	["river", 12.0, "lane"], ["crossroads", 12.0, "lane"],
+	["river", 12.0, "reveal"], ["crossroads", 12.0, "reveal"], ["ridge", 12.0, "reveal"],
 ]
 
 var _vp: RID
@@ -30,9 +26,6 @@ var _screen: BattleScreen
 var _bv: BoardView
 var _scale: float = 0.6
 var _msaa: int = Viewport.MSAA_DISABLED
-## Шейдери з alpha-to-coverage: злитий крон лісу, злитий і звичайний рослинності; їхній код «як у грі» (з A2C).
-var _a2c_shaders: Array[Shader] = []
-var _a2c_code: Array[String] = []
 
 
 ## Аргументи: на ПК — після `--`, на Android — слова з fl_args.txt у SAVE_DIR (adb push).
@@ -168,33 +161,27 @@ func _gpu() -> Array:
 	return [prev, false, t0, Time.get_unix_time_from_system()]
 
 
-## Стан листя. Спершу A2C повертається на місце (код, збережений у поточному варіанті світла), потім світло йде
-## через справжні перемикачі, і лише тоді A2C знімається з кодом, що вийшов.
+## Стан листя. Кожен виклик спершу повертає шейдерам «не застосовано», тож apply_msaa справді переписує код, а не
+## бачить застарілий прапорець після ручної підміни A2C.
 func _state(name: String) -> void:
-	for i in _a2c_shaders.size():
-		_a2c_shaders[i].code = _a2c_code[i]
-	_a2c_shaders.clear()
-	_a2c_code.clear()
+	_bv.forest()._light_applied = -1
+	for e: Array in VegetationLayer._light_shaders:
+		e[3] = -1
 	_bv.apply_msaa(_msaa)
 	if name == "base":
 		VegetationLayer.set_cheap_light(false)
-	if name != "a2coff":
+	if name != "vcheap" or _msaa != Viewport.MSAA_DISABLED:
 		return
-	var list: Array[Shader] = [_bv.forest()._batch_shader]
+	# vcheap без MSAA — гра до зміни: дешеве світло, alpha-to-coverage на місці (код «як у файлі»).
+	var list: Array[Array] = [_bv.forest()._light_codes[0]]
 	for e: Array in VegetationLayer._light_shaders:
-		list.append(e[0])
-	for sh: Shader in list:
-		if _a2c_shaders.has(sh) or not sh.code.contains("alpha_to_coverage"):
-			continue
-		_a2c_shaders.append(sh)
-		_a2c_code.append(sh.code)
-		var code: String = sh.code
-		for p: Array in A2C_PAIRS:
-			if not code.contains(p[0]):
-				print("FL MISSING ", p[0])
-			code = code.replace(p[0], p[1])
-		sh.code = code
-	print("FL a2coff shaders ", _a2c_shaders.size())
+		list.append(e)
+	var n: int = 0
+	for e: Array in list:
+		if (e[1] as String).contains(", alpha_to_coverage"):
+			(e[0] as Shader).code = e[1]
+			n += 1
+	print("FL vcheap a2c shaders ", n)
 
 
 func _measure() -> void:
@@ -223,7 +210,7 @@ func _measure() -> void:
 			print("FL %s %.2f base %.2f/%.2f delta %.2f%s" % [name, off[0], a[0], b[0], off[0] - (a[0] + b[0]) * 0.5, flag])
 			# Межі кожного вікна в epoch: частоту GPU пише device_foliage.sh, аналіз бере лише раунди на максимумі.
 			print("FLR %s %.3f %.3f %.3f %.3f %.3f %.3f %.2f %.2f %.2f" % [name, a[2], a[3], off[2], off[3], b[2], b[3], a[0], off[0], b[0]])
-	_state("vcheap")
+	_state("a2coff")
 
 
 func _frames() -> void:
@@ -235,14 +222,18 @@ func _frames() -> void:
 	if _arg("only", "") != "":
 		only = _arg("only", "").split(",")
 	for shot: Array in SHOTS:
-		var tag: String = "%s_z%d%s" % [shot[0], int(shot[1]), "_lane" if shot[2] else ""]
+		var tag: String = "%s_z%d%s" % [shot[0], int(shot[1]), ("_" + String(shot[2])) if shot[2] != "" else ""]
 		if not only.is_empty() and not tag in only:
 			continue
 		Engine.time_scale = 1.0
 		await _open(shot[0], shot[1], true)
 		get_tree().root.scaling_3d_scale = _scale
-		if shot[2]:
+		if shot[2] == "lane":
 			_break_lane()
+		elif shot[2] == "reveal":
+			# Юніти (їхні клітинки) під кронами: крони між ними й камерою стають розчиненими копіями.
+			var fc: Vector2i = _forest_near(MatchService.state.units_of(0)[0].pos)
+			_bv.set_reveal_cells([fc, fc + Vector2i(1, 0)] as Array[Vector2i], true)
 		await get_tree().create_timer(8.0).timeout
 		Engine.time_scale = 0.0
 		for r: Node in get_tree().root.find_children("Rain", "Node3D", true, false):
@@ -260,7 +251,7 @@ func _frames() -> void:
 				_save(shots[s], "%s_msaa%s_%s" % [tag, m, s])
 			for pair: Array in [[ref + "2", ref], [cmp, ref]]:
 				print("FLFRAME %s msaa%s %s_vs_%s %s" % [tag, m, pair[0], pair[1], _metrics(shots[pair[0]], shots[pair[1]])])
-	_state("vcheap")
+	_state("a2coff")
 	Engine.time_scale = 1.0
 
 
