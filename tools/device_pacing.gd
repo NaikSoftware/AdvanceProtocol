@@ -187,11 +187,11 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 		_print_jit(tag_done)
 	if touch:
 		_send_touch(finger, false)
-	print("PCT process_ms %.1f physics_ms %.1f gpu_ms %.1f cpu_render_ms %.1f draws %d" % [
+	print("PCT process_ms %.1f physics_ms %.1f gpu_ms %.1f cpu_render_ms %.1f draws %d prims %d" % [
 			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 			RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),
-			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))])
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
 	print("PC %s z%d [hide=%s] %s cap_min %d cap_max %d capped %d cap0 %d cam %s open_max %.1f" % [
 			map, int(zoom), _arg("hide", "-"), _stats(_frames), _cap_min, _cap_max, _capped, _cap0, str(_rig.global_position), open_max])
 
