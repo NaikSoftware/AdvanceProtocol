@@ -109,6 +109,18 @@ func test_without_msaa_foliage_skips_the_probe() -> void:
 	assert_eq(probe.reflection_mask, 0xFFFFF, "MSAA знову ввімкнено — як було")
 
 
+## Світло крон іде за тим самим перемикачем, що й маска зонда: без MSAA — своє, з MSAA — рушія; Compatibility не міняється.
+func test_crown_light_follows_apply_msaa() -> void:
+	_forest_river()
+	var code: Callable = func() -> String: return view.forest()._batch_shader.code
+	view.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_true((code.call() as String).contains("ambient_light_disabled"), "без MSAA — дешеве світло")
+	view.apply_msaa(Viewport.MSAA_2X, "mobile")
+	assert_false((code.call() as String).contains("ambient_light_disabled"), "з MSAA — рушій")
+	view.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_true((code.call() as String).contains("ambient_light_disabled"), "знову без MSAA")
+
+
 ## Міни теж прихована інформація (§3.11): маркер власника, що потрапив у знімок
 ## зонда (збережена партія вантажиться з мінами), показав би міну суперникові.
 func test_mine_markers_are_outside_the_probe_mask() -> void:

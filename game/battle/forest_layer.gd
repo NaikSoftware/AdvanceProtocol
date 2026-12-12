@@ -127,6 +127,12 @@ var _lib: Dictionary = {}  ## ім'я вузла -> {"h", "half"}
 var _mesh: Dictionary = {}  ## ім'я вузла -> Mesh (і проксі `<вузол>_Shadow`)
 ## Злиті сітки: шейдер із таблицею даних екземплярів і поріг альфи на атлас.
 var _batch_shader: Shader
+## Шейдери крон і їхній код «як у файлі» (з дешевим світлом): [Shader, String]. Світло рушія — той самий код без нього.
+var _light_codes: Array = []
+## Чи крони зараз на дешевому світлі (сталий колір замість розсіяного світла й тіней рушія); за замовчуванням так,
+## а BoardView.apply_msaa вимикає його з MSAA. У Compatibility дешевого світла немає взагалі.
+var _cheap_light: bool = true
+var _cheap_possible: bool = true
 var _atlas_cut: Dictionary = {}
 ## Розчинення: атлас -> ShaderMaterial прохід лише глибини (`_fade_color` — прохід кольору; окремі вузли, не
 ## next_pass: next_pass малюється одразу за своїм проходом, і колір ближчого атласу ліг би поверх кольору
@@ -466,14 +472,14 @@ func _load_library() -> void:
 			["render_mode cull_disabled, skip_vertex_transform", "render_mode cull_disabled, depth_draw_always, skip_vertex_transform"],
 			[_FADE_ALPHA_LINE, "ALPHA = 0.0;"]])
 	var renderer: String = RenderingServer.get_current_rendering_method()
-	color_code = engine_light(color_code, renderer)
-	depth_code = engine_light(depth_code, renderer)
+	_cheap_possible = renderer != "gl_compatibility"
 	_batch_shader = Shader.new()
-	_batch_shader.code = batch_code(renderer)
 	var color_shader := Shader.new()
-	color_shader.code = color_code
 	var depth_shader := Shader.new()
-	depth_shader.code = depth_code
+	# Обидва варіанти шейдера крони (дешеве світло й світло рушія) збирає цей клас; шейдер лишається тим самим
+	# об'єктом, міняється лише код, тож матеріали й `_wired()` нічого не помічають.
+	_light_codes = [[_batch_shader, batch_code(renderer)], [color_shader, color_code], [depth_shader, depth_code]]
+	set_cheap_light(_cheap_light)
 	for path: String in [_DIR + "forest_conifer.glb", _DIR + "forest_broadleaf_%s.glb" % _season]:
 		var root: Node = (load(path) as PackedScene).instantiate()
 		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
@@ -1157,15 +1163,31 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 	return m
 
 
+## Дешеве світло крон (BoardView.apply_msaa): без MSAA — розсіяне світло й тіні крона рахує сама, з MSAA — рушій,
+## бо тоді старі крони ще брали світло зонда, якого стале розсіяне світло не замінює. Діє наживо.
+func set_cheap_light(on: bool) -> void:
+	_cheap_light = on
+	var cheap: bool = on and _cheap_possible
+	for e: Array in _light_codes:
+		(e[0] as Shader).code = e[1] if cheap else without_cheap_light(e[1])
+
+
+## Код шейдера крони з світлом рушія: без `ambient_light_disabled, shadows_disabled` і власного розсіяного світла.
+static func without_cheap_light(code: String) -> String:
+	if not code.contains(", ambient_light_disabled, shadows_disabled"):
+		return code
+	return _replace_checked(code, [
+			[", ambient_light_disabled, shadows_disabled", ""],
+			["\tEMISSION += ALBEDO * foliage_ambient;\n", ""]])
+
+
 ## Розсіяне світло й тіні рушія крона вимикає лише на Mobile (де вони коштують 5–7 і 4–5 мс на Pixel). У Compatibility
 ## (запасний шлях старих телефонів) рушій рахує розсіяне світло інакше — не сталим кольором, і жоден множник
 ## не збігся з ним у кадрі (розбіжність до 50 рівнів), тож там шейдер лишається з розсіяним світлом і тінями рушія.
 static func engine_light(code: String, renderer: String) -> String:
 	if renderer != "gl_compatibility":
 		return code
-	return _replace_checked(code, [
-			[", ambient_light_disabled, shadows_disabled", ""],
-			["\tEMISSION += ALBEDO * foliage_ambient;\n", ""]])
+	return without_cheap_light(code)
 
 
 ## Шейдер злитих крон для рендерера `renderer` (RenderingServer.get_current_rendering_method()).

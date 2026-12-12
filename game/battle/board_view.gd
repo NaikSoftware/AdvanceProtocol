@@ -993,6 +993,9 @@ func apply_msaa(msaa: Viewport.MSAA, renderer: String = RenderingServer.get_curr
 	var cheap: bool = msaa == Viewport.MSAA_DISABLED and renderer != "gl_compatibility"
 	if _probe != null:
 		_probe.reflection_mask = (0xFFFFF & ~FOLIAGE_BIT) if cheap else 0xFFFFF
+	# Крони лісу без зонда світять сталим кольором, а з MSAA — як раніше, рушієм (інакше з MSAA темнішають на ~8 рівнів).
+	if _forest != null:
+		_forest.set_cheap_light(cheap)
 
 
 ## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.

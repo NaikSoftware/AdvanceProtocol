@@ -235,13 +235,15 @@ func _frames() -> void:
 		Engine.time_scale = 0.0
 		for r: Node in get_tree().root.find_children("Rain", "Node3D", true, false):
 			(r as Node3D).visible = false
-		_collect()
 		if _args().has("--calib"):
+			_collect()
 			await _calib(shot)
 			continue
 		for msaa: int in [Viewport.MSAA_DISABLED, Viewport.MSAA_2X]:
 			get_tree().root.msaa_3d = msaa
 			_bv.apply_msaa(msaa)
+			# Код «як зараз» — той, що дав apply_msaa: з MSAA крона на світлі рушія, `new` тоді збігається з `old`.
+			_collect()
 			_bv._request_probe_capture()
 			var shots: Dictionary = {}
 			for s: String in ["old", "new", "old2"]:

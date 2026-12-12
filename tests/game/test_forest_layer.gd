@@ -506,3 +506,33 @@ func test_compatibility_crowns_keep_the_engine_ambient_and_shadows() -> void:
 	assert_false(gl.contains("EMISSION += ALBEDO * foliage_ambient;"), "інакше розсіяне світло вдвічі")
 	var mobile_fade: String = ForestLayer.engine_light("render_mode a, ambient_light_disabled, shadows_disabled;\n\tEMISSION += ALBEDO * foliage_ambient;\n}", "mobile")
 	assert_true(mobile_fade.contains("ambient_light_disabled"), "Mobile не чіпаємо")
+
+
+func _crown_codes(f: ForestLayer) -> Array[String]:
+	var out: Array[String] = [f._batch_shader.code]
+	for atlas: Texture2D in f._fade_mat:
+		out.append((f._fade_mat[atlas] as ShaderMaterial).shader.code)
+		out.append((f._fade_color[atlas] as ShaderMaterial).shader.code)
+	return out
+
+
+## Дешеве світло крон іде за тим самим перемикачем, що й маска зонда (BoardView.apply_msaa): з MSAA крона, як
+## і раніше, бере розсіяне світло й тіні рушія, без нього — своє, стале. Перемикання діє наживо.
+func test_crown_light_follows_the_msaa_switch_on_every_shader() -> void:
+	var f := _layer(&"summer")
+	f.set_cheap_light(false)
+	for code: String in _crown_codes(f):
+		assert_false(code.contains("ambient_light_disabled"), "MSAA: розсіяне світло рушія")
+		assert_false(code.contains("shadows_disabled"), "MSAA: тіні рушія")
+		assert_false(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "MSAA: без власного, інакше удвічі")
+	f.set_cheap_light(true)
+	for code: String in _crown_codes(f):
+		assert_true(code.contains("ambient_light_disabled, shadows_disabled"), "без MSAA: дешеве світло")
+		assert_true(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "без MSAA: власне розсіяне світло")
+	f.set_cheap_light(false)
+	assert_false(f._batch_shader.code.contains("ambient_light_disabled"), "знову з MSAA")
+
+
+func test_crown_light_stays_with_the_engine_on_compatibility() -> void:
+	var gl: String = ForestLayer.batch_code("gl_compatibility")
+	assert_eq(ForestLayer.without_cheap_light(gl), gl, "уже без дешевого світла — без змін")
