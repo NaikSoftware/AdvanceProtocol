@@ -74,6 +74,12 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	_screen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 	add_child(_screen)
 	_screen.setup(load("res://maps/%s.tres" % map) as MapData, 2, 1)
+	# Запечена земля — як на екрані завантаження гри (BoardView.bake_ground): без неї живий шейдер землі 4× важчий.
+	var ground: GroundSurface = (_screen.get_node("%BoardView") as Node).get_node("Ground")
+	ground.visible = false
+	await ground.bake((_screen.get_node("WeatherRig") as WeatherRig).applied_globals)
+	ground.visible = true
+	_frames = PackedFloat64Array()
 	_rig = _screen.get_node("%CameraRig")
 	var unit_at: Vector2i = MatchService.state.units_of(0)[0].pos
 	_rig.center_on(unit_at)
