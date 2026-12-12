@@ -438,6 +438,10 @@ func test_shared_edge_is_drawn_once() -> void:
 # клітинку (ребро x− у (2x, y), ребро y− у (2x + 1, y)), колір лінії з її альфою. Картка мусить
 # збігатися зі стрічкою: те саме фізичне ребро з будь-якого боку, пізніший шар зверху.
 
+## Альфа стрічки (0,7), як її кодує RGBA8 цього рушія.
+var _A: int = Color(0, 0, 0, 0.7).a8
+
+
 func _texel(x: int, y: int) -> Array:
 	var c: Color = view.contour_edges().get_pixel(x, y)
 	return [c.r8, c.g8, c.b8, c.a8]
@@ -450,11 +454,12 @@ func test_contour_edges_put_each_physical_edge_in_its_own_texel() -> void:
 			BoardView.LAYER_ZONES)
 
 	assert_eq(view.contour_edges().get_size(), Vector2i(10, 4), "(W + 1) ребер x− по два текселі × (H + 1) рядів")
-	# Альфа — альфа стрічки (0,7), у RGBA8 відкинута до 178.
-	assert_eq(_texel(4, 1), [255, 255, 0, 178], "x+ клітинки (1, 1) — це x− клітинки (2, 1)")
-	assert_eq(_texel(2, 1), [255, 255, 0, 178], "x− клітинки (1, 1)")
-	assert_eq(_texel(3, 1), [255, 0, 0, 178], "y− клітинки (1, 1)")
-	assert_eq(_texel(3, 2), [255, 0, 0, 178], "y+ клітинки (1, 1) — це y− клітинки (1, 2)")
+	# Альфа — альфа стрічки (0,7) у RGBA8. До 4.8 Godot її відкидав (178), з 4.8 округлює (179),
+	# тож очікуване значення бере той самий перетворювач рушія, а не число.
+	assert_eq(_texel(4, 1), [255, 255, 0, _A], "x+ клітинки (1, 1) — це x− клітинки (2, 1)")
+	assert_eq(_texel(2, 1), [255, 255, 0, _A], "x− клітинки (1, 1)")
+	assert_eq(_texel(3, 1), [255, 0, 0, _A], "y− клітинки (1, 1)")
+	assert_eq(_texel(3, 2), [255, 0, 0, _A], "y+ клітинки (1, 1) — це y− клітинки (1, 2)")
 	var lit: int = 0
 	for y in 4:
 		for x in 10:
@@ -473,7 +478,7 @@ func test_contour_edges_composite_later_layer_over_earlier_and_cleared_layer_dis
 	assert_eq(_texel(4, 1), [255, 255, 227, 232], "шлях поверх зони на тому самому ребрі, зона просвічує")
 
 	view.clear_contour(BoardView.LAYER_PATH)
-	assert_eq(_texel(4, 1), [255, 255, 0, 178], "без шляху — знову зона")
+	assert_eq(_texel(4, 1), [255, 255, 0, _A], "без шляху — знову зона")
 
 	view.clear_contour(BoardView.LAYER_ZONES)
 	assert_eq(_texel(4, 1), [0, 0, 0, 0], "без контурів — порожньо")
@@ -507,8 +512,8 @@ func test_contour_edges_within_a_layer_later_segment_wins_like_the_ribbon() -> v
 	segs.append_array(ZoneOverlay._edges([Vector2i(2, 1)] as Array[Vector2i], Color.RED))
 	segs.append_array(ZoneOverlay._edges([Vector2i(1, 1)] as Array[Vector2i], Color.YELLOW))
 	view.draw_contour(segs, BoardView.LAYER_ZONES)
-	assert_eq(_texel(4, 1), [255, 255, 0, 178], "межа золотої й червоної зон — золота, як і стрічка")
-	assert_eq(_texel(6, 1), [255, 0, 0, 178], "дальній бік червоної клітинки")
+	assert_eq(_texel(4, 1), [255, 255, 0, _A], "межа золотої й червоної зон — золота, як і стрічка")
+	assert_eq(_texel(6, 1), [255, 0, 0, _A], "дальній бік червоної клітинки")
 
 
 func test_contour_edges_include_bridge_cells_and_skip_cells_off_the_board() -> void:
@@ -517,7 +522,7 @@ func test_contour_edges_include_bridge_cells_and_skip_cells_off_the_board() -> v
 	view.build(board)
 	view.draw_contour([_edge(Vector2i(2, 1), Vector2i(0, 1), Color.YELLOW), _edge(Vector2i(7, 7), Vector2i(1, 0), Color.RED)] as Array[Dictionary],
 			BoardView.LAYER_ZONES)
-	assert_eq(_texel(5, 2), [255, 255, 0, 178], "ребро клітинки мосту")
+	assert_eq(_texel(5, 2), [255, 255, 0, _A], "ребро клітинки мосту")
 	var lit: int = 0
 	for y in 4:
 		for x in 10:

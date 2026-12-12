@@ -13,8 +13,9 @@ extends RefCounted
 ## точна геометрія перетину), бо точний перетин на тисячі кандидатів не вкладається в кадр;
 ## шукати точніше, якщо тег помітно сідає на 1–2 dp повз ребро контуру.
 ## shortcut: best() вибирає рівно те, що й повний перебір 4-dp сітки, але відсікає кандидатів за нижньою
-## межею ціни; на десктопі це ~9 ms для танка на River. Інженер із клітинками верби коштує до ~70 ms на найважчій
-## сцені фікстури River: рівень 0 там доводиться доводити порожнім, а кожна нова точка t рахує лідера (_leader_from) з перебором кінців.
+## межею ціни; на десктопі це до ~5 ms для танка на сценах фікстури River. Інженер із клітинками верби коштує до
+## ~17 ms: рівень 0 там доводиться доводити порожнім, і кожна нова точка t потребує рівня лідера. Здебільшого
+## лідер довший за MAX_LEAD, і _surely_too_long() доводить це без перебору кінців; решта t рахує _leader_from.
 ## Пошук іде на виборі й на спокої камери, коли збережене місце накриває позначки, а не на кожному кадрі
 ## руху — тоді тег лише їде з юнітом. Прискорювати _leader_from далі, коли інженер стане помітним.
 
@@ -98,6 +99,8 @@ var _leaders: Dictionary = {}
 var _ends: PackedVector2Array = PackedVector2Array()
 var _ends_static: PackedFloat32Array = PackedFloat32Array()
 var _ends_floor: PackedFloat32Array = PackedFloat32Array()
+## Номери кінців поза клітинками.
+var _free_ends: PackedInt32Array = PackedInt32Array()
 var _mark_sat: PackedFloat32Array = PackedFloat32Array()
 const _NEVER: int = 1 << 30
 var _leader_levels: Dictionary = {}
@@ -167,7 +170,7 @@ func _level(r: Rect2) -> int:
 	var level: int = _rect_level(r)
 	if level == _NEVER or not needs_leader(r):
 		return level
-	return maxi(level, _leader_level(leader_points(r)))
+	return maxi(level, _leader_level_at(_leader_t(r)))
 
 
 ## Усе, крім лідера: лідер коштує найдорожче, тож його не рахують, коли прямокутник уже не проходить.
@@ -243,32 +246,105 @@ func needs_leader(r: Rect2) -> bool:
 ## точка просто над написом HP. Штрафи: квадрат кінця на написі HP, лінія крізь напис, лінія крізь клітинку
 ## дії, кінець у клітинці. Найближча точка береться першою — вона чиста майже завжди.
 func leader_points(r: Rect2) -> PackedVector2Array:
+	return _leader_ends(_leader_t(r))
+
+
+## Точка t на краю тега, від якої йде лідер: найближча до центру смуги й моделі.
+func _leader_t(r: Rect2) -> Vector2:
 	var c: Vector2 = _core.get_center()
-	var t := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
+	return Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
+
+
+## Рівень лідера від t. Здебільшого лідер виходить довшим за MAX_LEAD (кінці поруч лежать у клітинках
+## верби, а вільні — за кутами моделі), і тоді рівень _NEVER доводиться без пошуку найдешевшого кінця:
+## той пошук перевіряє перетин лінії з клітинками для кожного кінця й коштує найбільше в best().
+func _leader_level_at(t: Vector2) -> int:
+	if _leader_levels.has(t):
+		return _leader_levels[t]
+	if not _leaders.has(t) and _surely_too_long(t):
+		_leader_levels[t] = _NEVER
+		return _NEVER
+	return _leader_level(_leader_ends(t))
+
+
+func _leader_ends(t: Vector2) -> PackedVector2Array:
 	if not _leaders.has(t):
 		_leaders[t] = _leader_from(t)
 	return _leaders[t]
 
 
-func _leader_from(t: Vector2) -> PackedVector2Array:
+## Кінець, який _leader_from(t) вибрав би, напевно далі MAX_LEAD: якийсь далекий кінець дешевший за нижню
+## межу ціни кожного ближнього (відстань + «кінець у клітинці», та сама межа, що й у _leader_from). Ті самі
+## вирази ціни, що й там, і строге «<», тож доведене тут збігається з повним пошуком до біта; false — не
+## доведено, рахувати лідера.
+func _surely_too_long(t: Vector2) -> bool:
+	# Найближчу точку контуру _leader_from бере одразу, коли вона чиста зовсім; далека — теж лідер, довший за
+	# MAX_LEAD, тож перевіряти її ціну треба лише поблизу.
+	var u: Vector2 = _closest_end(t)
+	if t.distance_to(u) <= MAX_LEAD and _end_cost(t, u) == 0.0:
+		return false
+	_ensure_ends()
+	# Звичайний випадок — найдешевший доказ: жодного вільного кінця ближче MAX_LEAD, тож кожен ближній лежить у
+	# клітинці й коштує щонайменше END_IN_CELL_COST, а найближчий вільний — дешевше. Перетини лінії з
+	# клітинками рахуються для одного кінця, а не для всіх.
+	var nearest: int = -1
+	var nearest_d: float = INF
+	for i: int in _free_ends:
+		var d: float = t.distance_to(_ends[i])
+		if d <= MAX_LEAD:
+			return false
+		if d < nearest_d:
+			nearest_d = d
+			nearest = i
+	if nearest >= 0 and nearest_d + _end_cost(t, _ends[nearest], _ends_static[nearest]) < END_IN_CELL_COST:
+		return true
+	var n: int = _ends.size()
+	var near_low: float = INF
+	var ds := PackedFloat64Array()
+	ds.resize(n)
+	for i in n:
+		ds[i] = t.distance_to(_ends[i])
+		if ds[i] <= MAX_LEAD:
+			near_low = minf(near_low, ds[i] + _ends_floor[i])
+	for i in n:
+		if ds[i] > MAX_LEAD and ds[i] + _ends_floor[i] < near_low \
+				and ds[i] + _end_cost(t, _ends[i], _ends_static[i]) < near_low:
+			return true
+	return false
+
+
+## Найближча до t точка контуру силуету (без силуету — коробки смуги й моделі): перший кандидат на кінець.
+func _closest_end(t: Vector2) -> Vector2:
 	var u := Vector2(clampf(t.x, _core.position.x, _core.end.x), clampf(t.y, _core.position.y, _core.end.y))
-	var ring: PackedVector2Array = _ring()
 	if _core_poly.size() >= 3:
+		var ring: PackedVector2Array = _core_poly
 		var best: float = INF
 		for i in ring.size():
 			var q: Vector2 = Geometry2D.get_closest_point_to_segment(t, ring[i], ring[(i + 1) % ring.size()])
 			if t.distance_squared_to(q) < best:
 				best = t.distance_squared_to(q)
 				u = q
+	return u
+
+
+func _ensure_ends() -> void:
+	if not _ends.is_empty():
+		return
+	_ends = _end_candidates(_ring())
+	_ends_static.resize(_ends.size())
+	_ends_floor.resize(_ends.size())
+	for i in _ends.size():
+		_ends_static[i] = _static_cost(_ends[i])
+		_ends_floor[i] = END_IN_CELL_COST if _in_cell(_ends_static[i]) else 0.0
+		if _ends_floor[i] == 0.0:
+			_free_ends.append(i)
+
+
+func _leader_from(t: Vector2) -> PackedVector2Array:
+	var u: Vector2 = _closest_end(t)
 	if _end_cost(t, u) == 0.0:
 		return PackedVector2Array([t, u])
-	if _ends.is_empty():
-		_ends = _end_candidates(ring)
-		_ends_static.resize(_ends.size())
-		_ends_floor.resize(_ends.size())
-		for i in _ends.size():
-			_ends_static[i] = _static_cost(_ends[i])
-			_ends_floor[i] = END_IN_CELL_COST if _in_cell(_ends_static[i]) else 0.0
+	_ensure_ends()
 	# Ціна кінця = відстань + штрафи, а штрафи — це напис, кінець у клітинці й перетин (не менше 200 dp). Нижня межа без
 	# перетину й напису — відстань плюс «кінець у клітинці»: вона ближча до ціни, ніж межа зі статичною частиною (та сягає
 	# −200 dp), тож перетини лінії з клітинками рахуються для меншої частки кінців. За рівної ціни виграє кінець
@@ -526,7 +602,7 @@ func _best(relax: int) -> Dictionary:
 			if _loses(_lows_unled[i], i, best_score, best_i):
 				continue
 		if _levels[i] < 0:
-			_levels[i] = _rect_levels[i] if not needs_leader(r) else maxi(_rect_levels[i], _leader_level(leader_points(r)))
+			_levels[i] = _rect_levels[i] if not needs_leader(r) else maxi(_rect_levels[i], _leader_level_at(_leader_t(r)))
 		if _levels[i] > relax:
 			continue
 		if _scores[i] < 0.0:

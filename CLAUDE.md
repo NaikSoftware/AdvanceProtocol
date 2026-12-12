@@ -315,7 +315,7 @@ and every finding recovered so far: **[docs/reference/blitzkrieg.md](docs/refere
 
 | | |
 | --- | --- |
-| Engine | Godot **4.7.2 stable** |
+| Engine | Godot **4.8 stable** |
 | Language | GDScript, statically typed |
 | Renderer | Mobile (Vulkan; Metal on Apple). Visuals are tuned for current devices. The `gl_compatibility` fallback for old devices must run and stay playable; small visual differences there are accepted |
 | Targets | Android and iOS, **landscape** |

@@ -347,6 +347,22 @@ func test_best_keeps_the_recorded_picks_on_real_river_scenes() -> void:
 			assert_eq(TagPlacement.new(c["scene"])._leader_from(tag_pt), from[tag_pt], "лідер від %s: %s" % [tag_pt, c["key"]])
 
 
+## Короткий шлях до рівня лідера (доказ «довший за MAX_LEAD» без перебору кінців) дає той самий рівень, що й
+## повний лідер, для кожної точки t, яку best() питав на справжніх сценах.
+func test_leader_level_shortcut_equals_the_full_leader_on_real_river_scenes() -> void:
+	var cases: Array = str_to_var(FileAccess.get_file_as_string("res://tests/fixtures/tag_scenes_river.txt"))
+	var proven: int = 0
+	for c: Dictionary in cases:
+		var p := TagPlacement.new(c["scene"])
+		p.best()
+		var full := TagPlacement.new(c["scene"])
+		for t: Vector2 in p._leader_levels:
+			if not p._leaders.has(t):
+				proven += 1
+			assert_eq(p._leader_levels[t], full._leader_level(full._leader_from(t)), "рівень лідера від %s: %s" % [t, c["key"]])
+	assert_gt(proven, 0, "передумова: короткий шлях спрацював хоч раз")
+
+
 ## Повний перебір 4-dp сітки без відсіву за нижньою межею ціни: звіряє порядок і відсів у best(). Законність і
 ## ціну він бере в самого TagPlacement (is_legal, score), тож їх фіксують окремо сцени з фікстури.
 func _brute_best(p: TagPlacement) -> Array:
