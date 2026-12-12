@@ -40,6 +40,7 @@ func _arg(key: String, def: String) -> String:
 
 func _ready() -> void:
 	OS.low_processor_usage_mode = false
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	print("PC cfg renderer ", RenderingServer.get_current_rendering_method(), " scale ", get_tree().root.scaling_3d_scale,
 			" msaa ", get_tree().root.msaa_3d, " fps_cap ", Engine.max_fps, " vsync ", DisplayServer.window_get_vsync_mode(),
 			" refresh ", DisplayServer.screen_get_refresh_rate())
@@ -83,6 +84,7 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 		open_max = maxf(open_max, ms)
 	_frames = PackedFloat64Array()
 	var t: float = 0.0
+	var nopan: bool = _args().has("--nopan")
 	var window_start: int = 0
 	var next_window: float = 30.0
 	while t < pan_s:
@@ -91,12 +93,18 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 		t += dt
 		# Вісімка: камера ходить туди й назад по дошці, не впираючись у межі.
 		var v := Vector2(cos(t * 0.9), sin(t * 0.6) * 0.7) * PAN_PX_PER_S * dt
-		_rig.pan(v)
+		if not nopan:
+			_rig.pan(v)
 		if pan_s > 60.0 and t >= next_window:
 			print("PCW %d %s" % [int(next_window), _stats(_frames.slice(window_start))])
 			window_start = _frames.size()
 			next_window += 30.0
 	_recording = false
+	print("PCT process_ms %.1f physics_ms %.1f gpu_ms %.1f cpu_render_ms %.1f draws %d" % [
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
+			RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))])
 	print("PC %s z%d %s open_max %.1f" % [map, int(zoom), _stats(_frames), open_max])
 
 
