@@ -208,6 +208,10 @@ void fragment() {
 		vec2 g = mix(eye.xz, behind.xz, (eye.y - h - mark_lift) / max(eye.y - behind.y, 1e-4));
 		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * step(behind.y, h + MARK_ON_GROUND);
 	}
+#elif defined(VEG_OPAQUE_CUT)
+	// Без MSAA (VegetationLayer.set_cheap_light): край — відсікання за порогом, без alpha-to-coverage. Наприкінці
+	// fragment(): ранній discard на Pixel ламає блок ліній, який бере похідні.
+	if (t.a < cut) { discard; }
 #else
 	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
 #endif

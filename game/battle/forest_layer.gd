@@ -1178,7 +1178,7 @@ func set_cheap_light(on: bool) -> void:
 		return
 	_light_applied = int(cheap)
 	for e: Array in _light_codes:
-		(e[0] as Shader).code = e[1] if cheap else without_cheap_light(e[1])
+		(e[0] as Shader).code = opaque_cut(e[1]) if cheap else without_cheap_light(e[1])
 
 
 ## Код шейдера крони з світлом рушія: без `ambient_light_disabled, shadows_disabled` і власного розсіяного світла.
@@ -1188,6 +1188,18 @@ static func without_cheap_light(code: String) -> String:
 	return _replace_checked(code, [
 			[", ambient_light_disabled, shadows_disabled", ""],
 			["\tEMISSION += ALBEDO * foliage_ambient;\n", ""]])
+
+
+## Крона без alpha-to-coverage (дешевий шлях без MSAA, разом із дешевим світлом): непрозорий прохід і відсікання за
+## порогом наприкінці fragment(), після блоку ліній — ранній discard на Pixel ламає контури й мітки, бо блок бере
+## похідні. Код без `alpha_to_coverage` (копії розчинення) лишається як є.
+static func opaque_cut(code: String) -> String:
+	if not code.contains(", alpha_to_coverage"):
+		return code
+	return _replace_checked(code, [
+			[", alpha_to_coverage", ""],
+			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));",
+					"if (t.a < cut) { discard; }"]])
 
 
 ## Розсіяне світло й тіні рушія крона вимикає лише на Mobile (де тінь коштує ≈5 мс на Pixel, розсіяне світло ≈2,5 мс). У Compatibility

@@ -1137,12 +1137,22 @@ static func _msaa_is_off() -> bool:
 	return tree == null or tree.root.msaa_3d == Viewport.MSAA_DISABLED
 
 
+## Код рослини без alpha-to-coverage (дешевий шлях без MSAA): непрозорий прохід і відсікання за порогом наприкінці
+## fragment(). Код без `alpha_to_coverage` (копія розчинення) лишається як є.
+static func opaque_cut(code: String) -> String:
+	if not code.contains(", alpha_to_coverage"):
+		return code
+	return _replace(code, [
+			[", alpha_to_coverage", ""],
+			["#define VEG_CHEAP_LIGHT\n", "#define VEG_CHEAP_LIGHT\n#define VEG_OPAQUE_CUT\n"]])
+
+
 static func _wanted() -> bool:
 	return _cheap_on and _cheap_possible
 
 
 static func _light_variant(cheap_code: String) -> String:
-	return cheap_code if _wanted() else without_cheap_light(cheap_code)
+	return opaque_cut(cheap_code) if _wanted() else without_cheap_light(cheap_code)
 
 
 ## Кожне присвоєння Shader.code перекомпільовує шейдер навіть із тим самим кодом, а apply_msaa приходить після

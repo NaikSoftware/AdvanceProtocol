@@ -535,6 +535,26 @@ func test_plant_light_follows_the_msaa_switch_on_every_shader() -> void:
 	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "знову з MSAA")
 
 
+## Без MSAA (Mobile) рослина без alpha-to-coverage: відсікання за порогом наприкінці fragment(); з MSAA і в
+## Compatibility — alpha-to-coverage, як було.
+func test_plant_drops_alpha_to_coverage_only_without_msaa() -> void:
+	VegetationLayer.set_cheap_light(false, "mobile")
+	var batch: Shader = VegetationLayer._batch_shader(&"plant")
+	var plain: Shader = (VegetationLayer.veg_mesh(_any_veg_mesh()).surface_get_material(0) as ShaderMaterial).shader
+	var msaa: Array[String] = [batch.code, plain.code]
+	for code: String in msaa:
+		assert_true(code.contains(", alpha_to_coverage"), "MSAA: alpha-to-coverage")
+	VegetationLayer.set_cheap_light(true, "mobile")
+	for sh: Shader in [batch, plain]:
+		assert_false(sh.code.contains(", alpha_to_coverage"), "без MSAA: режиму нема")
+		assert_true(sh.code.contains("#define VEG_OPAQUE_CUT"), "без MSAA: тіло відсікає за визначенням")
+	assert_true(batch.code.contains("if (t.a < cut) { discard; }"), "злита: відсікання у вбудованому тілі")
+	VegetationLayer.set_cheap_light(false, "mobile")
+	assert_eq([batch.code, plain.code], msaa, "знову з MSAA — той самий код")
+	VegetationLayer.set_cheap_light(true, "gl_compatibility")
+	assert_true(batch.code.contains(", alpha_to_coverage"), "Compatibility: alpha-to-coverage")
+
+
 func test_plant_light_stays_with_the_engine_on_compatibility() -> void:
 	VegetationLayer.set_cheap_light(true, "gl_compatibility")
 	for code: String in _veg_codes():

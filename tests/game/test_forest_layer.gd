@@ -396,7 +396,7 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 	assert_gt(drawn.size(), 0)
 	for n: Node in drawn:
 		var mat := (n as GeometryInstance3D).material_override as ShaderMaterial
-		assert_eq(mat.shader.code, ForestLayer.batch_code(RenderingServer.get_current_rendering_method()), "%s: шейдер свого рендерера" % n.name)
+		assert_eq(mat.shader.code, ForestLayer.opaque_cut(ForestLayer.batch_code(RenderingServer.get_current_rendering_method())), "%s: шейдер свого рендерера" % n.name)
 		assert_lt(mat.render_priority, depth_priority, "%s: до розчинених копій, їхня глибина лягає поверх" % n.name)
 		assert_eq(mat.render_priority, ForestLayer.BATCH_PRIORITY, "%s: раніше за дим" % n.name)
 
@@ -531,6 +531,31 @@ func test_crown_light_follows_the_msaa_switch_on_every_shader() -> void:
 		assert_true(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "без MSAA: власне розсіяне світло")
 	f.set_cheap_light(false)
 	assert_false(f._batch_shader.code.contains("ambient_light_disabled"), "знову з MSAA")
+
+
+const _A2C_LINE: String = "ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));"
+const _CUT_LINE: String = "if (t.a < cut) { discard; }"
+
+
+## Без MSAA (Mobile) злита крона без alpha-to-coverage: відсікання наприкінці fragment(), після блоку ліній, щоб
+## контури й мітки над лісом не рвались. З MSAA — alpha-to-coverage, як було. Копії розчинення не міняються.
+func test_batch_crown_drops_alpha_to_coverage_only_without_msaa() -> void:
+	var f := _layer(&"summer")
+	f.set_cheap_light(false)
+	var fades_msaa: Array[String] = _crown_codes(f).slice(1)
+	var msaa: String = f._batch_shader.code
+	assert_true(msaa.contains(", alpha_to_coverage"), "MSAA: alpha-to-coverage")
+	assert_true(msaa.contains(_A2C_LINE), "MSAA: поріг і край a2c")
+	f.set_cheap_light(true)
+	var code: String = f._batch_shader.code
+	assert_false(code.contains(", alpha_to_coverage"), "без MSAA: режиму нема")
+	assert_false(code.contains(_A2C_LINE), "без MSAA: альфа не пишеться, крона лишається в непрозорому проході")
+	assert_eq(code.count(_CUT_LINE), 1, "одне відсікання")
+	assert_true(code.rfind(_CUT_LINE) > code.find("EMISSION += ALBEDO * foliage_ambient;"), "відсікання — після блоку ліній")
+	assert_true(code.find("}", code.rfind(_CUT_LINE)) > 0 and code.substr(code.rfind(_CUT_LINE) + _CUT_LINE.length(), 8).strip_edges().begins_with("}"), "відсікання — останній рядок fragment()")
+	f.set_cheap_light(false)
+	assert_eq(f._batch_shader.code, msaa, "знову з MSAA — той самий код")
+	assert_eq(_crown_codes(f).slice(1), fades_msaa, "копії розчинення не міняються")
 
 
 func test_crown_light_stays_with_the_engine_on_compatibility() -> void:
