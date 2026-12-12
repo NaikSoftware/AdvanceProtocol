@@ -465,8 +465,11 @@ func _load_library() -> void:
 	var depth_code: String = _replace_checked(color_code, [
 			["render_mode cull_disabled, skip_vertex_transform", "render_mode cull_disabled, depth_draw_always, skip_vertex_transform"],
 			[_FADE_ALPHA_LINE, "ALPHA = 0.0;"]])
+	var renderer: String = RenderingServer.get_current_rendering_method()
+	color_code = engine_light(color_code, renderer)
+	depth_code = engine_light(depth_code, renderer)
 	_batch_shader = Shader.new()
-	_batch_shader.code = batch_code(RenderingServer.get_current_rendering_method())
+	_batch_shader.code = batch_code(renderer)
 	var color_shader := Shader.new()
 	color_shader.code = color_code
 	var depth_shader := Shader.new()
@@ -1154,6 +1157,17 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 	return m
 
 
+## Розсіяне світло й тіні рушія крона вимикає лише на Mobile (де вони коштують 5–7 і 4–5 мс на Pixel). У Compatibility
+## (запасний шлях старих телефонів) рушій рахує розсіяне світло інакше — не сталим кольором, і жоден множник
+## не збігся з ним у кадрі (розбіжність до 50 рівнів), тож там шейдер лишається з розсіяним світлом і тінями рушія.
+static func engine_light(code: String, renderer: String) -> String:
+	if renderer != "gl_compatibility":
+		return code
+	return _replace_checked(code, [
+			[", ambient_light_disabled, shadows_disabled", ""],
+			["\tEMISSION += ALBEDO * foliage_ambient;\n", ""]])
+
+
 ## Шейдер злитих крон для рендерера `renderer` (RenderingServer.get_current_rendering_method()).
 static func batch_code(renderer: String) -> String:
 	# Злита сітка: тон, масштаб картки й видимість екземпляра беруться з таблиці за номером у
@@ -1170,11 +1184,11 @@ static func batch_code(renderer: String) -> String:
 	# порогом альфи й краєм alpha-to-coverage у прозорий прохід, а Compatibility — у непрозорий, до
 	# маски, і крони між розчиненою та юнітом лишались цілими. Тут крона прозора сама: та сама
 	# вирізка, ALPHA 1 (змішування нічого не міняє), глибину пише, як і непрозора.
-	return _replace_checked(code, [
-			["render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;",
-					"render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"],
+	return engine_light(_replace_checked(code, [
+			["render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage,",
+					"render_mode cull_disabled, depth_draw_always, skip_vertex_transform,"],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));",
-					"if (t.a < cut) { discard; }\n\tALPHA = 1.0;"]])
+					"if (t.a < cut) { discard; }\n\tALPHA = 1.0;"]]), renderer)
 
 
 ## Шейдер розчинення збирається заміною рядків forest_crown.gdshader; заміна, що не знайшла

@@ -15,7 +15,7 @@ const DEFAULT: Dictionary = {
 	"variants": ["sun_shadow", "part:Forest", "part:Vegetation", "part:Ground", "probe_off"],
 }
 const A2C: Array = [
-	["render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;", "render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform;"],
+	["alpha_to_coverage, ambient_light_disabled, shadows_disabled;", "ambient_light_disabled, shadows_disabled;"],
 	["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"]]
 ## Фрагмент без роботи: колір сталий, без відкидання. Вершини, таблиця батча й тіні лишаються.
 const TRIV_FRAG: String = "void fragment() {\n\tALBEDO = vec3(0.2, 0.3, 0.1);\n\tROUGHNESS = 1.0;\n}\n\n"

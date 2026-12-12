@@ -99,6 +99,10 @@ foliage_tint={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
 }
+foliage_ambient={
+"type": "vec3",
+"value": Vector3(0.342, 0.408, 0.522)
+}
 path_earth_dry={
 "type": "vec3",
 "value": Vector3(1.5, 1, 0.4)

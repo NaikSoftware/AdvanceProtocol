@@ -95,7 +95,7 @@ func test_apply_sends_the_haze_foliage_and_sky_to_every_material() -> void:
 	assert_eq(rig.applied_globals[&"path_earth_dry"], look.path_earth_dry)
 	assert_eq(rig.applied_globals[&"path_trod_dry"], look.path_trod_dry)
 	assert_eq(rig.applied_globals[&"path_dry_k"], look.path_dry_k)
-	for g: String in ["sun_dir", "sky_clear", "foliage_tint", "haze_color", "water_murk", "path_earth_dry", "path_trod_dry", "path_dry_k"]:
+	for g: String in ["sun_dir", "sky_clear", "foliage_tint", "foliage_ambient", "haze_color", "water_murk", "path_earth_dry", "path_trod_dry", "path_dry_k"]:
 		assert_true(ProjectSettings.has_setting("shader_globals/" + g), g)
 
 
@@ -560,3 +560,18 @@ func test_the_board_follows_msaa_for_the_foliage_probe() -> void:
 	(root.get_node("SettingsService") as Node).graphics_applied.emit()
 	assert_eq(probe.reflection_mask, 0xFFFFF, "MSAA увімкнено в налаштуваннях")
 	root.msaa_3d = was
+
+
+## Крони не беруть розсіяного світла від рушія (ambient_light_disabled — найдорожче на телефоні) і додають
+## його самі: колір (лінійний: рушій читає колір оточення як sRGB) × сила оточення, тим самим числом, що й `Environment` та зонд дошки.
+func test_the_crown_ambient_is_the_environment_ambient_on_every_map() -> void:
+	var rig: WeatherRig = _rig()
+	for path: String in MAPS:
+		var look: BattleLook = BattleLook.for_map_path(path)
+		rig.apply(look)
+		var c: Color = look.ambient_color
+		var lin: Color = c.srgb_to_linear()
+		var want := Vector3(lin.r, lin.g, lin.b) * look.ambient_energy
+		assert_eq(rig.applied_globals[&"foliage_ambient"], want, path)
+		assert_eq(rig.environment.ambient_light_color, c, path)
+		assert_almost_eq(rig.environment.ambient_light_energy, look.ambient_energy, 1e-5, path)

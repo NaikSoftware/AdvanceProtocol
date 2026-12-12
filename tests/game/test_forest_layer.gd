@@ -381,11 +381,11 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 	var mobile: String = ForestLayer.batch_code("mobile")
 	var gl: String = ForestLayer.batch_code("gl_compatibility")
 	assert_true(mobile.contains("ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge;"), "Mobile: поріг із краєм a2c, як був")
-	assert_true(mobile.contains("render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;"), "Mobile: режими без змін")
+	assert_true(mobile.contains("render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage, ambient_light_disabled, shadows_disabled;"), "Mobile: режими")
 	assert_false(mobile.contains("ALPHA = 1.0;"), "Mobile: без ручної прозорості")
 	assert_false(gl.contains("ALPHA_SCISSOR_THRESHOLD"), "Compatibility: поріг альфи зробив би крону непрозорою")
 	assert_true(gl.contains("if (t.a < cut) { discard; }\n\tALPHA = 1.0;"), "Compatibility: та сама вирізка, прозорий прохід")
-	assert_true(gl.contains("render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"), "Compatibility: прозора крона пише глибину")
+	assert_true(gl.contains("render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"), "Compatibility: прозора крона пише глибину, розсіяне світло й тіні рушія")
 	# Злита крона — один меш на всю дошку, і за відстанню до його центру дим перед лісом сортувався б
 	# під крони за ним: крона малюється одразу після запеченої тіні, раніше за дим і наліпки.
 	assert_eq(ForestLayer.BATCH_PRIORITY, ForestLayer.FOREST_PRIORITY + 1, "одразу після запеченої тіні")
@@ -479,3 +479,30 @@ func test_contour_edges_reach_every_crown_but_not_the_fade() -> void:
 	for n: Node in _drawn(f):
 		assert_eq(((n as GeometryInstance3D).material_override as ShaderMaterial).get_shader_parameter("contour_on"), false,
 				"%s: без контуру крона лінію не шукає" % n.name)
+
+
+## Розсіяне світло й тіні рушія на кроні — п'ята частина кадру телефона (ліс 8–12 мс). Кожен шейдер крони
+## (злитий, розчинення кольору й глибини, обидва рендерери) вимикає їх і додає розсіяне світло сам, у fragment().
+func test_every_crown_shader_skips_the_engine_ambient_and_shadows_and_adds_its_own() -> void:
+	var f := _layer(&"summer")
+	var codes: Dictionary = {"mobile": ForestLayer.batch_code("mobile")}
+	for atlas: Texture2D in f._fade_mat:
+		codes["depth"] = (f._fade_mat[atlas] as ShaderMaterial).shader.code
+		codes["color"] = (f._fade_color[atlas] as ShaderMaterial).shader.code
+	assert_eq(codes.size(), 3)
+	for k: String in codes:
+		var code: String = codes[k]
+		assert_true(code.contains("ambient_light_disabled"), "%s: без розсіяного світла рушія" % k)
+		assert_true(code.contains("shadows_disabled"), "%s: без тіней, що падають на крону" % k)
+		assert_true(code.contains("global uniform vec3 foliage_ambient;"), "%s: розсіяне світло — глобальний uniform" % k)
+		assert_true(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "%s: розсіяне світло додано в fragment()" % k)
+
+
+## Compatibility лишає рушієві розсіяне світло й тіні: сталий колір там не збігся з рушієм у кадрі (до 50 рівнів).
+func test_compatibility_crowns_keep_the_engine_ambient_and_shadows() -> void:
+	var gl: String = ForestLayer.batch_code("gl_compatibility")
+	assert_false(gl.contains("ambient_light_disabled"))
+	assert_false(gl.contains("shadows_disabled"))
+	assert_false(gl.contains("EMISSION += ALBEDO * foliage_ambient;"), "інакше розсіяне світло вдвічі")
+	var mobile_fade: String = ForestLayer.engine_light("render_mode a, ambient_light_disabled, shadows_disabled;\n\tEMISSION += ALBEDO * foliage_ambient;\n}", "mobile")
+	assert_true(mobile_fade.contains("ambient_light_disabled"), "Mobile не чіпаємо")

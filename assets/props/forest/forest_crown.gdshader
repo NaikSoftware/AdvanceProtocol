@@ -18,13 +18,20 @@ shader_type spatial;
 // в кольорі: Godot множить колір екземпляра на колір вершини ще до коду шейдера, і тон
 // змішався б із місцем пучка.
 // alpha_to_coverage вмикає покриття MSAA: без нього ALPHA_ANTIALIASING_EDGE нічого не дає.
-render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;
+// Розсіяне світло і тіні рушія вимкнено: на Pixel 10 Pro XL ліс — до 8–12 мс кадру, з них 5–7 мс — розсіяне
+// світло з відбиттям зонда на кожен піксель крони, 4–5 мс — вибірка тіні сонця. Розсіяне світло крона
+// додає сама, одним сталим кольором (foliage_ambient). Тінь на крону не падає: тінь сусідів у кроні
+// й так наполовину прибрана (light()), а ліс має власну запечену тінь на землі.
+render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage, ambient_light_disabled, shadows_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.5;
 // Тон листя під світло карти (BattleLook.foliage_tint, ставить WeatherRig): похмуре
 // синювате розсіяне світло робить буре фіолетовим, і цей множник його повертає.
 global uniform vec3 foliage_tint;
+// Розсіяне світло карти: колір × сила оточення (WeatherRig). Рушій дає його на піксель з оточення й зонда,
+// а там воно завжди однакове (AMBIENT_SOURCE_COLOR, той самий колір у зонді), тож крона бере його сталим.
+global uniform vec3 foliage_ambient;
 // М'яке огортання світлом і просвічування: тіньовий бік пучка не чорніє, як у листя.
 uniform float wrap = 0.65;
 uniform float translucency = 0.1;
@@ -347,6 +354,8 @@ void fragment() {
 			FOG.a *= 1.0 - cov;
 		}
 	}
+	// Розсіяне світло — після ліній: вони гасять ALBEDO (там, де лінія, крона не світиться) і самі лягають у EMISSION.
+	EMISSION += ALBEDO * foliage_ambient;
 	// Край пучка — alpha-to-coverage (MSAA): м'який перехід на 1–2 пікселі без растру й без
 	// окремого прозорого проходу. Без MSAA це звичайний alpha-cut за тим самим порогом.
 	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));

@@ -21,7 +21,7 @@ const SETS: Array = [
 ]
 const SHOTS: Array = [["river", 12.0], ["river", 6.0], ["river", 20.0], ["crossroads", 12.0], ["ridge", 12.0]]
 const A2C: Array = [
-	["render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;", "render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform;"],
+	["alpha_to_coverage, ambient_light_disabled, shadows_disabled;", "ambient_light_disabled, shadows_disabled;"],
 	["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"]]
 
 var _vp: RID
