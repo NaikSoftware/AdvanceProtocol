@@ -181,6 +181,8 @@ const EMPTY_RECT := Vector4(1e30, 1e30, -1e30, -1e30)
 ## Клітинки показаних юнітів (set_reveal_cells) картою дошки: лінію за юнітом юніт ховає, тож крона,
 ## чий промінь до землі йде крізь його клітинку, її не малює.
 var _unit_img: Image
+var _mines: Array[Vector2i] = []
+var _solid: Array[Vector2i] = []
 var _unit_tex: ImageTexture
 ## Мітки цілей під юнітами (BoardView.mark_cells); null — міток немає.
 var _mark_tex: Texture2D
@@ -348,9 +350,17 @@ func _wire_rings(mat: ShaderMaterial) -> void:
 
 
 ## Клітинки показаних глядачеві юнітів: крони між ними й камерою стають напівпрозорими.
-func set_reveal_cells(cells: Array[Vector2i]) -> void:
+## `mines` — клітинки мін серед `cells`: вони розчиняють крони як юніт, але корпусу не мають.
+func set_reveal_cells(cells: Array[Vector2i], mines: Array[Vector2i] = []) -> void:
 	_reveal = cells.duplicate()
+	_mines = mines.duplicate()
 	_apply_fade()
+	_publish_unit_cells()
+
+
+## Клітинки, де стоїть те, що не листя й не юніт, але лежить у непрозорій глибині кадру: будівлі й уламки.
+func set_solid_cells(cells: Array[Vector2i]) -> void:
+	_solid = cells.duplicate()
 	_publish_unit_cells()
 
 
@@ -363,12 +373,17 @@ func _publish_unit_cells() -> void:
 	if _board.size.x <= 0 or _board.size.y <= 0:
 		return
 	if _unit_img == null or _unit_img.get_size() != _board.size:
-		_unit_img = Image.create(_board.size.x, _board.size.y, false, Image.FORMAT_R8)
+		_unit_img = Image.create(_board.size.x, _board.size.y, false, Image.FORMAT_RG8)
 		_unit_tex = null
 	_unit_img.fill(Color(0, 0, 0))
+	# R — клітинки, що розчиняють крони (юніти й міни); G — те, що перекриває мітку в глибині кадру: юніти без мін,
+	# будівлі, уламки (див. `_MARK_HULL_GLSL`).
 	for c: Vector2i in _reveal:
 		if _board.has_point(c):
-			_unit_img.set_pixelv(c, Color(1, 0, 0))
+			_unit_img.set_pixelv(c, Color(1, 0 if _mines.has(c) else 1, 0))
+	for c: Vector2i in _solid:
+		if _board.has_point(c):
+			_unit_img.set_pixelv(c, Color(_unit_img.get_pixelv(c).r, 1, 0))
 	if _unit_tex == null:
 		_unit_tex = ImageTexture.create_from_image(_unit_img)
 	else:
@@ -434,25 +449,41 @@ float fade_far(vec3 v, mat4 view) {
 	return smoothstep(0.25, 0.6, d);
 }"""
 ## Чи не стоїть між камерою й точкою мітки w непрозоре — корпус юніта, будинок: глибина кадру перед прозорим
-## проходом, порівняна з глибиною мітки із запасом на нерівність ґрунту. Коли крони в прозорому проході (з MSAA, у
-## Compatibility), їх у цій глибині нема. Без MSAA на Mobile (`opaque_cut`) звичайні крони й рослини — в непрозорому
-## проході й теж лягають у неї, тож «щось ближче за мітку» там ще не корпус: рахується лише те, що стоїть над
-## клітинкою показаного юніта (`unit_at` у світовій точці глибини). `MARK_HULL_ANY` — рядок-прапорець: opaque_cut його знімає.
-const _MARK_CLEAR_GLSL: String = """#define MARK_HULL_ANY
-uniform sampler2D fade_depth : hint_depth_texture, filter_nearest;
-float mark_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view, mat4 inv_view) {
+## проходом, порівняна з глибиною мітки із запасом на нерівність ґрунту. Крони в неї не потрапляють — і на Mobile,
+## і в Compatibility (batch_code) вони в прозорому проході.
+const _MARK_CLEAR_GLSL: String = """uniform sampler2D fade_depth : hint_depth_texture, filter_nearest;
+float mark_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view) {
 	float d = texture(fade_depth, suv).r;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	d = d * 2.0 - 1.0;
 #endif
 	vec4 o = inv_proj * vec4(suv * 2.0 - 1.0, d, 1.0);
-	float clear = step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
-#ifndef MARK_HULL_ANY
-	clear = max(clear, units_on ? 1.0 - float(unit_at((inv_view * vec4(o.xyz / o.w, 1.0)).xz)) : 1.0);
-#endif
-	return clear;
+	return step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
+}"""
+## Без MSAA на Mobile (`opaque_cut`) звичайні крони й рослини лежать в непрозорому проході, а отже й у глибині кадру:
+## «щось ближче за мітку» там ще не корпус. Корпусом (чи стіною, уламком) вважається лише те, що в світовій точці
+## глибини стоїть над клітинкою з маски `unit_cells.g` — юніти (без мін), будівлі, уламки — із запасом на кути й
+## стики сусідніх клітинок (`hull_at`, 2 × 2 найближчі клітинки). Решта — листя: мітку під ним видно. Текст шейдера
+## на шляху з MSAA й у Compatibility лишається тим, що був.
+const _MARK_HULL_GLSL: String = """const float HULL_REACH = 0.6;
+bool hull_at(vec2 p) {
+	ivec2 c = ivec2(floor(p + 0.5));
+	ivec2 ts = textureSize(unit_cells, 0);
+	ivec2 n = c + ivec2(p.x < float(c.x) ? -1 : 1, p.y < float(c.y) ? -1 : 1);
+	for (int i = 0; i < 4; i++) {
+		ivec2 q = ivec2((i & 1) == 0 ? c.x : n.x, (i & 2) == 0 ? c.y : n.y);
+		if (q.x >= 0 && q.y >= 0 && q.x < ts.x && q.y < ts.y && texelFetch(unit_cells, q, 0).g > 0.5 && length(p - vec2(q)) < HULL_REACH) {
+			return true;
+		}
+	}
+	return false;
 }
-"""
+float mark_hull_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view, mat4 inv_view) {
+	float d = texture(fade_depth, suv).r;
+	vec4 o = inv_proj * vec4(suv * 2.0 - 1.0, d, 1.0);
+	float nearer = 1.0 - step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
+	return (nearer > 0.5 && units_on && hull_at((inv_view * vec4(o.xyz / o.w, 1.0)).xz)) ? 0.0 : 1.0;
+}"""
 const _FADE_ALPHA_LINE: String = "ALPHA = mix(COLOR.a, 1.0, fade_far(VERTEX, VIEW_MATRIX));"
 
 
@@ -477,8 +508,8 @@ func _load_library() -> void:
 			["COLOR.a > 0.999 && (contour_on || ring_count > 0 || marks_on)", "marks_on"],
 			# Чи закриває мітку юніт, видно з глибини непрозорого кадру, а не з циліндра юніта (unit_at): циліндр ширший
 			# за корпус і гасить мітку й там, де промінь іде повз нього, — на бічних дугах кільця.
-			["// Точка землі, яку закриває точка крони p: перший перетин", _MARK_CLEAR_GLSL + "\n// Точка землі, яку закриває точка крони p: перший перетин"],
-			["\t\t\tfloat above_mark = above;", "\t\t\tfloat above_mark = above * mark_clear(vec3(g.x, (use_height ? line_ground(g) : max(base_y, water_level)) + contour_lift, g.y), SCREEN_UV, INV_PROJECTION_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX);"],
+			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + _MARK_CLEAR_GLSL],
+			["\t\t\tfloat above_mark = above;", "\t\t\tfloat above_mark = above * mark_clear(vec3(g.x, (use_height ? line_ground(g) : max(base_y, water_level)) + contour_lift, g.y), SCREEN_UV, INV_PROJECTION_MATRIX, VIEW_MATRIX);"],
 			["\t\t\t\tif (over) {\n\t\t\t\t\tabove_mark = 0.0;\n\t\t\t\t}\n", ""],
 			["ROUGHNESS = 1.0;", "ROUGHNESS = 1.0;\n\t" + _FADE_ALPHA_LINE],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"],
@@ -1207,9 +1238,13 @@ static func without_cheap_light(code: String) -> String:
 ## порогом наприкінці fragment(), після блоку ліній — ранній discard на Pixel ламає контури й мітки, бо блок бере
 ## похідні. Код без `alpha_to_coverage` (копії розчинення) лишається як є.
 static func opaque_cut(code: String) -> String:
-	# Копія розчинення: глибина кадру без MSAA містить і звичайні крони, тож корпус від листя відрізняє unit_at.
-	code = code.replace("#define MARK_HULL_ANY\n", "")
 	if not code.contains(", alpha_to_coverage"):
+		# Копія розчинення: глибина кадру без MSAA містить і звичайні крони, тож корпус від листя відрізняє маска клітинок.
+		if code.contains("float mark_clear("):
+			return _replace_checked(code, [
+					["// Точка землі, яку закриває точка крони p: перший перетин", _MARK_HULL_GLSL + "\n// Точка землі, яку закриває точка крони p: перший перетин"],
+					["float above_mark = above * mark_clear(", "float above_mark = above * mark_hull_clear("],
+					["INV_PROJECTION_MATRIX, VIEW_MATRIX);", "INV_PROJECTION_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX);"]])
 		return code
 	return _replace_checked(code, [
 			[", alpha_to_coverage", ""],

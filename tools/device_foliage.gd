@@ -20,6 +20,8 @@ const SHOTS: Array = [
 	["river", 12.0, "lane"], ["crossroads", 12.0, "lane"],
 	["river", 12.0, "reveal"], ["crossroads", 12.0, "reveal"], ["ridge", 12.0, "reveal"],
 	["river", 12.0, "hull"], ["crossroads", 12.0, "hull"], ["ridge", 12.0, "hull"],
+	["river", 12.0, "hullcrown"], ["crossroads", 12.0, "hullcrown"], ["ridge", 12.0, "hullcrown"],
+	["crossroads", 12.0, "wallcrown"], ["river", 12.0, "wallcrown"], ["ridge", 12.0, "wallcrown"],
 ]
 
 var _vp: RID
@@ -63,7 +65,7 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _open(map: String, zoom: float, overlays: bool, hull: bool = false) -> void:
+func _open(map: String, zoom: float, overlays: bool, mode: String = "") -> void:
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
@@ -78,16 +80,71 @@ func _open(map: String, zoom: float, overlays: bool, hull: bool = false) -> void
 	ground.visible = true
 	var rig: IsoCameraRig = _screen.get_node("%CameraRig")
 	var unit_at: Vector2i = MatchService.state.units_of(0)[0].pos
+	var hull: bool = mode == "hull"
 	var focus: Vector2i = _forest_near(unit_at) if overlays and not hull else unit_at
+	if mode == "hullcrown":
+		focus = _dense_forest_cell(unit_at)
+	var wall: Vector2i = Vector2i(-1, -1)
+	if mode == "wallcrown":
+		var pair: Array = _forest_beside_building(unit_at)
+		focus = pair[0]
+		wall = pair[1]
+		print("FL wallcrown forest %s building %s" % [focus, wall])
 	rig.center_on(focus)
 	rig.zoom_by(zoom / rig.zoom_level)
-	if overlays:
+	if overlays and mode != "hullcrown" and mode != "wallcrown":
 		_draw_overlays(focus)
+	if mode == "hullcrown" or mode == "wallcrown":
+		# Юніт ставиться в ліс (для wallcrown — на клітинку мітки), тіло стоїть між кроною й міткою на ґрунті.
+		for v: Node in _screen.find_children("*", "UnitView", true, false):
+			(v as Node3D).call("_pose", Vector3(focus.x, 0.0, focus.y))
+			break
+		_bv.set_reveal_cells([focus] as Array[Vector2i], true)
+		var shapes: Array[Dictionary] = [{"center": focus, "shape": 1, "color": Color(0.9, 0.2, 0.2)}]
+		if mode == "hullcrown":
+			shapes.append({"center": focus + Vector2i(0, 2), "shape": 0, "color": Color(0.9, 0.2, 0.2)})
+			shapes.append({"center": focus + Vector2i(2, 0), "shape": 2, "color": Color(0.9, 0.2, 0.2)})
+		_bv.draw_marks(shapes)
 	if hull:
 		# Метки на самому юніті й поряд: корпус стоїть між кроною й міткою, мітка під ним мусить лишитись прихованою.
 		_bv.draw_marks([{"center": focus, "shape": 1, "color": Color(0.9, 0.2, 0.2)},
 				{"center": focus + Vector2i(1, 0), "shape": 0, "color": Color(0.9, 0.2, 0.2)},
 				{"center": focus + Vector2i(0, 1), "shape": 2, "color": Color(0.9, 0.2, 0.2)}] as Array[Dictionary])
+
+
+## Лісова клітинка з лісом у всіх восьми сусідах, найближча до p: крона над юнітом буде суцільною.
+func _dense_forest_cell(p: Vector2i) -> Vector2i:
+	var b: Board = MatchService.state.board
+	var best: Vector2i = _forest_near(p)
+	var bd: int = 1 << 30
+	for y in range(1, b.height - 1):
+		for x in range(1, b.width - 1):
+			var c := Vector2i(x, y)
+			var ok: bool = true
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					ok = ok and b.kind_at(c + Vector2i(dx, dy)) == Terrain.Kind.FOREST
+			if ok and (c - p).length_squared() < bd:
+				bd = (c - p).length_squared()
+				best = c
+	return best
+
+
+## Пара [лісова клітинка, будівля] поруч (до двох клітинок), найближча до p.
+func _forest_beside_building(p: Vector2i) -> Array:
+	var b: Board = MatchService.state.board
+	var best: Array = [_forest_near(p), Vector2i(-1, -1)]
+	var bd: int = 1 << 30
+	for y in b.height:
+		for x in b.width:
+			var c := Vector2i(x, y)
+			if b.kind_at(c) != Terrain.Kind.FOREST:
+				continue
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+				if b.in_bounds(c + d) and b.kind_at(c + d) == Terrain.Kind.BUILDING and (c - p).length_squared() < bd:
+					bd = (c - p).length_squared()
+					best = [c, c + d]
+	return best
 
 
 ## Лісова клітинка, найближча до p (щоб лінії лягли на крони).
@@ -176,6 +233,15 @@ func _state(name: String) -> void:
 	_bv.apply_msaa(_msaa)
 	if name == "base":
 		VegetationLayer.set_cheap_light(false)
+	if name == "prefix" and _msaa == Viewport.MSAA_DISABLED:
+		# Як до 2a5194d5: копії розчинення (крони, рослини) без розрізнення корпусу й листя в глибині кадру.
+		for e: Array in _bv.forest()._light_codes:
+			if not (e[1] as String).contains(", alpha_to_coverage"):
+				(e[0] as Shader).code = e[1]
+		for e: Array in VegetationLayer._light_shaders:
+			if (e[1] as String).contains("#define VEG_FADE\n"):
+				(e[0] as Shader).code = e[1]
+		return
 	if name != "vcheap" or _msaa != Viewport.MSAA_DISABLED:
 		return
 	# vcheap без MSAA — гра до зміни: дешеве світло, alpha-to-coverage на місці (код «як у файлі»).
@@ -232,10 +298,12 @@ func _frames() -> void:
 		if not only.is_empty() and not tag in only:
 			continue
 		Engine.time_scale = 1.0
-		await _open(shot[0], shot[1], true, shot[2] == "hull")
+		await _open(shot[0], shot[1], true, String(shot[2]) if String(shot[2]) in ["hull", "hullcrown", "wallcrown"] else "")
 		get_tree().root.scaling_3d_scale = _scale
 		if shot[2] == "lane":
 			_break_lane()
+		elif shot[2] == "hullcrown" or shot[2] == "wallcrown":
+			pass  # розкриття вже поставив _open
 		elif shot[2] == "hull":
 			_bv.set_reveal_cells([MatchService.state.units_of(0)[0].pos] as Array[Vector2i], true)
 		elif shot[2] == "reveal":

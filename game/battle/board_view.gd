@@ -359,6 +359,11 @@ func _build_fields(board: Board, ctx: Dictionary) -> void:
 
 
 func _build_forest(board: Board, ctx: Dictionary) -> void:
+	_building_cells.clear()
+	for y in board.height:
+		for x in board.width:
+			if board.kind_at(Vector2i(x, y)) == Terrain.Kind.BUILDING:
+				_building_cells.append(Vector2i(x, y))
 	var ring: int = ctx["ring"]
 	var world: Board = ctx["world"]
 	var world_surface: PackedByteArray = ctx["world_surface"]
@@ -372,6 +377,7 @@ func _build_forest(board: Board, ctx: Dictionary) -> void:
 	_forest.fences.assign(VegetationLayer.obstacles(_props)["fences"])
 	if board.width > 0 and board.height > 0:
 		_forest.build(world, world_surface, ring, _board_size, season, relief_seed)
+	_publish_solid_cells()
 
 
 func _build_paths(board: Board, ctx: Dictionary) -> void:
@@ -971,10 +977,11 @@ func vegetation() -> VegetationLayer:
 
 ## Клітинки юнітів, що зараз на дошці: будівлі над ними й між ними та камерою розчиняються.
 ## instant — без переходу (гейт передачі, §3.5): див. PropLayer.set_reveal_cells.
-func set_reveal_cells(cells: Array[Vector2i], instant: bool = false) -> void:
+## mines — клітинки мін серед cells: крони над ними розчиняються, але корпусу в них немає (ForestLayer.set_reveal_cells).
+func set_reveal_cells(cells: Array[Vector2i], instant: bool = false, mines: Array[Vector2i] = []) -> void:
 	_props.set_reveal_cells(cells, instant)
 	if _forest != null:
-		_forest.set_reveal_cells(cells)
+		_forest.set_reveal_cells(cells, mines)
 	if _vegetation != null:
 		# Клітинки юнітів — раніше за самі розчинені рослини: їхні матеріали беруть текстуру під час збирання.
 		_vegetation.set_unit_cells(_forest.unit_cells_texture() if _forest != null else null, not cells.is_empty())
@@ -983,6 +990,24 @@ func set_reveal_cells(cells: Array[Vector2i], instant: bool = false) -> void:
 
 func forest() -> ForestLayer:
 	return _forest
+
+
+## Уламки на дошці: разом із будівлями вони лежать у глибині кадру й закривають мітку (ForestLayer.set_solid_cells).
+func set_wreck_cells(cells: Array[Vector2i]) -> void:
+	_wreck_cells = cells.duplicate()
+	_publish_solid_cells()
+
+
+var _building_cells: Array[Vector2i] = []
+var _wreck_cells: Array[Vector2i] = []
+
+
+func _publish_solid_cells() -> void:
+	if _forest == null:
+		return
+	var all: Array[Vector2i] = _building_cells.duplicate()
+	all.append_array(_wreck_cells)
+	_forest.set_solid_cells(all)
 
 
 ## Без MSAA зонд не світить на листя (ліс і рослинність): кадр той самий, а на телефоні це близько −7 мс

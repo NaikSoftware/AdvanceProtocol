@@ -1187,7 +1187,9 @@ static func _file_shader(path: String) -> Shader:
 		if e[2] == path:
 			return e[0]
 	var sh: Shader = load(path)
-	_light_shaders.append([sh, sh.code, path, 1])
+	# -1: код «як у файлі» ще ніким не застосовано. З 1 `_sync_light` на холодному старті без MSAA (там `_wanted()` теж 1)
+	# нічого не міняв би, і шейдер лишався б без `opaque_cut`.
+	_light_shaders.append([sh, sh.code, path, -1])
 	_sync_light(_light_shaders.back())
 	return sh
 

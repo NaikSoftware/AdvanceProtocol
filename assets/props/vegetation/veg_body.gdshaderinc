@@ -61,19 +61,25 @@ uniform float height_origin = -0.5;
 uniform float water_level = -0.15625;
 // Поверхня за пікселем вища за ґрунт більше ніж на стільки — це вже не земля.
 const float MARK_ON_GROUND = 0.05;
-// Клітинки показаних юнітів (ForestLayer.unit_cells_texture): без MSAA (VEG_OPAQUE_CUT) глибина кадру містить і
-// звичайне листя, тож корпус від нього відрізняє лише те, що стоїть над клітинкою юніта (як unit_at в кроні).
+#if defined(VEG_OPAQUE_CUT)
+// Клітинки з маски ForestLayer.unit_cells_texture (G — юніти без мін, будівлі, уламки): без MSAA глибина кадру містить і
+// звичайне листя, тож корпус чи стіну від нього відрізняє лише те, що стоїть над такою клітинкою (як hull_at в кроні).
 uniform bool units_on = false;
 uniform sampler2D unit_cells : filter_nearest, repeat_disable;
-const float UNIT_REACH = 0.45;
-bool unit_at(vec2 p) {
+const float HULL_REACH = 0.6;
+bool hull_at(vec2 p) {
 	ivec2 c = ivec2(floor(p + 0.5));
 	ivec2 ts = textureSize(unit_cells, 0);
-	if (c.x < 0 || c.y < 0 || c.x >= ts.x || c.y >= ts.y) {
-		return false;
+	ivec2 n = c + ivec2(p.x < float(c.x) ? -1 : 1, p.y < float(c.y) ? -1 : 1);
+	for (int i = 0; i < 4; i++) {
+		ivec2 q = ivec2((i & 1) == 0 ? c.x : n.x, (i & 2) == 0 ? c.y : n.y);
+		if (q.x >= 0 && q.y >= 0 && q.x < ts.x && q.y < ts.y && texelFetch(unit_cells, q, 0).g > 0.5 && length(p - vec2(q)) < HULL_REACH) {
+			return true;
+		}
 	}
-	return texelFetch(unit_cells, c, 0).r > 0.5 && length(p - vec2(c)) < UNIT_REACH;
+	return false;
 }
+#endif
 #include "res://game/battle/shaders/unit_mark.gdshaderinc"
 
 float mark_ground(vec2 g) {
@@ -220,12 +226,11 @@ void fragment() {
 		vec3 eye = CAMERA_POSITION_WORLD;
 		vec2 g = mix(eye.xz, behind.xz, (eye.y - h - mark_lift) / max(eye.y - behind.y, 1e-4));
 #if defined(VEG_OPAQUE_CUT)
-		// Прозора рослина над міткою лишається лише там, де перед міткою стоїть корпус; листя в глибині — не перешкода.
-		float on_ground = (units_on && unit_at(behind.xz)) ? step(behind.y, h + MARK_ON_GROUND) : 1.0;
+		// Прозора рослина над міткою лишається лише там, де перед міткою стоїть корпус, стіна чи уламок; листя в глибині — не перешкода.
+		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * ((units_on && hull_at(behind.xz)) ? step(behind.y, h + MARK_ON_GROUND) : 1.0);
 #else
-		float on_ground = step(behind.y, h + MARK_ON_GROUND);
+		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * step(behind.y, h + MARK_ON_GROUND);
 #endif
-		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * on_ground;
 	}
 #elif defined(VEG_OPAQUE_CUT)
 	// Без MSAA (VegetationLayer.set_cheap_light): край — відсікання за порогом, без alpha-to-coverage. Наприкінці

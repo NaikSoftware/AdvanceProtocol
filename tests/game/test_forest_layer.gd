@@ -580,8 +580,8 @@ func test_same_light_state_leaves_the_shaders_alone() -> void:
 		(e[0] as Shader).changed.disconnect(on_changed)
 
 
-## Без MSAA звичайні крони лежать у глибині кадру, тож копія розчинення відрізняє корпус від листя клітинкою юніта
-## (`unit_at` у світовій точці глибини); з MSAA й у Compatibility лишається чисте порівняння глибин.
+## Без MSAA звичайні крони лежать у глибині кадру, тож копія розчинення відрізняє корпус від листя маскою клітинок
+## (`hull_at` у світовій точці глибини); з MSAA й у Compatibility текст шейдера — той самий, що був, без жодної добавки.
 func test_fade_copy_tells_hulls_from_foliage_only_on_the_opaque_cut_path() -> void:
 	var f := _ring_layer()
 	var color_shader: Shader = (f._fade_color.values()[0] as ShaderMaterial).shader
@@ -589,9 +589,21 @@ func test_fade_copy_tells_hulls_from_foliage_only_on_the_opaque_cut_path() -> vo
 	for e: Array in f._light_codes:
 		if e[0] == color_shader:
 			code = e[1]
-	assert_true(code.contains("mark_clear("), "передумова: код копії розчинення")
+	assert_true(code.contains("float above_mark = above * mark_clear("), "передумова: код копії розчинення")
 	var full: String = ForestLayer.opaque_cut(code)
 	var engine: String = ForestLayer.without_cheap_light(code)
-	assert_true(engine.contains("#define MARK_HULL_ANY\n"), "з MSAA: будь-що ближче за мітку закриває її")
-	assert_false(full.contains("#define MARK_HULL_ANY"), "без MSAA: прапорець знято")
-	assert_true(full.contains("unit_at((inv_view * vec4(o.xyz / o.w, 1.0)).xz)"), "і корпус — це те, що над клітинкою юніта")
+	assert_eq(engine, code.replace(", ambient_light_disabled, shadows_disabled", "").replace("\tEMISSION += ALBEDO * foliage_ambient;\n", ""), "з MSAA: лише світло рушія, жодної іншої різниці")
+	assert_false(engine.contains("hull_at"), "з MSAA корпус — будь-що ближче за мітку")
+	assert_true(full.contains("float above_mark = above * mark_hull_clear("), "без MSAA: корпус — над клітинкою маски")
+	assert_true(full.contains("texelFetch(unit_cells, q, 0).g > 0.5"), "маска — канал G")
+
+
+## Маска корпусів: юніти без мін, будівлі й уламки в G; R лишається тим, що було (юніти й міни розчиняють крони).
+func test_hull_mask_excludes_mines_and_adds_solids() -> void:
+	var f := _ring_layer()
+	f.set_reveal_cells([Vector2i(1, 1), Vector2i(2, 2)] as Array[Vector2i], [Vector2i(2, 2)] as Array[Vector2i])
+	f.set_solid_cells([Vector2i(3, 1)] as Array[Vector2i])
+	var img: Image = f._unit_img
+	assert_eq(img.get_pixelv(Vector2i(1, 1)), Color(1, 1, 0), "юніт: розчиняє й закриває")
+	assert_eq(img.get_pixelv(Vector2i(2, 2)), Color(1, 0, 0), "міна: розчиняє, корпусу нема")
+	assert_eq(img.get_pixelv(Vector2i(3, 1)), Color(0, 1, 0), "будівля чи уламок: лише закриває")

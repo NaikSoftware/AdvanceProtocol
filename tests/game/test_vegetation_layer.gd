@@ -586,9 +586,31 @@ func test_apply_msaa_switches_plant_light() -> void:
 	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "з MSAA — рушій")
 
 
-## Без MSAA глибина кадру містить звичайне листя: прозорий прохід розчинення бере тоді корпус лише над клітинкою юніта.
+## Без MSAA глибина кадру містить звичайне листя: прозорий прохід розчинення бере тоді корпус лише над клітинкою маски.
 func test_opaque_cut_marks_the_fade_pass_too() -> void:
 	var fade: String = FileAccess.get_file_as_string("res://assets/props/vegetation/veg_fade.gdshader")
-	assert_false(VegetationLayer.opaque_cut(fade).is_empty())
 	assert_true(VegetationLayer.opaque_cut(fade).contains("#define VEG_OPAQUE_CUT\n"))
 	assert_false(VegetationLayer.without_cheap_light(fade).contains("VEG_OPAQUE_CUT"))
+
+
+## Холодний старт без MSAA: шейдер файлу реєструється «ще не застосованим», і `_sync_light` ставить варіант з відсіканням
+## (раніше стан 1 збігався з бажаним, і розчинена рослина лишалась без VEG_OPAQUE_CUT, поки хтось не перемкне MSAA).
+func test_cold_start_gives_the_fade_shader_its_opaque_cut() -> void:
+	var path: String = "res://assets/props/vegetation/veg_fade.gdshader"
+	var saved: Array[Array] = VegetationLayer._light_shaders.duplicate()
+	var on: bool = VegetationLayer._cheap_on
+	var possible: bool = VegetationLayer._cheap_possible
+	var sh: Shader = load(path)
+	var before_code: String = sh.code
+	var file_code: String = FileAccess.get_file_as_string(path)
+	VegetationLayer._light_shaders = [] as Array[Array]
+	VegetationLayer._cheap_on = true
+	VegetationLayer._cheap_possible = true
+	sh.code = file_code
+	var got: Shader = VegetationLayer._file_shader(path)
+	var code: String = got.code
+	VegetationLayer._light_shaders = saved
+	VegetationLayer._cheap_on = on
+	VegetationLayer._cheap_possible = possible
+	sh.code = before_code
+	assert_true(code.contains("#define VEG_OPAQUE_CUT"), "холодний старт без MSAA: відсікання на місці")

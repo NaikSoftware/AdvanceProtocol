@@ -1286,7 +1286,7 @@ func _on_unit_appeared(unit_id: int, pos: Vector2i, facing: int) -> void:
 	_on_unit_vanished(unit_id)
 	_add_unit_view(shown)
 	_shown_cells.append(pos)
-	_board_view.set_reveal_cells(_shown_cells)
+	_board_view.set_reveal_cells(_shown_cells, false, _mine_layer.cells())
 
 
 func _on_unit_vanished(unit_id: int) -> void:
@@ -1307,7 +1307,7 @@ func _sync_replay_views(on_screen: Dictionary) -> void:
 	for id: int in _unit_views:
 		_shown_cells.append(_state().get_unit(id).pos)
 	_shown_cells.append_array(_mine_layer.cells())
-	_board_view.set_reveal_cells(_shown_cells)
+	_board_view.set_reveal_cells(_shown_cells, false, _mine_layer.cells())
 
 
 ## Міст змінився. На повторі на копію дошки лягає лише ця переправа (§3.5): стан такту вже несе й
@@ -1480,7 +1480,7 @@ func _rebuild_units_for_active_player(instant: bool = false, drawn: Dictionary =
 	_shown_cells.append_array(_mine_layer.cells())
 	# HUD ставить плити за екранними прямокутниками саме цих вузлів (§3.5: лише видимі гравцеві).
 	_hud.units_changed()
-	_board_view.set_reveal_cells(_shown_cells, instant)
+	_board_view.set_reveal_cells(_shown_cells, instant, _mine_layer.cells())
 	var crushed: Array[Vector2i] = []
 	for pos: Vector2i in _crushed_truth:
 		if state.vision[_viewer()].is_seen(pos):
@@ -1513,7 +1513,7 @@ func _on_unit_found(unit_id: int) -> void:
 		return
 	_add_unit_view(unit)
 	_shown_cells.append(unit.pos)
-	_board_view.set_reveal_cells(_shown_cells)
+	_board_view.set_reveal_cells(_shown_cells, false, _mine_layer.cells())
 
 
 ## §3.5: уламки, вогонь і дим — лише над розвіданим (`seen`) гравцем, що сідає.
@@ -1524,6 +1524,7 @@ func _rebuild_wrecks() -> void:
 	_shown_viewer = _viewer()
 	_event_player.viewer = _shown_viewer
 	_wreck_layer.rebuild(_state(), _shown_viewer)
+	_board_view.set_wreck_cells(_wreck_layer.cells())
 	# Плями — за загиблими показаного стану (на повторі — його початку): відділення, що на повторі ще
 	# стоїть, плями під собою не має, а пляма вигорілих уламків лишається.
 	_scars.reset_scorches()
@@ -1549,6 +1550,7 @@ func _on_wreck_left(pos: Vector2i, type_id: int, facing: int, owner: int) -> voi
 		_scars.stamp_scorch(pos)
 	if _state().vision[_shown_viewer].is_seen(pos):
 		_wreck_layer.add(pos, type_id, 1.0, facing, UnitSilhouettes.set_of(owner))
+		_board_view.set_wreck_cells(_wreck_layer.cells())
 
 
 ## Бійці лягають там, де відділення стояло, у мить влучання; події не фільтровані за гравцем (§6),
@@ -1591,6 +1593,7 @@ func _no_scorch(pos: Vector2i) -> bool:
 ## Прибрати показане — нічого не розкриває. Решту на гейті перемалює _rebuild_wrecks().
 func _on_wreck_removed(pos: Vector2i, _reason: int) -> void:
 	_wreck_layer.remove(pos)
+	_board_view.set_wreck_cells(_wreck_layer.cells())
 
 
 ## Перше вбивство не сміє застигати на компіляції шейдерів ефектів: малюємо кожен раз,

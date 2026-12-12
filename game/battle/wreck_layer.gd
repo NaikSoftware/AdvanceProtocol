@@ -1482,6 +1482,13 @@ func column_lean() -> Vector3:
 	return v if v is Vector3 else Vector3.ZERO
 
 
+## Клітинки з уламками.
+func cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	out.assign(_entries.keys())
+	return out
+
+
 func wreck_count() -> int:
 	return _entries.size()
 

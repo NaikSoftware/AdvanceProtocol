@@ -413,7 +413,7 @@ func test_faded_crowns_draw_the_marks() -> void:
 		assert_ne(m.get_shader_parameter("contour_on"), true, "контури — ні")
 		assert_true([null, 0].has(m.get_shader_parameter("ring_count")), "кільця — ні")
 		assert_true(m.shader.code.contains("(!shadow_pass && marks_on && (CAMERA_VISIBLE_LAYERS"), "розчинена крона — лише мітки")
-		assert_true(m.shader.code.contains("float above_mark = above * mark_clear("), "юніта між кроною й міткою видно з глибини кадру")
+		assert_true(m.shader.code.contains("float above_mark = above * mark_clear(") or m.shader.code.contains("float above_mark = above * mark_hull_clear("), "юніта між кроною й міткою видно з глибини кадру")
 		assert_false(m.shader.code.contains("above_mark = 0.0;"), "а не з наближення циліндром")
 	view.draw_marks([] as Array[Dictionary])
 	for m: ShaderMaterial in forest._fade_color.values():
@@ -439,9 +439,8 @@ func test_faded_plants_clear_the_marks() -> void:
 	view.draw_marks([] as Array[Dictionary])
 	assert_false(mat.get_shader_parameter("marks_on"))
 	var body: String = FileAccess.get_file_as_string("res://assets/props/vegetation/veg_body.gdshaderinc")
-	assert_true(body.contains("ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * on_ground;"), "за рослиною корпус чи стіна — мітки там не видно")
-	assert_true(body.contains("float on_ground = step(behind.y, h + MARK_ON_GROUND);"), "з MSAA — за глибиною кадру")
-	assert_true(body.contains("(units_on && unit_at(behind.xz)) ? step(behind.y, h + MARK_ON_GROUND) : 1.0;"), "без MSAA корпус — лише над клітинкою юніта")
+	assert_true(body.contains("ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * step(behind.y, h + MARK_ON_GROUND);"), "за рослиною корпус чи стіна — мітки там не видно")
+	assert_true(body.contains("((units_on && hull_at(behind.xz)) ? step(behind.y, h + MARK_ON_GROUND) : 1.0);"), "без MSAA корпус — лише над клітинкою маски")
 	assert_true(body.contains("vec2 g = mix(eye.xz, behind.xz, (eye.y - h - mark_lift) / max(eye.y - behind.y, 1e-4));"), "мітка — на висоті, на яку її кладе дошка")
 	assert_true(body.contains("return max(textureLod(height_map, ((g - height_origin) * height_samples + 0.5) / hs, 0.0).r, water_level);"), "ґрунт, як у крони, не нижче за воду")
 
