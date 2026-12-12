@@ -187,7 +187,6 @@ func _shader_state(state: String) -> void:
 func _measure() -> void:
 	await _open("river", 12.0, false)
 	await get_tree().create_timer(10.0).timeout
-	_collect()
 	var rounds: int = ROUNDS
 	var variants: PackedStringArray = []
 	for a: String in _args():
@@ -199,6 +198,8 @@ func _measure() -> void:
 		get_tree().root.scaling_3d_scale = set[1]
 		get_tree().root.msaa_3d = set[2]
 		_bv.apply_msaa(set[2])
+		# «Як зараз» — код після apply_msaa: з MSAA на старті бою шейдери стоять зі світлом рушія, і «new» = «old».
+		_collect()
 		for r in rounds:
 			for name: String in set[3]:
 				if not variants.is_empty() and not name in variants:
