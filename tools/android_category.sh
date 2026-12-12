@@ -4,7 +4,8 @@
 # Чому: Godot за замовчуванням експортує категорію «Game» (android:isGame="true"), а Android 15+ на телефонах
 # із ro.surface_flinger.game_default_frame_rate_override=60 тримає такі застосунки на 60 Гц навіть на екрані 120 Гц
 # (dumpsys SurfaceFlinger: GameFrameRateOverrides {uid, 0 60}). Без категорії гри кадр доходить до 120 Гц.
-# Категорію враховує лише чиста установка: після `install -r` поверх APK із «Game» телефон лишає 60 Гц, тож
+# НЕ викликається збіркою: власник вирішив лишити 60 Гц (тримати стабільні 60 кадрів). Запускати вручну або
+# NONGAME=1 tools/device_hz.sh. Категорію враховує лише чиста установка: після `install -r` поверх APK із «Game» телефон лишає 60 Гц, тож
 # для перевірки спершу `adb uninstall`. Пресет не Android — нічого не робить.
 set -euo pipefail
 cd "$(dirname "$0")/.."

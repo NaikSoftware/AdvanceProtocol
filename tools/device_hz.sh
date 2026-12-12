@@ -3,7 +3,8 @@
 # телефон, і поки сцена крутить рух, раз на 2 с знімає dumpsys display/SurfaceFlinger у build/hz_<тег>.dump.
 # Телефон не розблоковуємо: якщо заблокований чи зайнятий — чекаємо на лаунчер.
 # PSET="display/window/..=значення;.." — рядки під [display] у project.godot на час збирання;
-# GAME=1 — контроль: категорія «Game» (2) замість «Undefined» (tools/android_category.sh), на 60 Гц-телефоні це 60 Гц.
+# NONGAME=1 — категорія застосунку «Undefined» замість «Game» (tools/android_category.sh): так телефон із
+# game_default_frame_rate_override=60 дає 120 Гц. Типово лишається «Game», як у грі: власник вирішив тримати 60 Гц.
 # SKIP_BUILD=1 — без збирання. Імпорт Godot під час logcat не запускати.
 set -u
 cd "$(dirname "$0")/.."
@@ -23,9 +24,8 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 	IFS=';' read -ra KV <<< "${PSET:-}"
 	for kv in "${KV[@]}"; do [ -n "$kv" ] && sed -i "/^\[display\]/a ${kv#display/}" project.godot; done
 	git commit -q -m "tmp: hz scene" project.godot
-	tools/android_category.sh Android || exit 1
 	cp export_presets.cfg build/export_presets.bak
-	[ -z "${GAME:-}" ] || sed -i 's#^package/app_category=.*#package/app_category=2#' export_presets.cfg
+	[ -z "${NONGAME:-}" ] || tools/android_category.sh Android || exit 1
 	mkdir -p build
 	"$GODOT" --headless --path . --import >/dev/null 2>&1
 	git checkout -q -- project.godot 2>/dev/null

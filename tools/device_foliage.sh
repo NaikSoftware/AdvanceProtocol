@@ -39,7 +39,7 @@ for i in $(seq 1 60); do
 done
 adb -s $S shell mkdir -p $DIR
 adb -s $S shell rm -f $DIR/*.png
-if [ -n "$ARGS" ]; then adb -s $S shell "echo '$ARGS' > $DIR/fl_args.txt"; else adb -s $S shell rm -f $DIR/fl_args.txt; fi
+if [ -n "$ARGS" ]; then adb -s $S shell "echo '$ARGS' > $DIR/fl_args.txt; chmod 666 $DIR/fl_args.txt"; else adb -s $S shell rm -f $DIR/fl_args.txt; fi
 adb -s $S logcat -G 16M
 adb -s $S logcat -c
 adb -s $S shell am start -n $PKG/com.godot.game.GodotAppLauncher >/dev/null

@@ -32,8 +32,4 @@ for m in maps/*.tres; do
 	diff "$TMP/live.hash" "$TMP/ship.hash" || { echo "export.sh: запечене $name будує іншу дошку" >&2; exit 1; }
 done
 git checkout -q -- project.godot
-# Android: категорія застосунку не «Game», інакше Android 15+ тримає його на 60 Гц (tools/android_category.sh).
-if grep -q '^platform="Android"$' export_presets.cfg 2>/dev/null; then
-	tools/android_category.sh "$1" 2>/dev/null || true
-fi
 "$GODOT_BIN" --headless --path . --export-release "$1" "$2"
