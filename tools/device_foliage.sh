@@ -5,7 +5,7 @@
 # SKIP_BUILD=1 — без збирання (APK уже стоїть).
 set -u
 cd "$(dirname "$0")/.."
-export GODOT="${GODOT:-$HOME/.local/opt/godot/Godot_v4.7.2-stable_linux.x86_64}"
+export GODOT="${GODOT:-$HOME/.local/opt/godot-4.8/Godot_v4.8-stable_linux.x86_64}"
 S=${PHONE:-62070DLCQ000HR}
 TAG=$1
 ARGS=${2:-}
@@ -13,12 +13,22 @@ PKG=org.advanceprotocol.probe
 DIR=/sdcard/Android/data/$PKG/files
 GPU=/sys/class/devfreq/34f00000.gpu0
 if [ -z "${SKIP_BUILD:-}" ]; then
+	# Збирання підміняє головну сцену в project.godot на тимчасовій гілці: чужі незакомічені зміни там
+	# загубилися б, тож без чистого project.godot не починаємо, а вихід у будь-якому разі вертає гілку.
+	if ! git diff --quiet -- project.godot || ! git diff --cached --quiet -- project.godot; then
+		echo "project.godot має незакомічені зміни: закоміть або скиньте їх перед збиранням"; exit 1
+	fi
 	BR=$(git rev-parse --abbrev-ref HEAD)
+	restore() {
+		git checkout -q "$BR" 2>/dev/null
+		git branch -q -D tmp/fol-run 2>/dev/null
+	}
+	trap restore EXIT
 	git checkout -q -b tmp/fol-run || exit 1
 	sed -i 's#^run/main_scene=.*#run/main_scene="res://tools/device_foliage.tscn"#' project.godot
 	git commit -q -m "tmp: foliage scene" project.godot
 	tools/export.sh Android build/fol.apk > build/export.log 2>&1; rc=$?
-	git checkout -q "$BR"; git branch -q -D tmp/fol-run
+	restore; trap - EXIT
 	[ $rc -eq 0 ] || { echo "export failed"; tail -5 build/export.log; exit 1; }
 	adb -s $S install -r build/fol.apk >/dev/null 2>&1 || { echo install failed; exit 1; }
 fi

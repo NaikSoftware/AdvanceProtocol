@@ -144,8 +144,10 @@ static var _batch_shaders: Dictionary = {}
 ## Шейдери рослини, чий код міняє set_cheap_light: [Shader, код «як у файлі» (з дешевим світлом), ключ, що зараз
 ## стоїть: 0 — світло рушія, 1 — дешеве]. Спільні для всіх дощок: ресурс один, а перемикач — стан процесу.
 static var _light_shaders: Array[Array] = []
-static var _cheap_on: bool = true
-static var _cheap_possible: bool = true
+## Початковий стан — з рендерера й MSAA кореня (як у ForestLayer): без цього перша дошка на ПК з MSAA чи в
+## Compatibility компілює дешеві шейдери, а BoardView.apply_msaa одразу їх перекомпільовує.
+static var _cheap_on: bool = _msaa_is_off()
+static var _cheap_possible: bool = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 static var _surface_arrays: Dictionary = {}
 ## Для кожної рослини з `placements`: батч, у якому вона зліпилась, і номер у ньому (−1 — не малюється).
 var _slot_batch: Array[FoliageBatch] = []
@@ -1128,6 +1130,11 @@ static func without_cheap_light(code: String) -> String:
 	return _replace(code, [
 			[", ambient_light_disabled, shadows_disabled", ""],
 			["#define VEG_CHEAP_LIGHT\n", ""]])
+
+
+static func _msaa_is_off() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree == null or tree.root.msaa_3d == Viewport.MSAA_DISABLED
 
 
 static func _wanted() -> bool:
