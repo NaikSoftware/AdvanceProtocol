@@ -1190,7 +1190,7 @@ static func without_cheap_light(code: String) -> String:
 			["\tEMISSION += ALBEDO * foliage_ambient;\n", ""]])
 
 
-## Розсіяне світло й тіні рушія крона вимикає лише на Mobile (де вони коштують 5–7 і 4–5 мс на Pixel). У Compatibility
+## Розсіяне світло й тіні рушія крона вимикає лише на Mobile (де тінь коштує ≈5 мс на Pixel, розсіяне світло ≈2,5 мс). У Compatibility
 ## (запасний шлях старих телефонів) рушій рахує розсіяне світло інакше — не сталим кольором, і жоден множник
 ## не збігся з ним у кадрі (розбіжність до 50 рівнів), тож там шейдер лишається з розсіяним світлом і тінями рушія.
 static func engine_light(code: String, renderer: String) -> String:
