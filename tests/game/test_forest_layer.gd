@@ -544,9 +544,12 @@ func test_same_light_state_leaves_the_shaders_alone() -> void:
 	var layer := _layer(&"summer")
 	layer.set_cheap_light(false)
 	var changes: Array[int] = [0]
+	var on_changed := func() -> void: changes[0] += 1
 	for e: Array in layer._light_codes:
-		(e[0] as Shader).changed.connect(func() -> void: changes[0] += 1)
+		(e[0] as Shader).changed.connect(on_changed)
 	layer.set_cheap_light(false)
 	assert_eq(changes[0], 0, "той самий стан — без перекомпіляції")
 	layer.set_cheap_light(true)
 	assert_eq(changes[0], 3, "інший стан міняє всі три шейдери")
+	for e: Array in layer._light_codes:
+		(e[0] as Shader).changed.disconnect(on_changed)

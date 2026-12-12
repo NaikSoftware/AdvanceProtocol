@@ -546,12 +546,16 @@ func test_same_plant_light_state_leaves_the_shaders_alone() -> void:
 	VegetationLayer.set_cheap_light(false, "mobile")
 	var shaders: Array[Shader] = [VegetationLayer._batch_shader(&"plant")]
 	var changes: Array[int] = [0]
+	# Шейдер статичний і живе до виходу: лямбда без відʼєднання лишає сигнал на мертвий стан.
+	var on_changed := func() -> void: changes[0] += 1
 	for sh: Shader in shaders:
-		sh.changed.connect(func() -> void: changes[0] += 1)
+		sh.changed.connect(on_changed)
 	VegetationLayer.set_cheap_light(false, "mobile")
 	assert_eq(changes[0], 0, "той самий стан — без перекомпіляції")
 	VegetationLayer.set_cheap_light(true, "mobile")
 	assert_eq(changes[0], 1, "інший стан міняє шейдер")
+	for sh: Shader in shaders:
+		sh.changed.disconnect(on_changed)
 
 
 func test_apply_msaa_switches_plant_light() -> void:
