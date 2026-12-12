@@ -94,6 +94,65 @@ func test_load_without_file_keeps_defaults() -> void:
 	assert_eq(s.preset(), SettingsScript.Preset.HIGH)
 
 
+## Телефон без збережених налаштувань: 60 % роздільності й без MSAA (так бій тримає кадр), решта —
+## як на ПК. Типові значення ставить сервіс до читання файлу, тож файл гравця їх перекриває.
+func test_phone_without_file_defaults_to_60_percent_and_no_msaa() -> void:
+	var s: Node = autofree(SettingsScript.new())
+	s.is_mobile = true
+	s.apply_device_defaults()
+	s.load(_test_path)
+	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
+	assert_eq(s.shadows, SettingsScript.Shadows.HIGH)
+	assert_eq(s.fps_cap, 120)
+	var g: Dictionary = s.graphics()
+	assert_eq(g["scaling_3d_scale"], 0.6)
+	assert_eq(g["msaa_3d"], Viewport.MSAA_DISABLED)
+
+
+func test_phone_saved_settings_are_not_overridden() -> void:
+	var a: Node = autofree(SettingsScript.new())
+	a.render_scale = 1.0
+	a.msaa = SettingsScript.Msaa.X4
+	a.save(_test_path)
+	var s: Node = autofree(SettingsScript.new())
+	s.is_mobile = true
+	s.apply_device_defaults()
+	s.load(_test_path)
+	assert_eq(s.render_scale, 1.0)
+	assert_eq(s.msaa, SettingsScript.Msaa.X4)
+
+
+func test_phone_partial_file_keeps_phone_default_for_missing_keys() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("graphics", "fps_cap", 60)
+	cfg.save(_test_path)
+	var s: Node = autofree(SettingsScript.new())
+	s.is_mobile = true
+	s.apply_device_defaults()
+	s.load(_test_path)
+	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
+	assert_eq(s.fps_cap, 60)
+
+
+func test_desktop_defaults_stay_full_resolution_with_msaa() -> void:
+	var s: Node = autofree(SettingsScript.new())
+	s.is_mobile = false
+	s.apply_device_defaults()
+	assert_eq(s.render_scale, 1.0)
+	assert_eq(s.msaa, SettingsScript.Msaa.X2)
+
+
+func test_sixty_percent_is_a_render_scale_option() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("graphics", "render_scale", 0.6)
+	cfg.save(_test_path)
+	var s: Node = autofree(SettingsScript.new())
+	s.load(_test_path)
+	assert_eq(s.render_scale, 0.6)
+
+
 func test_load_applies_locale_to_translation_server() -> void:
 	var a: Node = autofree(SettingsScript.new())
 	a.locale = "en"
@@ -109,7 +168,7 @@ func test_load_applies_locale_to_translation_server() -> void:
 func test_load_clamps_out_of_range_values() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music_volume", 7.0)
-	cfg.set_value("graphics", "render_scale", 0.6)
+	cfg.set_value("graphics", "render_scale", 0.7)
 	cfg.set_value("graphics", "msaa", 9)
 	cfg.set_value("graphics", "shadows", 0)
 	cfg.set_value("graphics", "fps_cap", 75)
@@ -120,7 +179,7 @@ func test_load_clamps_out_of_range_values() -> void:
 
 	assert_eq(s.music_volume, 1.0)
 	# Значення поза списком — найближче зі списку, а не довільне число.
-	assert_eq(s.render_scale, 0.5)
+	assert_eq(s.render_scale, 0.75)
 	assert_eq(s.msaa, SettingsScript.Msaa.X4)
 	# Збережені колись «тіні вимкнено» (0) стають простими: тіні юнітів є завжди (§8).
 	assert_eq(s.shadows, SettingsScript.Shadows.LOW)

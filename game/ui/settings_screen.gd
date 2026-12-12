@@ -28,7 +28,7 @@ const TWO_COLUMNS_MIN_WIDTH: float = 1180.0
 
 ## [ключ, підпис, підписи кнопок]; підписи без ключа перекладу — числа.
 const _CHOICE_ROWS: Array[Array] = [
-	[&"render_scale", "settings_render_scale", ["settings_scale_50", "settings_scale_75", "settings_scale_100"]],
+	[&"render_scale", "settings_render_scale", ["settings_scale_50", "settings_scale_60", "settings_scale_75", "settings_scale_100"]],
 	[&"msaa", "settings_msaa", ["settings_off", "settings_msaa_2x", "settings_msaa_4x"]],
 	[&"shadows", "settings_shadows", ["settings_shadows_low", "settings_shadows_high"]],
 	[&"fps_cap", "settings_fps_cap", ["60", "90", "120"]],

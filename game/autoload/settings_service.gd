@@ -17,7 +17,12 @@ enum Shadows { LOW = 1, HIGH = 2 }
 enum Preset { CUSTOM = -1, LOW, MEDIUM, HIGH }
 
 ## Роздільність 3D (частка екрана). На телефоні 0.75 економить ~35 % часу GPU бою, 0.5 — ~60 %.
-const RENDER_SCALES: Array[float] = [0.5, 0.75, 1.0]
+## 0.6 — типове на телефоні (PHONE_RENDER_SCALE), тому воно мусить бути в списку: екран налаштувань
+## показує вибране через find().
+const RENDER_SCALES: Array[float] = [0.5, 0.6, 0.75, 1.0]
+## Типове на телефоні, коли гравець ще нічого не зберігав: 60 % роздільності й без MSAA тримають
+## кадр бою; на ПК типові значення лишаються повними.
+const PHONE_RENDER_SCALE: float = 0.6
 const FPS_CAPS: Array[int] = [60, 90, 120]
 ## Якість м'якого фільтра тіні не міняємо: її зміна наживо коштувала на телефоні +78 мс на кадр.
 ## Повні тіні (HIGH) — атлас, який проєкт уже дає цьому пристрою, прості (LOW) — удвічі менший.
@@ -41,6 +46,8 @@ var sfx_volume: float = 0.9
 
 var render_scale: float = 1.0
 var msaa: int = Msaa.X2
+## Телефон чи планшет (Android/iOS): лише від цього залежать типові значення графіки. Тести підміняють.
+var is_mobile: bool = OS.has_feature("mobile")
 var shadows: int = Shadows.HIGH
 ## Типово найвища частота: на 120-герцових екранах бій плавний; у спокої кадри однаково
 ## скидає низькопроцесорний режим.
@@ -62,8 +69,17 @@ var _fps_counter: CanvasLayer = null
 func _ready() -> void:
 	# Немає файлу — лишається мова, з якою стартував двигун, а не жорсткий "uk".
 	locale = TranslationServer.get_locale().substr(0, 2)
+	# Типові — до читання файлу: збережене гравцем перекриває їх, а відсутні ключі лишаються типовими.
+	apply_device_defaults()
 	self.load()  # голе load() — глобальна функція двигуна
 	apply_graphics()
+
+
+## Типові значення графіки цього пристрою. На телефоні — 60 % роздільності без MSAA.
+func apply_device_defaults() -> void:
+	if is_mobile:
+		render_scale = PHONE_RENDER_SCALE
+		msaa = Msaa.OFF
 
 
 func save(path: String = "") -> Error:

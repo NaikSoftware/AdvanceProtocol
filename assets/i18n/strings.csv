@@ -89,6 +89,7 @@ settings_quality_medium,Середня,Medium
 settings_quality_high,Висока,High
 settings_render_scale,Роздільність 3D,3D resolution
 settings_scale_50,50 %,50%
+settings_scale_60,60 %,60%
 settings_scale_75,75 %,75%
 settings_scale_100,100 %,100%
 settings_msaa,Згладжування,Anti-aliasing
