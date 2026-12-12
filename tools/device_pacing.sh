@@ -26,6 +26,9 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 	trap restore EXIT
 	git checkout -q -b tmp/pac-run || exit 1
 	sed -i 's#^run/main_scene=.*#run/main_scene="res://tools/device_pacing.tscn"#' project.godot
+	# PSET="display/window/..=значення;.." — рядки під [display] на час збирання (напр. режим Swappy).
+	IFS=';' read -ra KV <<< "${PSET:-}"
+	for kv in "${KV[@]}"; do [ -n "$kv" ] && sed -i "/^\[display\]/a ${kv#display/}" project.godot; done
 	git commit -q -m "tmp: pacing scene" project.godot
 	tools/export.sh Android build/pac.apk > build/export.log 2>&1; rc=$?
 	restore; trap - EXIT
