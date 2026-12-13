@@ -112,6 +112,12 @@ def build(Graph, materials_mod, log):
     line = g.mul(g.sat(g.div(g.sub(shallow, 0.80), 0.12)), g.add(0.35, g.mul(noise, 0.65)))
     body = g.lerp(g.vector("SurfaceColor", (0.052, 0.055, 0.045), "Water"),
                   g.vector("ShallowColor", (0.085, 0.074, 0.050), "Shore"), g.mul(shallow, g.add(0.75, g.mul(noise, 0.25))))
+    # Under a uniform overcast sky a tilted normal reflects the same grey, so the flowing swell
+    # alone left open water flat and frozen (z12 MP4: 0.07 grey levels of change in 4 s). The
+    # same advected swell also tints the turbid body +-FlowTone, so the water visibly runs.
+    tone = materials_mod.custom(g, "FlowTone", "return 1.0 + K * (F.x * 0.6 + F.y * 0.8);", "CMOT_FLOAT1",
+                                [("F", flow), ("K", g.scalar("FlowTone", 1.6, "Water"))], x=-300)
+    body = g.mul(body, tone)
     g.out(g.lerp(body, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore"))),
           "MP_BASE_COLOR")
     g.out(g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line),
