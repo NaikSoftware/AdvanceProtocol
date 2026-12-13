@@ -41,7 +41,7 @@
   "tree": 922
  },
  "props_missing": {},
- "haze_volumes": 30,
+ "haze_volumes": 34,
  "cameras": [
   "centre_bridge_z6",
   "centre_bridge_z12",
