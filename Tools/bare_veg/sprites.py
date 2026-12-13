@@ -157,8 +157,8 @@ def _lobes(rng, k, lo, hi):
 
 
 def fan(kind, seed, w=128, h=256, gain=1.0, crown=False):
-    """One stem group from the side: 5-8 stems from a narrow base, branching up into a vase with a
-    ragged dome top, packed in the middle and sparse at the rim."""
+    """Stems from the side: 3-4 groups of 2-3 stems from a narrow base, branching up into a vase
+    with a ragged top, each group in its own lane with a gap to the next."""
     rng = random.Random("fan|%s|%d" % (kind, seed))
     W, H = w * SS, h * SS
     cv = _Canvas(W, H)
@@ -168,20 +168,22 @@ def fan(kind, seed, w=128, h=256, gain=1.0, crown=False):
     # read as a mushroom cap from the game camera.
     top = _lobes(rng, 13, 0.72, 0.98)
 
+    def half_w(yf):
+        """Envelope half-width (fraction of the half sprite) at height yf."""
+        if crown:
+            # Tree limb: full width from a fifth of the height, rounded at the top as well, so
+            # fans rooted on a trunk build an ovoid crown, not an umbrella.
+            return (0.3 + 0.7 * min(1.0, yf / 0.22) ** 0.6) * (1.0 - 0.35 * max(0.0, yf - 0.65) / 0.35)
+        # Vase: narrow at the base, full width from about half-height.
+        return 0.3 + 0.7 * min(1.0, yf / 0.45) ** 0.7
+
     def inside(p, r):
         xn = (p[0] - cx) / (W * 0.48)           # -1..1
         yf = (by - p[1]) / H                    # 0 at the base, 1 at the top edge
         if abs(xn) > 0.98:
             return False
-        # Vase: narrow at the base, full width from about half-height.
-        if crown:
-            # Tree limb: full width from a fifth of the height, rounded at the top as well, so
-            # fans rooted on a trunk build an ovoid crown, not an umbrella.
-            half = (0.3 + 0.7 * min(1.0, yf / 0.22) ** 0.6) * (1.0 - 0.35 * max(0.0, yf - 0.65) / 0.35)
-        else:
-            half = 0.3 + 0.7 * min(1.0, yf / 0.45) ** 0.7
         ceil = top((xn + 1) / 2) * (1.0 - 0.3 * xn * xn)
-        return abs(xn) < half * r.uniform(0.8, 1.0) and yf < ceil * r.uniform(0.66, 1.0)
+        return abs(xn) < half_w(yf) * r.uniform(0.8, 1.0) and yf < ceil * r.uniform(0.66, 1.0)
 
     def colour(p, level):
         # Base colour low and on thick stems, tip colour on the fine outer twigs.
@@ -198,6 +200,22 @@ def fan(kind, seed, w=128, h=256, gain=1.0, crown=False):
 
     cov = np.asarray(cv.cov, np.float32) / 255.0
     col = np.asarray(cv.col, np.float32) / 255.0
+    # Gaps between twig groups, fanning up from the root to the rim, with ragged edges: without
+    # them the mipped card is one solid lollipop and each card reads as a plate at zoom 6; with
+    # them it breaks into tufts like the reed streaks.
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    yf = (by - yy) / H
+    hw = np.vectorize(half_w)(np.linspace(1.0, 0.0, H, dtype=np.float32))[:, None]
+    u = (xx - cx) / (W * 0.48) / np.maximum(hw, 1e-3)
+    k = rng.choice((3, 3, 4))
+    wob = (_value_noise(rng, H, W, max(6, w // 10)) - 0.5) * 0.16
+    keep = np.ones((H, W), np.float32)
+    for g in range(1, k):
+        gc = -1.0 + 2.0 * g / k + rng.gauss(0, 0.06)
+        gw = rng.uniform(0.09, 0.13)
+        keep *= _smooth(gw * 0.6, gw, np.abs(u + wob - gc))
+    keep = 1.0 - (1.0 - keep) * _smooth(0.25, 0.5, yf)
+    cov = cov * keep
     # Local stroke density at ~3 output texels: where strokes pack, the gaps between them fill
     # (a mass), where they are sparse the twigs stay single (a ragged, see-through rim).
     dens = _blur(cov, SS * 3.0)
