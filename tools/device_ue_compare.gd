@@ -48,6 +48,11 @@ func _ready() -> void:
 	(_screen.get_node("UI") as CanvasLayer).visible = false
 	(_screen.get_node("ReplayLayer") as CanvasLayer).visible = false
 	_rig = _screen.get_node("%CameraRig")
+	if _sweep_arg():
+		await _sweep()
+		print("UE DONE")
+		get_tree().quit()
+		return
 	# Прогрів шейдерів і кешів на всіх видах без запису, щоб перший вид не ніс компіляцію.
 	for v: Array in VIEWS:
 		await _goto(v)
@@ -58,6 +63,49 @@ func _ready() -> void:
 	_write("cams.txt", _cams)
 	print("UE DONE")
 	get_tree().quit()
+
+
+func _sweep_arg() -> bool:
+	var path: String = SAVE_DIR + "/ue_args.txt"
+	return OS.get_name() == "Android" and FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains("--sweep")
+
+
+## Для відеозапису екрана: дотиковий пан зуму 12 по всій дошці (кутами й центром), камера веде палець до точки.
+func _sweep() -> void:
+	for v: Array in VIEWS:
+		await _goto(v)
+		await get_tree().create_timer(1.0, true, false, true).timeout
+	await _goto(["sweep", Vector2i(13, 10), 12.0])
+	var b: Board = MatchService.state.board
+	var m: float = 3.0
+	var pts: Array[Vector3] = []
+	for c: Vector2 in [Vector2(m, m), Vector2(b.width - 1 - m, m), Vector2(b.width - 1 - m, b.height - 1 - m), Vector2(m, b.height - 1 - m),
+			Vector2(b.width * 0.5, b.height * 0.5)]:
+		pts.append(Vector3(c.x, 0.0, c.y))
+	print("UE sweep START")
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var vis: Rect2 = get_viewport().get_visible_rect()
+	var centre: Vector2 = vis.size * 0.5
+	_send_touch(centre, true)
+	for p: Vector3 in pts:
+		var guard: float = 0.0
+		while guard < 8.0:
+			await get_tree().process_frame
+			var dt: float = 0.0166
+			guard += dt
+			var f: Vector3 = _rig.global_position
+			if Vector2(p.x - f.x, p.z - f.z).length() < 0.6:
+				break
+			var d: Vector2 = cam.unproject_position(2.0 * f - p) - centre
+			d = d.limit_length(PAN_PX_PER_S * 2.0 * dt)
+			var drag := InputEventScreenDrag.new()
+			drag.index = 0
+			drag.position = centre + d
+			drag.relative = d
+			drag.velocity = d / dt
+			Input.parse_input_event(drag)
+	_send_touch(centre, false)
+	print("UE sweep END")
 
 
 func _goto(v: Array) -> void:
