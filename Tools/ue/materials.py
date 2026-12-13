@@ -266,7 +266,61 @@ def world_uv(g, xy, tile_m):
 
 # --------------------------------------------------------------------------- landscape
 
+FIELD_LAYERS = {"Meadow": 1.0, "Ploughed": 1.0, "Hill": 1.0, "RiverBank": 0.8, "RoadAsphalt": 1.0, "RoadDirt": 1.0}
+GROUND_TEX = "/Game/Textures/Ground"
+# Layers drawn from a Godot macro texture of their own: (texture, repeat m, tint). Marsh: Godot's
+# tussock-and-moss macro at 8 m; the CC0 brown mud read as a black stain on the meadow.
+GODOT_LAYERS = {"Marsh": ("T_G_Marsh", 8.0, (0.9, 0.95, 0.62))}
+ROAD_FIELD = {"origin_cm": (-12000.0, -12000.0), "size_cm": (44000.0, 41000.0)}   # gen_ground_fields.py
+
+
+def custom(g, desc, code, otype, inputs, x=600):
+    """Custom HLSL node; inputs: list of (pin name, expression | float)."""
+    e = g.node(unreal.MaterialExpressionCustom, x, code=code, description=desc,
+               output_type=getattr(unreal.CustomMaterialOutputType, otype))
+    ins = []
+    for name, _ in inputs:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", name)
+        ins.append(ci)
+    e.set_editor_property("inputs", ins)
+    for name, src in inputs:
+        out = ""
+        if isinstance(src, tuple):
+            src, out = src
+        if isinstance(src, (int, float)):
+            src = g.const(src)
+        g.link(src, e, name, out)
+    return e
+
+
+def tex_object(g, name, path, x=-1000):
+    tex = unreal.load_asset(path)
+    if tex is None:
+        raise RuntimeError("missing texture %s (run ground_textures.py)" % path)
+    return g.node(unreal.MaterialExpressionTextureObjectParameter, x, parameter_name=name, texture=tex,
+                  group="Ground")
+
+
+def plain_tex(g, name, path, uv, x=-1000):
+    """Data texture sampled with its own sampler (clamp / nearest from the asset)."""
+    tex = unreal.load_asset(path)
+    if tex is None:
+        raise RuntimeError("missing texture %s (run ground_textures.py)" % path)
+    e = g.node(unreal.MaterialExpressionTextureSampleParameter2D, x, parameter_name=name, texture=tex,
+               group="Ground")
+    uu.set_props(e, {"sampler_source": unreal.SamplerSourceMode.SSM_FROM_TEXTURE_ASSET,
+                     "sampler_type": unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR}, log, name)
+    g.link(uv, e, ["UVs", "Coordinates"])
+    return e
+
+
 def build_landscape_material(tmap):
+    """Layers blend by height as before; the field-like layers (meadow, hill, bank, and the road
+    layers, which only carry the verge now) take Godot's meadow macro, and one pair of Custom
+    nodes then draws the ploughed fields, the roads with their junctions, and every puddle from
+    the baked road field (Tools/gen_ground_fields.py) - the way Godot's ground shader does."""
+    import ground_hlsl as gh
     spec = rc.load_landscape_spec()
     mat = new_material("M_RiverLandscape")
     g = Graph(mat)
@@ -281,7 +335,20 @@ def build_landscape_material(tmap):
     wp = g.node(unreal.MaterialExpressionWorldPosition, -1800)
     xy = g.mask(wp, r=True, g=True, x=-1600)
 
-    acc = {k: None for k in ("C", "N", "R", "AO", "H", "B", "P", "POR")}
+    # Godot's meadow (field_albedo_0/1, 12 m, hex-tiled, alpha = height) for every field layer.
+    field = custom(g, "FieldAlbedo", gh.FIELD_HLSL, "CMOT_FLOAT4", [
+        ("WP", xy), ("F0", tex_object(g, "Field0", GROUND_TEX + "/T_G_Field0")),
+        ("F1", tex_object(g, "Field1", GROUND_TEX + "/T_G_Field1")),
+        ("RepeatM", g.scalar("FieldRepeatM", 12.0, "Ground")),
+        ("Tint", g.vector("FieldTint", (0.60, 0.60, 0.45), "Ground")),   # Godot foliage_tint (1.08, 1, 0.82) x exposure match
+        ("VarAmt", g.scalar("FieldVariation", 1.4, "Ground")),
+        ("FD", tex_object(g, "FieldDetail", GROUND_TEX + "/T_G_FieldDetail")),
+        ("DetailAmt", g.scalar("FieldDetailAmt", 0.45, "Ground"))], x=-900)
+    field_rgb = g.mask(field, r=True, g=True, b=True, x=-700)
+    field_h = g.mask(field, alpha=True, x=-700)
+    field_n = g.tex("FieldNormal", GROUND_TEX + "/T_G_FieldN", "normal", world_uv(g, xy, 2.0))
+
+    acc = {k: None for k in ("C", "N", "R", "AO", "H", "B", "P", "POR", "F", "BANK")}
 
     def accumulate(key, value):
         acc[key] = value if acc[key] is None else g.add(acc[key], value, x=200)
@@ -290,33 +357,45 @@ def build_landscape_material(tmap):
         cfg = rc.LAYER_TEXTURES.get(layer)
         if cfg is None:
             raise RuntimeError("no texture mapping for landscape layer %s (river_common.LAYER_TEXTURES)" % layer)
-        tset = tmap.get(cfg["tex"])
-        if tset is None:
-            raise RuntimeError("texture set %s for layer %s not imported" % (cfg["tex"], layer))
-        roles = tset["roles"]
-        # "tile_m" in LAYER_TEXTURES overrides the set's real size: 2 m sets repeat four times per
-        # 8 m board tile and read as a grid from the game camera.
-        uv = world_uv(g, xy, float(cfg.get("tile_m", tset["tile_m"])))
-        tint = cfg.get("tint", 1.0)
-        tint = tint if isinstance(tint, (tuple, list)) else (tint, tint, tint)
-        alb = g.mul(g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv),
-                    g.vector(layer + "_Tint", tuple(tint), "Tints"))
-        nrm = g.tex(layer + "_Normal", roles["normal"], "normal", uv)
-        if "arm" in roles:
-            arm = g.tex(layer + "_ARM", roles["arm"], "arm", uv)
-            rough, ao = (arm, "G"), (arm, "R")
-        else:
-            rt = g.tex(layer + "_Rough", roles["rough"], "rough", uv)
-            rough = (rt, "R")
-            ao = (g.tex(layer + "_AO", roles["ao"], "ao", uv), "R") if "ao" in roles else (g.const(1.0), "")
-        hgt = g.tex(layer + "_Height", roles["height"], "height", uv) if "height" in roles else None
-
         w = g.node(unreal.MaterialExpressionLandscapeLayerSample, -800, parameter_name=layer,
                    preview_weight=0.0)
-        h = g.mask(hgt, r=True, src_output="R") if hgt else g.const(0.5)
+        if layer in GODOT_LAYERS:
+            tname, rep_m, tint = GODOT_LAYERS[layer]
+            s_ = g.tex(layer + "_Albedo", GROUND_TEX + "/" + tname, "albedo", world_uv(g, xy, rep_m))
+            alb = g.mul(g.mask(s_, r=True, g=True, b=True), g.vector(layer + "_Tint", tint, "Tints"))
+            nrm = field_n
+            rough = (g.const(0.85), "")
+            ao = (g.const(1.0), "")
+            h = g.mask(s_, alpha=True, src_output="RGBA")
+        elif layer in FIELD_LAYERS:
+            alb = g.mul(field_rgb, g.scalar(layer + "_Shade", FIELD_LAYERS[layer], "Tints"))
+            nrm = field_n
+            rough = (g.const(0.9), "")
+            ao = (g.const(1.0), "")
+            h = field_h
+        else:
+            tset = tmap.get(cfg["tex"])
+            if tset is None:
+                raise RuntimeError("texture set %s for layer %s not imported" % (cfg["tex"], layer))
+            roles = tset["roles"]
+            uv = world_uv(g, xy, float(cfg.get("tile_m", tset["tile_m"])))
+            tint = cfg.get("tint", 1.0)
+            tint = tint if isinstance(tint, (tuple, list)) else (tint, tint, tint)
+            alb = g.mul(g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv),
+                        g.vector(layer + "_Tint", tuple(tint), "Tints"))
+            nrm = g.tex(layer + "_Normal", roles["normal"], "normal", uv)
+            if "arm" in roles:
+                arm = g.tex(layer + "_ARM", roles["arm"], "arm", uv)
+                rough, ao = (arm, "G"), (arm, "R")
+            else:
+                rt = g.tex(layer + "_Rough", roles["rough"], "rough", uv)
+                rough = (rt, "R")
+                ao = (g.tex(layer + "_AO", roles["ao"], "ao", uv), "R") if "ao" in roles else (g.const(1.0), "")
+            hgt = g.tex(layer + "_Height", roles["height"], "height", uv) if "height" in roles else None
+            h = g.mask(hgt, r=True, src_output="R") if hgt else g.const(0.5)
         b = g.mul(w, g.pow(g.add(h, 0.1), hcontrast))
 
-        accumulate("C", g.mul(b, alb))                    # RGB output (first) of the sample
+        accumulate("C", g.mul(b, alb))
         accumulate("N", g.mul(b, nrm))
         accumulate("R", g.mul(b, g.mask(rough[0], r=True, src_output=rough[1]) if rough[1] else rough[0]))
         accumulate("AO", g.mul(b, g.mask(ao[0], r=True, src_output=ao[1]) if ao[1] else ao[0]))
@@ -325,6 +404,10 @@ def build_landscape_material(tmap):
         if cfg["puddle"] > 0:
             accumulate("P", g.mul(b, cfg["puddle"]))
         accumulate("POR", g.mul(b, cfg["porosity"]))
+        if layer in FIELD_LAYERS:
+            accumulate("F", b)
+        if layer in ("RiverBank", "RiverBed"):
+            accumulate("BANK", b)
 
     inv = g.div(1.0, g.max(acc["B"], 1e-4))
     color = g.mul(acc["C"], inv, x=600)
@@ -334,29 +417,28 @@ def build_landscape_material(tmap):
     height = g.mul(acc["H"], inv, x=600)
     puddle_w = g.mul(acc["P"], inv, x=600) if acc["P"] is not None else g.const(0.0)
     porosity = g.mul(acc["POR"], inv, x=600)
+    field_frac = g.mul(acc["F"], inv, x=600)
+    bank = g.sat(g.mul(g.mul(acc["BANK"], inv, x=600), 3.0))
 
-    # Macro variation: 60 m aerial dirt luminance breaks up the CC0 repeat (brief: "albedo
-    # comes from 20-30 m aerials or repo macros").
+    # Macro variation (60 m aerial) only on the CC0 layers now: on the meadow it made 15-20 m
+    # dark stains; the meadow carries its own 2-20 m variation (FIELD_HLSL).
     mset = tmap.get(rc.MACRO_TEXTURE)
     if mset:
         muv = world_uv(g, xy, rc.MACRO_TILE_M)
         macro = g.tex("Macro_Albedo", mset["roles"]["albedo"], "albedo", muv)
         mlum = g.mul(g.mask(macro, g=True), 2.2)
-        color = g.mul(color, g.lerp(1.0, mlum, macro_str), x=800)
+        color = g.mul(color, g.lerp(1.0, mlum, g.mul(macro_str, g.sub(1.0, field_frac))), x=800)
 
-    # Wetness (river.tres 0.55): darker, glossier; porous layers darken more.
-    wp_ = g.mul(wetness, porosity, x=800)
+    # Wetness (river.tres 0.55): darker, glossier; porous layers darken more. The meadow darkens
+    # less than bare soil: its straw stays light in the rain (Godot's meadow reads ochre).
+    wp_ = g.mul(g.mul(wetness, porosity), g.lerp(1.0, g.scalar("FieldWetDark", 0.45, "Ground"), field_frac), x=800)
     color = g.mul(color, g.lerp(1.0, 0.6, wp_), x=900)
     rough = g.lerp(rough, 0.35, g.mul(wp_, 0.8), x=900)
 
-    # Puddles (gate F5: visible at zoom 12): flat ground (vertex normal z), puddle-prone layers,
-    # in the low spots of a metre-scale displacement map, the rim roughened by the layer height.
-    # Layer height alone made centimetre pits nobody could see from the game camera.
+    # Marsh pools only (the old low-spot puddles on plough, yard and road layers read as pale
+    # stones from the game camera): dark, rough-ish water in the marsh's own low spots.
     vn = g.node(unreal.MaterialExpressionVertexNormalWS, 600)
     flat = g.sat(g.mul(g.sub(g.mask(vn, b=True), 0.97), 40.0), x=800)
-    # Low spots: the dirt_aerial_03 displacement map's pits and gully (dark = low) at 40 m and
-    # 23 m repeats -> 1.5-4 m puddles and a few longer runs, a few % of puddle-prone ground
-    # (0.24, ~10 %, read as snow patches over every field).
     hroles = tmap[rc.MACRO_TEXTURE]["roles"]
     pa = g.tex("PuddleLowA", hroles["height"], "height", world_uv(g, xy, 40.0))
     pb = g.tex("PuddleLowB", hroles["height"], "height", g.add(world_uv(g, xy, 23.0), g.node(
@@ -365,13 +447,45 @@ def build_landscape_material(tmap):
     g.link(g.mask(pa, r=True, src_output="R"), low_h, "A")
     g.link(g.mask(pb, r=True, src_output="R"), low_h, "B")
     patch = g.sat(g.mul(g.sub(puddle_lvl, g.add(low_h, g.mul(g.sub(height, 0.5), 0.08))), puddle_sharp), x=800)
-    puddle = g.mul(g.mul(g.mul(flat, patch), g.sat(g.mul(puddle_w, 2.0))), g.mul(puddle_amt, 1.0), x=1000)
-    color = g.lerp(color, g.mul(color, 0.45), puddle, x=1200)
-    rough = g.lerp(rough, 0.05, puddle, x=1200)
-    normal = g.lerp(normal, ripple_normal(g, broad=0.15, rings=0.3, x=800), puddle, x=1200)
+    marsh = g.mul(g.mul(g.mul(flat, patch), g.sat(g.mul(puddle_w, 2.0))), g.mul(puddle_amt, g.sub(1.0, bank)), x=1000)
+    color = g.lerp(color, g.mul(color, 0.55), marsh, x=1200)
+    rough = g.lerp(rough, 0.2, marsh, x=1200)
 
-    g.out(color, "MP_BASE_COLOR")
-    g.out(rough, "MP_ROUGHNESS")
+    # Plough, roads, junctions, road puddles (ground_hlsl.GROUND_HLSL).
+    rf_uv = g.div(g.sub(xy, g.node(unreal.MaterialExpressionConstant2Vector, -1400, r=ROAD_FIELD["origin_cm"][0],
+                                    g=ROAD_FIELD["origin_cm"][1])),
+                  g.node(unreal.MaterialExpressionConstant2Vector, -1400, r=ROAD_FIELD["size_cm"][0],
+                         g=ROAD_FIELD["size_cm"][1]))
+    rf = plain_tex(g, "RoadField", GROUND_TEX + "/T_RoadField", rf_uv)
+    pc = plain_tex(g, "PloughCells", GROUND_TEX + "/T_PloughCells",
+                   g.div(g.add(g.div(xy, 800.0), 12.5), 50.0))
+    asph = g.tex("AsphaltMacro", GROUND_TEX + "/T_G_Road", "albedo", world_uv(g, xy, 30.0))
+    dirt = g.tex("DirtMacro", GROUND_TEX + "/T_G_Dirt", "albedo", world_uv(g, xy, 20.0))
+    pt = tex_object(g, "Plough", GROUND_TEX + "/T_G_Plough")
+    params = [("AsphaltScale", 0.8), ("DirtScale", 0.8), ("FieldPuddle", 1.0), ("RoadPuddle", 1.0),
+              ("CloseM", 7.0), ("PuddleRough", 0.15), ("AsphPudLo", 0.66), ("PuddleSky", 0.14),
+              ("FieldPudSky", 0.1)]
+    pnodes = [(n, g.scalar(n, v, "Ground")) for n, v in params]
+    pnodes.append(("AsphaltTint", g.vector("AsphaltTint", (0.86, 0.97, 1.2), "Ground")))
+    camz = g.mask(g.node(unreal.MaterialExpressionCameraVectorWS, 1000), b=True, x=1100)
+    pnodes.append(("CamZ", camz))
+    ptint = g.vector("PloughTint", (0.74, 0.73, 0.64), "Ground")
+
+    def ground(sel):
+        return custom(g, "Ground%d" % sel, gh.GROUND_HLSL, "CMOT_FLOAT4", [
+            ("WP", xy), ("RF", (rf, "RGBA")), ("PC", (pc, "RGBA")), ("Ground", color), ("GRough", rough),
+            ("Asph", (asph, "RGBA")), ("Dirt", (dirt, "RGBA")), ("PT", pt), ("Wet", wetness), ("Bank", bank),
+            ("Sel", float(sel)), ("PloughTint", ptint)] + pnodes, x=1400)
+
+    g0 = ground(0)
+    g1 = ground(1)
+    water = g.sat(g.add(g.mask(g1, r=True, x=1600), marsh), x=1700)
+    road_n = g.tex("RoadNormal", GROUND_TEX + "/T_G_RoadN", "normal", world_uv(g, xy, 2.5))
+    normal = g.lerp(normal, road_n, g.mul(g.mask(g1, g=True, x=1600), g.mask(g1, alpha=True, x=1600)), x=1800)
+    normal = g.lerp(normal, ripple_normal(g, broad=0.15, rings=0.3, x=1600), water, x=1900)
+
+    g.out(g.mask(g0, r=True, g=True, b=True, x=2000), "MP_BASE_COLOR")
+    g.out(g.mask(g0, alpha=True, x=2000), "MP_ROUGHNESS")
     g.out(normal, "MP_NORMAL")
     g.out(ao, "MP_AMBIENT_OCCLUSION")
     compile_or_raise(mat)
@@ -924,6 +1038,8 @@ def ensure_all(log_=None, force=False):
         uu.ensure_dir(MAT_DIR)
         tmap = texture_map()
         build_landscape_material(tmap)
+        if os.environ.get("RIVER_MATERIALS_ONLY") == "landscape":
+            return
         mf = build_wet_function()
         build_prop_material(tmap, mf)
         build_road_material(tmap, mf)

@@ -274,6 +274,16 @@ def build_ruts(g_cls, tmap):
     puddle = g.mul(track, g.sat(g.mul(g.sub(n, 0.52), 12.0)))
     ends = g.sat(g.mul(g.mul(g.mask(tc, r=True), g.sub(1.0, g.mask(tc, r=True))), 12.0))
     alpha = g.mul(g.mul(track, ends), g.scalar("Opacity", 0.85, "Ruts"))
+    # Tracks never mark the asphalt: fade out over the asphalt edge (road field R = distance to the
+    # asphalt centre line / 16 m, gen_ground_fields.py), whose half-width is 2.3 m +- noise.
+    import materials as M
+    rf_uv = g.div(g.sub(xy, g.node(unreal.MaterialExpressionConstant2Vector, -1400, r=M.ROAD_FIELD["origin_cm"][0],
+                                    g=M.ROAD_FIELD["origin_cm"][1])),
+                  g.node(unreal.MaterialExpressionConstant2Vector, -1400, r=M.ROAD_FIELD["size_cm"][0],
+                         g=M.ROAD_FIELD["size_cm"][1]))
+    rf = M.plain_tex(g, "RoadField", M.GROUND_TEX + "/T_RoadField", rf_uv)
+    off_asph = g.sat(g.div(g.sub(g.mul(g.mask(rf, r=True), 16.0), 2.45), 0.3))
+    alpha = g.mul(alpha, off_asph)
     col = g.lerp(g.mul(mud, 0.32), g.const3((0.02, 0.021, 0.022)), puddle)
     g.out(col, "MP_BASE_COLOR")
     g.out(g.lerp(0.45, 0.04, puddle), "MP_ROUGHNESS")
@@ -319,6 +329,10 @@ if __name__ == "__main__":
     lg = uu.make_log("fx_materials")
     materials.log = lg
     try:
-        build_all(lg, materials.Graph, materials.texture_map())
+        if os.environ.get("RIVER_FX_ONLY") == "ruts":
+            log = lg
+            build_ruts(materials.Graph, materials.texture_map())
+        else:
+            build_all(lg, materials.Graph, materials.texture_map())
     finally:
         lg.close()

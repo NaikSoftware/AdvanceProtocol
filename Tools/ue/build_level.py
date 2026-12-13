@@ -344,7 +344,9 @@ def build_roads():
                 sm.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
                 sm.set_editor_property("cast_shadow", False)
                 decks += 1
-        segs = rc.road_segments(road, stride=2)
+        # Roads off the decks are drawn by the landscape material from the baked road field
+        # (Tools/gen_ground_fields.py): ribbons overlapped at junctions with a straight seam.
+        segs = rc.road_segments(road, stride=2) if os.environ.get("RIVER_ROAD_RIBBONS") == "1" else []
         if not segs:
             continue
         actor = uu.spawn(unreal.StaticMeshActor, (0, 0, 0), label="Road_%02d_%s" % (road["id"], road["surface"]),
@@ -796,7 +798,9 @@ def build_ruts():
 STEPS = [("landscape", build_landscape), ("water", build_water), ("river_surface", build_river_surface),
          ("roads", build_roads),
          ("props", build_props), ("lights", build_lights), ("haze", build_haze),
-         ("cameras", build_cameras), ("rain", build_rain_hook), ("wreck", build_wreck), ("ruts", build_ruts)]
+         ("cameras", build_cameras), ("rain", build_rain_hook), ("wreck", build_wreck)]
+# build_ruts is retired: dirt-track ruts and their puddles are in the landscape material, and the
+# decals ran on across the asphalt at every junction.
 
 
 def main():

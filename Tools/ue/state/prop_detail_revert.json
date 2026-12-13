@@ -1,0 +1,713 @@
+{
+ "Wreck_Tank": {
+  "slots": [
+   "/Game/Materials/MI_WreckCharred.MI_WreckCharred"
+  ]
+ },
+ "bridge_0154_bridge_river_west": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_abutment.MIW_bridge_river_west_bridge_abutment",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_asphalt1.MIW_bridge_river_west_bridge_asphalt1",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_steel_gal.MIW_bridge_river_west_bridge_steel_gal",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_deckplate.MIW_bridge_river_west_bridge_deckplate"
+  ]
+ },
+ "bridge_0155_bridge_river_centre": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_bridge_river_centre_bridge_concrete.MIW_bridge_river_centre_bridge_concrete",
+   "/Game/Materials/Wet/MIW_bridge_river_centre_bridge_abutment.MIW_bridge_river_centre_bridge_abutment",
+   "/Game/Materials/Wet/MIW_bridge_river_centre_bridge_asphalt.MIW_bridge_river_centre_bridge_asphalt",
+   "/Game/Materials/Wet/MIW_bridge_river_centre_bridge_wet.MIW_bridge_river_centre_bridge_wet",
+   "/Game/Materials/Wet/MIW_bridge_river_centre_bridge_steel_grey.MIW_bridge_river_centre_bridge_steel_grey"
+  ]
+ },
+ "bridge_0156_bridge_river_east": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_bridge_river_east_bridge_abutment.MIW_bridge_river_east_bridge_abutment",
+   "/Game/Materials/Wet/MIW_bridge_river_east_bridge_wet.MIW_bridge_river_east_bridge_wet",
+   "/Game/Materials/Wet/MIW_bridge_river_east_bridge_steel_grey.MIW_bridge_river_east_bridge_steel_grey",
+   "/Game/Materials/Wet/MIW_bridge_river_east_bridge_deckplate.MIW_bridge_river_east_bridge_deckplate"
+  ]
+ },
+ "bridge_0157_bridge_river_west": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_abutment.MIW_bridge_river_west_bridge_abutment",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_asphalt1.MIW_bridge_river_west_bridge_asphalt1",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_steel_gal.MIW_bridge_river_west_bridge_steel_gal",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_deckplate.MIW_bridge_river_west_bridge_deckplate"
+  ]
+ },
+ "bridge_0158_bridge_river_west": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_abutment.MIW_bridge_river_west_bridge_abutment",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_asphalt1.MIW_bridge_river_west_bridge_asphalt1",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_steel_gal.MIW_bridge_river_west_bridge_steel_gal",
+   "/Game/Materials/Wet/MIW_bridge_river_west_bridge_deckplate.MIW_bridge_river_west_bridge_deckplate"
+  ]
+ },
+ "fence_0001_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0002_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0003_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0004_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0005_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0006_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0007_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0008_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0012_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0013_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0014_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0015_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0016_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0017_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0020_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0021_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0022_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0023_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0024_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0025_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0028_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0029_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0030_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0031_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0032_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0033_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0036_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0037_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0038_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0039_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0040_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0041_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0042_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0043_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0045_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0046_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0047_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0048_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0049_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0050_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0051_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0052_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0053_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0054_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0058_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0059_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0060_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0061_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0062_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0063_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0064_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0065_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0069_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0070_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0071_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0072_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0073_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0074_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0075_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0076_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0081_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0082_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0083_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0084_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0085_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "fence_0086_infra_fence_yard": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_fence_yard_yard_fence_atlas.MIW_infra_fence_yard_yard_fence_atlas"
+  ]
+ },
+ "hay_0143_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay0.MIW_infra_hay_round_hay_straw_hay0"
+  ]
+ },
+ "hay_0144_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay1.MIW_infra_hay_round_hay_straw_hay1"
+  ]
+ },
+ "hay_0145_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay0.MIW_infra_hay_round_hay_straw_hay0"
+  ]
+ },
+ "hay_0146_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay1.MIW_infra_hay_round_hay_straw_hay1"
+  ]
+ },
+ "hay_0147_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay1.MIW_infra_hay_round_hay_straw_hay1"
+  ]
+ },
+ "hay_0148_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay2.MIW_infra_hay_round_hay_straw_hay2"
+  ]
+ },
+ "hay_0149_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay2.MIW_infra_hay_round_hay_straw_hay2"
+  ]
+ },
+ "hay_0150_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay0.MIW_infra_hay_round_hay_straw_hay0"
+  ]
+ },
+ "hay_0151_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay0.MIW_infra_hay_round_hay_straw_hay0"
+  ]
+ },
+ "hay_0152_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay1.MIW_infra_hay_round_hay_straw_hay1"
+  ]
+ },
+ "hay_0153_infra_hay_round": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_hay_round_hay_straw_hay2.MIW_infra_hay_round_hay_straw_hay2"
+  ]
+ },
+ "house_0000_house_h5": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h5_house_h5.MIW_house_h5_house_h5"
+  ]
+ },
+ "house_0011_house_h8": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h8_house_h8.MIW_house_h8_house_h8"
+  ]
+ },
+ "house_0019_house_h7": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h7_house_h7.MIW_house_h7_house_h7"
+  ]
+ },
+ "house_0027_house_h6": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h6_house_h6.MIW_house_h6_house_h6"
+  ]
+ },
+ "house_0035_house_h5": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h5_house_h5.MIW_house_h5_house_h5"
+  ]
+ },
+ "house_0044_house_h7": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h7_house_h7.MIW_house_h7_house_h7"
+  ]
+ },
+ "house_0057_house_h5": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h5_house_h5.MIW_house_h5_house_h5"
+  ]
+ },
+ "house_0068_house_h5": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h5_house_h5.MIW_house_h5_house_h5"
+  ]
+ },
+ "house_0080_house_h8": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h8_house_h8.MIW_house_h8_house_h8"
+  ]
+ },
+ "house_0087_house_h6": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h6_house_h6.MIW_house_h6_house_h6"
+  ]
+ },
+ "house_0094_house_h7": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h7_house_h7.MIW_house_h7_house_h7"
+  ]
+ },
+ "house_0096_house_h6": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h6_house_h6.MIW_house_h6_house_h6"
+  ]
+ },
+ "house_0097_house_h7": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h7_house_h7.MIW_house_h7_house_h7"
+  ]
+ },
+ "house_0102_house_h5": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h5_house_h5.MIW_house_h5_house_h5"
+  ]
+ },
+ "house_0109_house_h6": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h6_house_h6.MIW_house_h6_house_h6"
+  ]
+ },
+ "house_0110_house_h6": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_house_h6_house_h6.MIW_house_h6_house_h6"
+  ]
+ },
+ "pole_0159_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0160_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0161_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0162_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0163_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0164_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0165_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0166_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0167_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0168_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0169_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0170_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0171_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0172_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0173_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0174_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0175_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0176_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0177_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "pole_0178_infra_pole_concrete_10kv": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_concrete.MIW_infra_pole_concrete_10kv_pole_concrete",
+   "/Game/Materials/Wet/MIW_infra_pole_concrete_10kv_pole_steel.MIW_infra_pole_concrete_10kv_pole_steel"
+  ]
+ },
+ "rubble_0140_ruin_half_house1_b": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_ruin_half_house1_b_ruin_half_house1_b.MIW_ruin_half_house1_b_ruin_half_house1_b"
+  ]
+ },
+ "rubble_0141_ruin_half_house1_c": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_ruin_half_house1_c_ruin_half_house1_c.MIW_ruin_half_house1_c_ruin_half_house1_c"
+  ]
+ },
+ "rubble_0142_ruin_half_house1": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_ruin_half_house1_ruin_half_house1.MIW_ruin_half_house1_ruin_half_house1"
+  ]
+ },
+ "shed_0009_f8_shed_lean": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_lean_f8_shed_lean.MIW_f8_shed_lean_f8_shed_lean"
+  ]
+ },
+ "shed_0018_f8_shed_brick": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_brick_f8_shed_brick.MIW_f8_shed_brick_f8_shed_brick"
+  ]
+ },
+ "shed_0055_f8_shed_lean": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_lean_f8_shed_lean.MIW_f8_shed_lean_f8_shed_lean"
+  ]
+ },
+ "shed_0066_f8_shed_brick": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_brick_f8_shed_brick.MIW_f8_shed_brick_f8_shed_brick"
+  ]
+ },
+ "shed_0077_f8_shed_brick": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_brick_f8_shed_brick.MIW_f8_shed_brick_f8_shed_brick"
+  ]
+ },
+ "shed_0093_f8_shed": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_f8_shed.MIW_f8_shed_f8_shed"
+  ]
+ },
+ "shed_0095_f8_shed_lean": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_lean_f8_shed_lean.MIW_f8_shed_lean_f8_shed_lean"
+  ]
+ },
+ "shed_0103_f8_shed_lean": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_lean_f8_shed_lean.MIW_f8_shed_lean_f8_shed_lean"
+  ]
+ },
+ "shed_0105_f8_shed_lean": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_lean_f8_shed_lean.MIW_f8_shed_lean_f8_shed_lean"
+  ]
+ },
+ "shed_0107_f8_shed_brick": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_brick_f8_shed_brick.MIW_f8_shed_brick_f8_shed_brick"
+  ]
+ },
+ "shed_0108_f8_shed_brick": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_brick_f8_shed_brick.MIW_f8_shed_brick_f8_shed_brick"
+  ]
+ },
+ "shed_0111_f8_shed": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_f8_shed.MIW_f8_shed_f8_shed"
+  ]
+ },
+ "shed_0112_f8_shed_lean": {
+  "slots": [
+   "/Game/Materials/Wet/MIW_f8_shed_lean_f8_shed_lean.MIW_f8_shed_lean_f8_shed_lean"
+  ]
+ }
+}
