@@ -506,10 +506,11 @@ def rut_decals(road, step_cm=1000.0):
 # One burning wreck for the atmosphere frames (brief 7 shot 2: zoom 12 on the centre bridge).
 # Site: meadow south-west of the centre bridge, 3.9 m off the asphalt (fire pools on the wet road),
 # 14.8 m from the water so the 14 m scorch never reaches the river or the deck; z from
-# out/height_cm.npy at that point. Tank ruts lead to it across the meadow from the south-west.
+# out/height_cm.npy at that point. Its ruts leave the north-south asphalt (x ~104 m) where the
+# tank swerved off it, clear of the yard at (10,15) and the ruin at (11,14).
 WRECK = {"x_cm": 10000.0, "y_cm": 10400.0, "z_cm": -107.0, "yaw_deg": 28.0,
          "asset": "units_set2_medium_tank", "scorch_d_cm": 1300.0,
-         "ruts": [(8100.0, 12300.0), (8900.0, 11700.0), (9500.0, 11000.0), (10000.0, 10400.0)]}
+         "ruts": [(10290.0, 11400.0), (10200.0, 10900.0), (10000.0, 10400.0)]}
 
 
 def road_segments(road, stride=2):

@@ -494,7 +494,7 @@ def build_post_process():
         "override_camera_shutter_speed": True, "camera_shutter_speed": 32.0,
         "override_depth_of_field_fstop": True, "depth_of_field_fstop": 8.0,
         # Exposure compensation brings frame luminance near the Godot frames (z12 meadow, water, road).
-        "override_auto_exposure_bias": True, "auto_exposure_bias": 4.0,   # z12 frame mean (72, 65, 53) vs Godot (69, 65, 54)
+        "override_auto_exposure_bias": True, "auto_exposure_bias": 3.5,   # z12 median L* 34 at +4 vs Godot 28 (sky-led light)
         "override_color_saturation": True, "color_saturation": unreal.Vector4(0.85, 0.85, 0.85, 1.0),
         "override_bloom_intensity": True, "bloom_intensity": 0.15,
         "override_bloom_threshold": True, "bloom_threshold": 1.0,   # only fire should bloom

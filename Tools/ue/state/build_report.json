@@ -31,13 +31,12 @@
   "rubble": 3,
   "hay": 11,
   "bridge": 5,
-  "unit": 24,
   "pole": 20,
   "bush": 65,
-  "garden": 58,
-  "meadow": 408,
+  "garden": 21,
+  "meadow": 64,
   "orchard": 24,
-  "reed": 242,
+  "reed": 209,
   "tree": 922
  },
  "props_missing": {},
@@ -49,6 +48,57 @@
   "village_z12",
   "west_bridge_z12"
  ],
- "warnings": 3,
- "errors": 0
+ "wreck": {
+  "at": [
+   10000.0,
+   10400.0
+  ],
+  "fx": true
+ },
+ "rut_decals": 133,
+ "warnings": 2,
+ "errors": 0,
+ "atmosphere_pass": {
+  "frames": "/home/naik/Dev/UE/compare/unreal/{centre_bridge_z6,centre_bridge_z12,centre_bridge_z20,village_z12,west_bridge_z12}.png",
+  "mobile_like": {
+   "frame": "/home/naik/Dev/UE/compare/unreal/centre_bridge_z12_mobile_like.png",
+   "cvars": {
+    "r.DynamicGlobalIlluminationMethod": 0,
+    "r.ReflectionMethod": 2,
+    "r.Shadow.Virtual.Enable": 0,
+    "r.Nanite": 0
+   },
+   "volumetric_cloud": "hidden",
+   "restored_and_read_back": [
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  "gpu_ms_z12_1355x897_editor_viewport": {
+   "desktop_median": 9.0,
+   "mobile_like_median": 3.66,
+   "desktop_top_passes_ms": {
+    "RenderDeferredLighting": 2.14,
+    "ShadowDepths": 1.11,
+    "PostProcessing": 0.93,
+    "VolumetricCloudShadow": 0.72,
+    "Nanite::VisBuffer": 0.7,
+    "LumenSceneUpdate": 0.59,
+    "LumenSceneLighting": 0.42
+   }
+  },
+  "motion": "/home/naik/Dev/UE/compare/unreal/motion/ (40 real-time frames over 9.8 s, ~4 fps, plus centre_bridge_z12_motion.webp)",
+  "z12_lab_L_p10_50_90": [
+   13.0,
+   25.8,
+   39.0
+  ],
+  "godot_z12_lab_L_p10_50_90": [
+   20.4,
+   27.7,
+   35.1
+  ]
+ }
 }

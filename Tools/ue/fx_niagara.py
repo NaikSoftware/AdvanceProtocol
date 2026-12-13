@@ -156,17 +156,16 @@ def build_wreck():
     s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=9.0, Lifetime_Max=11.0)
     s.set_params(k, "ParticleSpawnScript", {
         "Position": "Engine.Owner.Position + float3((rand(1.0f)-0.5f)*120.0f, (rand(1.0f)-0.5f)*120.0f, 300.0f)",
-        "Velocity": "float3(0.0f, 0.0f, 280.0f)",
-        "SpriteSize": "float2(320.0f, 320.0f)",
+        # Rise ~4.5 m/s and drift with the wind: the column leans ~35 deg off vertical and stands
+        # ~40 m tall, so it reads as a column from the high zoom-12 camera, not a ground streak.
+        "Velocity": "float3(%.1ff, %.1ff, 450.0f) * (0.85f + 0.3f*rand(1.0f))" % (wx * 0.9, wy * 0.9),
+        "SpriteSize": "float2(1.0f, 1.0f) * (480.0f + rand(200.0f))",
         "SubImageIndex": "floor(rand(63.99f))",
         "SpriteRotation": "rand(360.0f)",
     })
     s.set_params(k, "ParticleUpdateScript", {
-        "Velocity": "float3(%.1ff*saturate(Particles.NormalizedAge*2.0f), %.1ff*saturate(Particles.NormalizedAge*2.0f),"
-                    " 280.0f - 150.0f*Particles.NormalizedAge)" % (wx, wy),
-        "SpriteSize": "float2(1.0f, 1.0f) * (320.0f + 560.0f*Particles.NormalizedAge)",
-        "Color": "float4(lerp(float3(0.42f,0.41f,0.40f), float3(0.85f,0.85f,0.86f), Particles.NormalizedAge),"
-                 " saturate(Particles.NormalizedAge*6.0f) * saturate((1.0f-Particles.NormalizedAge)*1.6f) * 0.9f)",
+        "Color": "float4(0.42f + 0.4f*Particles.NormalizedAge, 0.41f + 0.4f*Particles.NormalizedAge, 0.40f + 0.42f*Particles.NormalizedAge,"
+                 " saturate(Particles.NormalizedAge*6.0f) * saturate((1.0f-Particles.NormalizedAge)*1.6f) * 0.38f)",
     })
     s.renderer(k, Material={"refPath": "/Game/FX/M_WreckSmoke.M_WreckSmoke"}, SubImageSize={"x": 8, "y": 8},
                bCastShadows=False, SortMode="ViewDepth")

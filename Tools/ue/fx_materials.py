@@ -51,6 +51,34 @@ def import_flipbooks():
     return out
 
 
+WATER_SRC = "/home/naik/Dev/AdvanceProtocol/assets/water"
+
+
+def import_water_normals():
+    """Godot's two water normal maps, for the river's scrolling swell (no periodic lattice)."""
+    uu.ensure_dir(FX_TEX_DIR)
+    for name in ("water_normal_a", "water_normal_b"):
+        path = "%s/T_%s" % (FX_TEX_DIR, name)
+        if uu.load(path) is not None:
+            continue
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", os.path.join(WATER_SRC, name + ".png"))
+        task.set_editor_property("destination_path", FX_TEX_DIR)
+        task.set_editor_property("destination_name", "T_" + name)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("save", False)
+        task.set_editor_property("replace_existing", True)
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        tex = uu.load(path)
+        if tex is None:
+            raise RuntimeError("import of %s failed" % name)
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        tex.set_editor_property("flip_green_channel", True)     # Godot: OpenGL +Y
+        uu.save(tex)
+        log.info("imported %s" % path)
+
+
 def _mat(name, props):
     mat, _ = uu.create_asset(name, FX_DIR, unreal.Material, unreal.MaterialFactoryNew())
     uu.set_props(mat, props, log, name)
@@ -108,7 +136,7 @@ def build_smoke(g_cls, tex):
     pc = g.node(unreal.MaterialExpressionParticleColor, -1200)
     lum = g.mask(s, g=True)
     g.out(g.mul(g.mul(g.lerp(0.6, 1.0, lum), g.mask(pc, r=True, g=True, b=True)),
-                g.scalar("Brightness", 30.0, "Smoke")), "MP_EMISSIVE_COLOR")
+                g.scalar("Brightness", 22.0, "Smoke")), "MP_EMISSIVE_COLOR")
     # Soft-particle depth fade so puffs do not cut lines into the ground.
     df = g.node(unreal.MaterialExpressionDepthFade, -600)
     uu.set_props(df, {"fade_distance_default": 150.0}, log, "DepthFade")

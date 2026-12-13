@@ -747,7 +747,9 @@ def assign_foliage_materials(card, shade):
                                             unreal.MaterialInstanceConstantFactoryNew())
                     MEL.set_material_instance_parent(mi, parent)
                     MEL.set_material_instance_texture_parameter_value(mi, "Albedo", tex)
-                    if parent == card and "conifer" in key:
+                    # Warm tone variation is for tree crowns only: on reeds and bank bushes it
+                    # turned whole clumps orange.
+                    if parent == card and ("conifer" in key or key.startswith("vegetation_")):
                         MEL.set_material_instance_scalar_parameter_value(mi, "WarmVariation", 0.0)
                     if parent == card and key.startswith("vegetation_"):
                         MEL.set_material_instance_scalar_parameter_value(mi, "SwayCm", 20.0)
@@ -846,10 +848,33 @@ def build_river_surface():
     uu.set_props(mat, {"used_with_spline_meshes": True}, log, "M_RiverSurface")
     g = Graph(mat)
     g.out(g.vector("WaterColor", (0.045, 0.05, 0.05), "Water"), "MP_BASE_COLOR")
-    g.out(g.scalar("Roughness", 0.08, "Water"), "MP_ROUGHNESS")
+    g.out(g.scalar("Roughness", 0.12, "Water"), "MP_ROUGHNESS")
     g.out(g.scalar("Specular", 0.5, "Water"), "MP_SPECULAR")
-    # River's open water takes the full ripple (brief 4 #9): soft swell plus rain rings.
-    g.out(ripple_normal(g, broad=1.0, rings=0.4), "MP_NORMAL")
+    # Swell from Godot's two water normal maps scrolling against each other (a cosine-sum swell
+    # repeats every ~5 m and reads as a diamond lattice), plus rain rings (brief 4 #9).
+    import fx_materials
+    fx_materials.log = log
+    fx_materials.import_water_normals()
+    wp = g.mask(g.node(unreal.MaterialExpressionWorldPosition, -1800), r=True, g=True)
+    t = g.node(unreal.MaterialExpressionTime, -1800)
+    uva = g.add(g.div(wp, 700.0), g.mul(t, g.node(unreal.MaterialExpressionConstant2Vector, -1600, r=0.021, g=-0.013)))
+    uvb = g.add(g.div(wp, 470.0), g.mul(t, g.node(unreal.MaterialExpressionConstant2Vector, -1600, r=-0.017, g=0.024)))
+    na = g.tex("SwellA", "/Game/FX/Textures/T_water_normal_a", "normal", uv=uva)
+    nb = g.tex("SwellB", "/Game/FX/Textures/T_water_normal_b", "normal", uv=uvb)
+    comb = g.node(unreal.MaterialExpressionCustom, -200, description="SwellPlusRings",
+                  output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                  code="return normalize(float3((A.xy + B.xy) * S + R.xy, 1.0));")
+    ins = []
+    for n in ("A", "B", "R", "S"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    comb.set_editor_property("inputs", ins)
+    g.link(na, comb, "A")
+    g.link(nb, comb, "B")
+    g.link(ripple_normal(g, broad=0.0, rings=0.4), comb, "R")
+    g.link(g.scalar("SwellStrength", 0.22, "Water"), comb, "S")
+    g.out(comb, "MP_NORMAL")
     compile_or_raise(mat)
     return mat
 
