@@ -51,7 +51,8 @@
   },
   "render_data_rebuilt": true,
   "surface": "body",
-  "drop_cm": 40.0
+  "drop_cm": 40.0,
+  "wpo_from_waterinfo": true
  },
  "river_surface_segments": 0,
  "road_segments": 462,
@@ -89,5 +90,15 @@
  },
  "rut_decals": 133,
  "warnings": 2,
- "errors": 0
+ "errors": 0,
+ "power_wires": {
+  "spans": 17,
+  "segments": 204,
+  "script": "build_wires.py"
+ },
+ "gpu_ms_centre_bridge_z12": {
+  "desktop_median": 11.53,
+  "mobile_like_median": 4.74,
+  "source": "perf_motion.py gpu, 2026-12-13"
+ }
 }
