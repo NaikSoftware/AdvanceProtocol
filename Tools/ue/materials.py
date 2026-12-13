@@ -517,7 +517,8 @@ def build_foliage_card():
     """
     mat = new_material("M_FoliageCard")
     uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_MASKED, "two_sided": True,
-                       "used_with_instanced_static_meshes": True, "opacity_mask_clip_value": 0.5},
+                       "used_with_instanced_static_meshes": True, "opacity_mask_clip_value": 0.5,
+                       "tangent_space_normal": False},
                  log, "M_FoliageCard")
     g = Graph(mat)
     tex = g.node(unreal.MaterialExpressionTextureSampleParameter2D, -1000, parameter_name="Albedo",
@@ -567,6 +568,17 @@ def build_foliage_card():
     g.out(g.mul(g.mul(rgb, occ), g.vector("FoliageTint", (1.0, 1.0, 1.0), "Foliage")), "MP_BASE_COLOR")
     g.out(g.scalar("Roughness", 0.85, "Foliage"), "MP_ROUGHNESS")
     g.out(g.mask(tex, r=True, src_output="A"), "MP_OPACITY_MASK")
+    # Card normal as in the Godot shader: facing the camera, rounded outward by the corner
+    # direction (card_round 0.7) and tilted up (card_up 1.2), so a crown lights like a dome.
+    # The imported card normals are horizontal and the back faces of the two-sided cards went black.
+    cam = g.node(unreal.MaterialExpressionCameraVectorWS, -1400)
+    corner = g.node(unreal.MaterialExpressionNormalize, -800)
+    g.link(g.add(to_world, g.const3((0.0, 0.0, 1e-4))), corner, "")
+    up = g.const3((0.0, 0.0, 1.0))
+    n_card = g.node(unreal.MaterialExpressionNormalize, -600)
+    g.link(g.add(g.add(cam, g.mul(corner, 0.7)), g.mul(up, 1.2)), n_card, "")
+    vn = g.node(unreal.MaterialExpressionVertexNormalWS, -1400)
+    g.out(g.lerp(vn, n_card, is_card), "MP_NORMAL")
     compile_or_raise(mat)
     return mat
 
