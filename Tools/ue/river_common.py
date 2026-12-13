@@ -290,7 +290,7 @@ LAYER_TEXTURES = {
     "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.0,  "tint": (0.74, 0.8, 0.78), "tile_m": 4.0},  # farm_soil is red-brown: desaturated
     "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0,  "tint": 0.6},
     "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0,  "tint": (0.29, 0.30, 0.2), "tile_m": 6.1},
-    "Marsh":       {"tex": "brown_mud_02",      "porosity": 0.7, "puddle": 0.5,  "tint": 0.8, "tile_m": 3.7},   # Ground050 (2 m default tile) read as a pale checkerboard
+    "Marsh":       {"tex": "brown_mud_02",      "porosity": 0.35, "puddle": 0.5,  "tint": 0.8, "tile_m": 3.7},   # Ground050 (2 m default tile) read as a pale checkerboard
     "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.6, "puddle": 0.0,  "tint": 0.4},
     "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 0.6, "puddle": 0.0,  "tint": 1.0, "tile_m": 3.3},
     # Grass to the waterline like Godot (gate F8): coast_sand_05 (sRGB ~65) wet-darkened made a

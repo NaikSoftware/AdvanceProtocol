@@ -270,7 +270,7 @@ FIELD_LAYERS = {"Meadow": 1.0, "Ploughed": 1.0, "Hill": 1.0, "RiverBank": 0.8, "
 GROUND_TEX = "/Game/Textures/Ground"
 # Layers drawn from a Godot macro texture of their own: (texture, repeat m, tint). Marsh: Godot's
 # tussock-and-moss macro at 8 m; the CC0 brown mud read as a black stain on the meadow.
-GODOT_LAYERS = {"Marsh": ("T_G_Marsh", 8.0, (0.5, 0.55, 0.36))}
+GODOT_LAYERS = {"Marsh": ("T_G_Marsh", 8.0, (0.58, 0.64, 0.38))}
 ROAD_FIELD = {"origin_cm": (-12000.0, -12000.0), "size_cm": (44000.0, 41000.0)}   # gen_ground_fields.py
 
 
@@ -367,7 +367,7 @@ def build_landscape_material(tmap):
             tname, rep_m, tint = GODOT_LAYERS[layer]
             s_ = g.tex(layer + "_Albedo", GROUND_TEX + "/" + tname, "albedo", world_uv(g, xy, rep_m))
             mt = g.mul(g.mask(s_, r=True, g=True, b=True), g.vector(layer + "_Tint", tint, "Tints"))
-            alb = g.lerp(g.mul(field_rgb, g.vector(layer + "_FieldShade", (0.78, 0.84, 0.66), "Tints")), mt,
+            alb = g.lerp(g.mul(field_rgb, g.vector(layer + "_FieldShade", (0.86, 0.93, 0.7), "Tints")), mt,
                          g.scalar(layer + "_MacroMix", 0.3, "Tints"))
             nrm = field_n
             rough = (g.const(0.85), "")
@@ -463,7 +463,7 @@ def build_landscape_material(tmap):
     g.link(g.mask(pb, r=True, src_output="R"), low_h, "B")
     patch = g.sat(g.mul(g.sub(puddle_lvl, g.add(low_h, g.mul(g.sub(height, 0.5), 0.08))), puddle_sharp), x=800)
     marsh = g.mul(g.mul(g.mul(flat, patch), g.sat(g.mul(puddle_w, 2.0))), g.mul(puddle_amt, g.sub(1.0, bank)), x=1000)
-    color = g.lerp(color, g.mul(color, 0.72), marsh, x=1200)
+    color = g.lerp(color, g.mul(color, 0.82), marsh, x=1200)   # 0.55, then 0.72: dark charcoal pools; Godot marsh is olive, barely darker
     rough = g.lerp(rough, 0.2, marsh, x=1200)
 
     # Plough, roads, junctions, road puddles (ground_hlsl.GROUND_HLSL).
@@ -504,7 +504,8 @@ def build_landscape_material(tmap):
     g.out(g.mask(g0, r=True, g=True, b=True, x=2000), "MP_BASE_COLOR")
     g.out(g.mask(g0, alpha=True, x=2000), "MP_ROUGHNESS")
     # Specular: asphalt mottle and puddles (GROUND_HLSL Sel 2); marsh pools as puddles.
-    g.out(g.lerp(g.mask(ground(2), r=True, x=1600), pspec, marsh, x=2000), "MP_SPECULAR")
+    # Marsh pools are wet sedge, not open water: half the puddle specular drop (full drop read as charcoal).
+    g.out(g.lerp(g.mask(ground(2), r=True, x=1600), pspec, g.mul(marsh, 0.5), x=2000), "MP_SPECULAR")
     g.out(normal, "MP_NORMAL")
     g.out(ao, "MP_AMBIENT_OCCLUSION")
     compile_or_raise(mat)

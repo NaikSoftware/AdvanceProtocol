@@ -73,7 +73,9 @@ def main_sim(cam, seconds, out, fps=30, res=(1600, 900)):
     (window occluded on Wayland: RecordViewport then writes the same frame over and over). Each
     shot advances every Niagara system by exactly 1/fps (capture.py RIVER_CAPTURE_ADVANCE_S; the
     editor does not tick Niagara between shots), so fire, smoke and rain play at real speed.
-    Material time (foliage sway, smoke tile drift) still runs on the wall clock between shots."""
+    Material time (foliage sway, smoke tile drift) still runs on the wall clock between shots
+    (~0.55 s a shot, so foliage sways ~8-16x too fast; WorldSettings time_dilation does not slow
+    it in the editor world). Judge only particle motion from these MP4s."""
     import shutil
     import tempfile
     import time
