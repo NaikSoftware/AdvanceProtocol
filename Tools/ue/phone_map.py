@@ -69,6 +69,61 @@ def phone_swaps(sub):
     sc.set_editor_property("cast_shadow", False)
     sky.set_actor_scale3d(unreal.Vector(400.0, 400.0, 400.0))
     log("river ribbon and sky dome placed")
+    # Rain: NS_Rain's 4 cm streaks are a tenth of a phone pixel at zoom 12 and alias away (no
+    # temporal AA on the phone); NS_RainPhone (fx_niagara.py rain_phone) draws ~1.5 px streaks.
+    rain_phone = unreal.load_asset("/Game/FX/NS_RainPhone")
+    if rain_phone:
+        for a in actors:
+            if a.get_class().get_name() == "NiagaraActor" and a.get_actor_label() in ("Rain", "River_Rain"):
+                a.get_editor_property("niagara_component").set_asset(rain_phone)
+                log("rain -> NS_RainPhone on %s" % a.get_actor_label())
+    phone_lighting(sub)
+
+
+# Phone light rig (River_Phone only). The desktop River is overcast and leans on Lumen: a weak
+# sun (250 lux, shadow amount 0.35) and almost nothing casting, grounded by Lumen sky occlusion.
+# The phone has no Lumen, so the same rig rendered flat. Here the sun carries the shape: stronger,
+# from the upper left of the fixed z12 view so shadows fall across the screen instead of hiding
+# behind the objects, every standing prop and tree casting into one CSM cascade set fitted to the
+# view; the baked ground occlusion (phone_ground_ao.py) gives the soft contact darkening.
+PHONE_SUN = {
+    "rotation": (float(os.environ.get("PHONE_SUN_PITCH", "-42")), float(os.environ.get("PHONE_SUN_YAW", "15")), 0.0),
+    "intensity": float(os.environ.get("PHONE_SUN_LUX", "1600")),
+    "shadow_amount": float(os.environ.get("PHONE_SUN_SHADOW", "0.85")),
+    "sky": float(os.environ.get("PHONE_SKY", "280")),
+}
+CASTER_FOLDERS = ("River/Bridge", "River/Fence", "River/Foliage/Tree", "River/Foliage/Orchard",
+                  "River/Foliage/Garden", "River/Foliage/Bush", "River/Hay", "River/House", "River/Pole",
+                  "River/Roads", "River/Rubble", "River/Shed", "River/Wreck")
+
+
+def phone_lighting(sub):
+    if os.environ.get("PHONE_LIGHT", "1") != "1":
+        return
+    n = 0
+    for a in sub.get_all_level_actors():
+        cls = a.get_class().get_name()
+        if cls == "DirectionalLight":
+            a.set_actor_rotation(unreal.Rotator(pitch=PHONE_SUN["rotation"][0], yaw=PHONE_SUN["rotation"][1], roll=0.0), False)
+            lc = a.get_component_by_class(unreal.DirectionalLightComponent)
+            for k, v in {
+                "intensity": PHONE_SUN["intensity"],
+                "shadow_amount": PHONE_SUN["shadow_amount"],
+                # The fly-over reaches zoom 20: the far edge of that frame is ~300 m away.
+                "dynamic_shadow_distance_movable_light": float(os.environ.get("PHONE_SHADOW_DIST", "30000")),
+                "dynamic_shadow_cascades": int(os.environ.get("PHONE_CASCADES", "2")),
+                "cascade_distribution_exponent": 1.6,
+                "cast_cloud_shadows": False,
+            }.items():
+                lc.set_editor_property(k, v)
+            log("sun %s" % PHONE_SUN)
+        elif cls == "SkyLight":
+            a.get_component_by_class(unreal.SkyLightComponent).set_editor_property("intensity", PHONE_SUN["sky"])
+        elif cls == "StaticMeshActor" and str(a.get_folder_path()).startswith(CASTER_FOLDERS):
+            for c in a.get_components_by_class(unreal.StaticMeshComponent):
+                c.set_editor_property("cast_shadow", True)
+                n += 1
+    log("%d prop components cast shadows" % n)
 
 
 def main():
@@ -106,6 +161,9 @@ def main():
         % (CAM_NAME, cam["pos"], cam["rot"], hfov, VFOV_DEG, PHONE_ASPECT))
 
     phone_swaps(sub)
+    if os.environ.get("PHONE_FLY", "1") == "1":
+        import phone_flyover
+        phone_flyover.build(actor, sub)
 
     if not unreal.EditorLoadingAndSavingUtils.save_map(world, DST):
         raise RuntimeError("save %s failed" % DST)

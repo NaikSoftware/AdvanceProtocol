@@ -113,6 +113,28 @@ def import_png(src, name, srgb, comp, max_size=0):
     return tex
 
 
+# Rain hitting water: each ~60 cm cell (two offset layers) drops one ring that grows to ~28 cm and
+# fades, at a random phase. Gives the ring's slope (a 2D normal tilt) in OUT, so it shows as moving
+# glints in the sky reflection. Pasted into the river and ground custom nodes (a Custom node
+# cannot declare a function).
+def rain_rings(p, t, out):
+    return r"""
+float2 OUT = 0;
+[unroll] for (int L = 0; L < 2; L++)
+{
+    float2 rp = (P) + L * float2(0.37, 0.61);
+    float2 rc = floor(rp);
+    float rh = frac(sin(dot(rc, float2(12.9898, 78.233)) + L * 3.1) * 43758.5453);
+    float ph = frac((T) * 0.85 + rh);
+    float2 ro = (float2(frac(rh * 7.13), frac(rh * 3.71)) - 0.5) * 0.5;
+    float2 dv = frac(rp) - 0.5 - ro;
+    float rr = length(dv);
+    float rx = (rr - ph * 0.45) / 0.035;
+    OUT += dv / max(rr, 1e-3) * exp(-rx * rx) * (1.0 - ph) * (1.0 - ph);
+}
+""".replace("OUT", out).replace("(P)", "(" + p + ")").replace("(T)", "(" + t + ")")
+
+
 # --------------------------------------------------------------------------- ground
 
 GROUND_HLSL = r"""
@@ -127,14 +149,27 @@ return lerp(RM, RG, k);
 """
 
 
+PUDDLE_RAIN_HLSL = r"""
+float k = saturate((C.b / max(C.r, 0.004) - 0.75) * 3.0);
+if (k < 0.01) return 0;
+""" + rain_rings("WP.xy / 62.0", "T", "rn") + r"""
+float b = saturate(rn.x * 0.7 - rn.y * 0.7) + 0.35 * length(rn);
+return float3(0.78, 0.82, 0.86) * (b * k * Amount * Exposure);
+"""
+
+
 def build_ground():
-    src = {k: os.path.join(GROUND_PNG, "T_PhoneGround_%s.png" % k) for k in ("C", "N")}
+    src = {k: os.path.join(GROUND_PNG, "T_PhoneGround_%s.png" % k) for k in ("CA", "N")}
+    src["D"] = os.path.join(GROUND_PNG, "T_PhoneRiverDepth.png")
     if not all(os.path.exists(p) for p in src.values()):
-        log("no baked ground textures in %s: phone keeps M_RiverLandscape" % GROUND_PNG)
+        log("no baked ground textures in %s (run phone_ground_stitch.py, phone_ground_ao.py): "
+            "phone keeps M_RiverLandscape" % GROUND_PNG)
         return None
-    if os.environ.get("PHONE_REIMPORT_GROUND") == "1" or uu.load(DIR + "/T_PhoneGround_C") is None:
-        import_png(src["C"], "T_PhoneGround_C", True, "TC_DEFAULT")
+    if os.environ.get("PHONE_REIMPORT_GROUND") == "1" or uu.load(DIR + "/T_PhoneRiverDepth") is None:
+        # CA: base colour, sky occlusion in alpha (phone_ground_ao.py).
+        import_png(src["CA"], "T_PhoneGround_C", True, "TC_DEFAULT")
         import_png(src["N"], "T_PhoneGround_N", False, "TC_NORMALMAP")
+        import_png(src["D"], "T_PhoneRiverDepth", False, "TC_GRAYSCALE")
     mat = new_material("M_PhoneLandscape")
     mat.set_editor_property("tangent_space_normal", False)    # the bake holds world normals
     wp = node(mat, unreal.MaterialExpressionWorldPosition, -1400, 0)
@@ -150,6 +185,9 @@ def build_ground():
         link(uv, s, "UVs")
         out[k] = s
     MEL.connect_material_property(out["C"], "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    # Baked sky occlusion (houses, crowns, fences, ditches): on mobile the AO pin scales the sky
+    # light only, so the sun and its CSM shadows are not darkened twice.
+    MEL.connect_material_property(out["C"], "A", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(out["N"], "RGB", unreal.MaterialProperty.MP_NORMAL)
     # Roughness is not baked (a SceneCapture has no source for it). Asphalt and puddles are the
     # only cool-toned ground (blue >= red; meadow, plough and mud are ochre, blue/red 0.3-0.5),
@@ -160,6 +198,16 @@ def build_ground():
                                   ("RG", node(mat, unreal.MaterialExpressionScalarParameter, -900, 400, parameter_name="RoughGloss", default_value=0.3))],
                 otype="CMOT_FLOAT1", x=-300, y=300, desc="GlossFromTint")
     MEL.connect_material_property(gl, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # Rain on the puddles and the wet asphalt (the same cool-tint mask as the gloss): expanding
+    # ring glints, so the rain reads on the ground too, not only in the air.
+    import fx_materials
+    pr = custom(mat, PUDDLE_RAIN_HLSL, [
+        ("C", (out["C"], "RGB")), ("WP", wp), ("T", node(mat, unreal.MaterialExpressionTime, -900, 600)),
+        ("Amount", node(mat, unreal.MaterialExpressionScalarParameter, -900, 700, parameter_name="PuddleRain", default_value=0.16)),
+        ("Exposure", node(mat, unreal.MaterialExpressionScalarParameter, -900, 800, parameter_name="ExposureInv",
+                          default_value=fx_materials.SCENE_EXPOSURE_INV))],
+        x=-300, y=600, desc="PuddleRain")
+    MEL.connect_material_property(pr, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)
     log("M_PhoneLandscape built")
     return mat
@@ -179,35 +227,118 @@ def build_sky():
 
 # --------------------------------------------------------------------------- river
 
-SWELL_HLSL = r"""
-float2 a = Texture2DSample(NA, NASampler, WP / 700.0 + T * float2(0.021, -0.013)).xy * 2.0 - 1.0;
-float2 b = Texture2DSample(NB, NBSampler, WP / 470.0 + T * float2(-0.017, 0.024)).xy * 2.0 - 1.0;
-return normalize(float3((a + b) * S, 1.0));
+# Ripples run downstream in the ribbon's own UV space (U = metres along the river, V = metres
+# across), so they follow every bend without a flow map, and the tangent frame UE builds from those
+# UVs turns the normal into world space. Two normal maps at different scales and speeds.
+RIPPLE_HLSL = r"""
+float2 a = Texture2DSample(NA, NASampler, UV * float2(0.16, 0.16) + float2(-T * 0.045, 0.0)).xy * 2.0 - 1.0;
+float2 b = Texture2DSample(NB, NBSampler, UV * float2(0.31, 0.34) + float2(-T * 0.071, 0.21)).xy * 2.0 - 1.0;
+float2 c = Texture2DSample(NB, NBSampler, UV * float2(0.09, 0.11) + float2(-T * 0.022, 0.57)).xy * 2.0 - 1.0;
+""" + rain_rings("UV * 1.6", "T", "rn") + r"""
+return normalize(float3((a * 0.55 + b * 0.35 + c * 0.45) * S + rn * Rain, 1.0));
+"""
+
+# Everything the river shows, in one place. D: water depth 0..1 of DEPTH_RANGE (T_PhoneRiverDepth),
+# G: ground colour with sky occlusion in alpha (T_PhoneGround_C, the same texel as the bank),
+# N: the ripple normal in tangent space, TW: its world-space twin, V: direction to the camera.
+# Returns base colour in xyz; the emissive sky reflection is the second custom node.
+WATER_BODY_HLSL = r"""
+float d = saturate(D * 2.0);                  // 0 at the bank, 1 from 1 m down
+float sh = 1.0 - smoothstep(0.0, 0.55, d);    // shallows weight
+float3 deep = Deep, bank = Bank;
+float3 body = lerp(deep, bank, sh * sh);
+// Thin water over the bed: the bank's own soil shows through, soaked and dark.
+float thin = 1.0 - smoothstep(0.0, 0.10, d);
+body = lerp(body, G.rgb * 0.45, thin * 0.8);
+// Foam / wet scum line hugging the waterline, broken by the ripple pattern.
+float wl = smoothstep(0.012, 0.05, d) * (1.0 - smoothstep(0.05, 0.13, d));
+float brk = saturate(0.5 + 2.5 * (N.x * 0.7 + N.y * 0.7));
+body = lerp(body, FoamCol, wl * brk * Foam);
+return body;
+"""
+
+WATER_REFL_HLSL = r"""
+float d = saturate(D * 2.0);
+float3 n = normalize(TW);
+float3 v = normalize(V);
+float3 r = reflect(-v, n);
+// Overcast sky: bright, slightly cool near the zenith, greyer toward the horizon.
+float up = saturate(r.z);
+float3 sky = lerp(SkyHorizon, SkyZenith, sqrt(up));
+float ndv = saturate(dot(n, v));
+float f = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+f = saturate(f * FresnelBoost + FresnelBase);
+// Banks, reeds and bridges stand between this water and the sky: the ground's sky occlusion
+// darkens the reflection beside them, and the shallows reflect less than open water.
+float occ = lerp(0.35, 1.0, G.a);
+float open = lerp(0.55, 1.0, smoothstep(0.0, 0.35, d));
+// A little sparkle where the ripples tilt toward the sky's bright part.
+float glint = pow(saturate(dot(r, normalize(float3(-0.3, -0.2, 1.0)))), 24.0) * Glint;
+return (sky * f * occ * open + glint * SkyZenith) * Exposure;
 """
 
 
 def build_water_material():
     mat = new_material("M_PhoneWater")
-    # World-space normal and two-sided: the ribbon is flat, its mesh has no authored normals or
-    # tangents, and the winding cannot make it vanish.
-    uu.set_props(mat, {"tangent_space_normal": False, "two_sided": True}, None, "M_PhoneWater")
+    # Two-sided only as a guard: a wrong winding must not make the river vanish.
+    uu.set_props(mat, {"tangent_space_normal": True, "two_sided": True}, None, "M_PhoneWater")
     g = mat
-    wp3 = node(g, unreal.MaterialExpressionWorldPosition, -1400, 0)
-    wp = node(g, unreal.MaterialExpressionComponentMask, -1200, 0, r=True, g=True)
-    link(wp3, wp)
-    t = node(g, unreal.MaterialExpressionTime, -1200, 150)
+    import fx_materials
+    exp_inv = fx_materials.SCENE_EXPOSURE_INV
+    tc = node(g, unreal.MaterialExpressionTextureCoordinate, -1400, 0)
+    t = node(g, unreal.MaterialExpressionTime, -1400, 120)
     na = tex_object(g, "/Game/FX/Textures/T_water_normal_a", 300)
     nb = tex_object(g, "/Game/FX/Textures/T_water_normal_b", 450)
-    s = node(g, unreal.MaterialExpressionScalarParameter, -1200, 600, parameter_name="SwellStrength", default_value=0.11)
-    n = custom(g, SWELL_HLSL, [("WP", wp), ("T", t), ("NA", na), ("NB", nb), ("S", s)], desc="Swell")
-    col = node(g, unreal.MaterialExpressionVectorParameter, -600, -300, parameter_name="WaterColor",
-               default_value=unreal.LinearColor(0.045, 0.05, 0.045, 1))
-    r = node(g, unreal.MaterialExpressionScalarParameter, -600, -150, parameter_name="Roughness", default_value=0.12)
-    sp = node(g, unreal.MaterialExpressionScalarParameter, -600, -50, parameter_name="Specular", default_value=0.5)
-    MEL.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
+    s = node(g, unreal.MaterialExpressionScalarParameter, -1200, 600, parameter_name="RippleStrength", default_value=0.22)
+    rain = node(g, unreal.MaterialExpressionScalarParameter, -1200, 700, parameter_name="RainRings", default_value=0.9)
+    n = custom(g, RIPPLE_HLSL, [("UV", tc), ("T", t), ("NA", na), ("NB", nb), ("S", s), ("Rain", rain)], x=-900, desc="Ripples")
+    # The ribbon is flat: its world normal is the tangent one turned about Z, and the sky
+    # gradient and Fresnel do not care about that turn. (A Tangent->World Transform node here gave
+    # a broken vector on the phone: the whole river came out flat white.)
+    tw = n
+    # Board UV of this pixel (as the ground), for the depth map and the bank texel.
+    wp = node(g, unreal.MaterialExpressionWorldPosition, -1600, -400)
+    b = node(g, unreal.MaterialExpressionConstant3Vector, -1600, -250,
+             constant=unreal.LinearColor(BOARD[0], BOARD[1], BOARD[2], 0))
+    uv3 = custom(g, GROUND_HLSL, [("WP", wp), ("B", b)], x=-1400, y=-400, desc="BoardUV")
+    buv = node(g, unreal.MaterialExpressionComponentMask, -1250, -400, r=True, g=True)
+    link(uv3, buv)
+    dtex = node(g, unreal.MaterialExpressionTextureSample, -1000, -500, texture=uu.load(DIR + "/T_PhoneRiverDepth"),
+                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    link(buv, dtex, "UVs")
+    gtex = node(g, unreal.MaterialExpressionTextureSample, -1000, -300, texture=uu.load(DIR + "/T_PhoneGround_C"),
+                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    link(buv, gtex, "UVs")
+    gcol = node(g, unreal.MaterialExpressionAppendVector, -800, -300)
+    link(gtex, gcol, "A", "RGB")
+    link(gtex, gcol, "B", "A")
+
+    def vp(name, c, y):
+        return node(g, unreal.MaterialExpressionVectorParameter, -900, y, parameter_name=name,
+                    default_value=unreal.LinearColor(c[0], c[1], c[2], 1))
+
+    def sp(name, v, y):
+        return node(g, unreal.MaterialExpressionScalarParameter, -900, y, parameter_name=name, default_value=v)
+    body = custom(g, WATER_BODY_HLSL, [
+        ("D", (dtex, "R")), ("G", gcol), ("N", n),
+        ("Deep", vp("DeepColor", (0.020, 0.024, 0.018), -900)),
+        ("Bank", vp("BankColor", (0.060, 0.050, 0.030), -800)),
+        ("FoamCol", vp("FoamColor", (0.20, 0.19, 0.16), -700)),
+        ("Foam", sp("Foam", 0.55, -650))], x=-400, y=-500, desc="WaterBody")
+    cam = node(g, unreal.MaterialExpressionCameraVectorWS, -700, 400)
+    refl = custom(g, WATER_REFL_HLSL, [
+        ("D", (dtex, "R")), ("G", gcol), ("TW", tw), ("V", cam),
+        ("SkyHorizon", vp("SkyHorizon", (0.30, 0.31, 0.31), 500)),
+        ("SkyZenith", vp("SkyZenith", (0.52, 0.55, 0.58), 600)),
+        ("FresnelBoost", sp("FresnelBoost", 2.2, 700)),
+        ("FresnelBase", sp("FresnelBase", 0.10, 750)),
+        ("Glint", sp("Glint", 0.25, 800)),
+        ("Exposure", sp("ReflExposure", exp_inv, 850))], x=-400, y=300, desc="SkyReflection")
+    MEL.connect_material_property(body, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(refl, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.connect_material_property(n, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(sp("Roughness", 0.35, -100), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(sp("Specular", 0.25, 0), "", unreal.MaterialProperty.MP_SPECULAR)
     finish(mat)
     return mat
 
@@ -229,15 +360,19 @@ def river_strip(sub=2, across=6):
             dense.append(_catmull(p0, p1, p2, p3, s / float(sub)))
     dense.append(P[-1])
     rows = []
+    along = 0.0
     for i, p in enumerate(dense):
         a, b = dense[max(i - 1, 0)], dense[min(i + 1, len(dense) - 1)]
         tx, ty = b[0] - a[0], b[1] - a[1]
         ln = math.hypot(tx, ty) or 1.0
         nx, ny = -ty / ln, tx / ln
+        if i:
+            along += math.hypot(p[0] - dense[i - 1][0], p[1] - dense[i - 1][1])
         row = []
         for k in range(across + 1):
             f = k / float(across) - 0.5
-            row.append((p[0] + nx * f * p[3], p[1] + ny * f * p[3], p[2]))
+            # UV in metres: U along the river (the flow), V across it.
+            row.append((p[0] + nx * f * p[3], p[1] + ny * f * p[3], p[2], along / 100.0, f * p[3] / 100.0))
         rows.append(row)
     return rows
 
@@ -254,7 +389,7 @@ def build_river_mesh():
     vid = []
     for r in rows:
         vr = []
-        for (x, y, z) in r:
+        for (x, y, z, _u, _v) in r:
             v = smd.create_vertex()
             smd.set_vertex_position(v, unreal.Vector(x, y, z))
             vr.append(v)
@@ -263,10 +398,12 @@ def build_river_mesh():
     for i in range(len(rows) - 1):
         for k in range(len(rows[i]) - 1):
             quad = [vid[i][k], vid[i + 1][k], vid[i + 1][k + 1], vid[i][k + 1]]
+            quv = [rows[i][k][3:], rows[i + 1][k][3:], rows[i + 1][k + 1][3:], rows[i][k + 1][3:]]
             for tri in ((0, 1, 2), (0, 2, 3)):
                 vis = []
                 for q in tri:
                     vi = smd.create_vertex_instance(quad[q])
+                    smd.set_vertex_instance_uv(vi, unreal.Vector2D(quv[q][0], quv[q][1]), 0)
                     vis.append(vi)
                 # winding: UE front faces are clockwise seen from the front (+Z here)
                 smd.create_triangle(pg, [vis[0], vis[2], vis[1]] if os.environ.get("PHONE_RIVER_FLIP") else vis)

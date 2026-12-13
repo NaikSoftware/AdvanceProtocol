@@ -179,6 +179,20 @@ def _unlit(name):
                        "used_with_niagara_sprites": True, "two_sided": True})
 
 
+def _depth_fade(g, opacity, fade_cm, x=-600):
+    """DepthFade for the desktop only. On the phone (mobile renderer, ES3.1 feature level) the
+    translucent pass reads no scene depth here, so DepthFade returned 0 and every flame and smoke
+    sprite was fully transparent (only the fire's light showed): the ES3_1 pin takes the plain
+    opacity."""
+    df = g.node(unreal.MaterialExpressionDepthFade, x)
+    uu.set_props(df, {"fade_distance_default": fade_cm}, log, "DepthFade")
+    g.link(opacity, df, ["InOpacity", "Opacity"])
+    sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, x + 200)
+    g.link(df, sw, "Default")
+    g.link(opacity, sw, "ES3_1")
+    return sw
+
+
 def build_fire(g_cls, tex):
     """Wreck flame: Godot fire.gdshader, frame for frame. Godot draws ALBEDO = colour x gain 1.6
     unshaded; here Emissive scales it into this scene's exposure (calibrated against Godot frames)."""
@@ -196,10 +210,7 @@ def build_fire(g_cls, tex):
     }, desc="Flame02")
     g.out(_display(g, g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 0.9, "Fire"))), "MP_EMISSIVE_COLOR")
     # Soft edge where the base sinks into the hull: Godot soft_fade 0.08 tile = 64 cm.
-    df = g.node(unreal.MaterialExpressionDepthFade, -600)
-    uu.set_props(df, {"fade_distance_default": 64.0}, log, "DepthFade")
-    g.link(g.mask(e, alpha=True), df, ["InOpacity", "Opacity"])
-    g.out(df, "MP_OPACITY")
+    g.out(_depth_fade(g, g.mask(e, alpha=True), 64.0), "MP_OPACITY")
     _compile(mat)
     return mat
 
@@ -226,10 +237,7 @@ def build_smoke(g_cls, tex):
     g.out(_display(g, g.mul(g.mul(g.mask(e, r=True, g=True, b=True), dark), g.scalar("Emissive", 1.0, "Smoke"))),
           "MP_EMISSIVE_COLOR")
     # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
-    df = g.node(unreal.MaterialExpressionDepthFade, -400)
-    uu.set_props(df, {"fade_distance_default": 120.0}, log, "DepthFade")
-    g.link(g.mask(e, alpha=True), df, ["InOpacity", "Opacity"])
-    g.out(df, "MP_OPACITY")
+    g.out(_depth_fade(g, g.mask(e, alpha=True), 120.0, x=-400), "MP_OPACITY")
     _compile(mat)
     return mat
 

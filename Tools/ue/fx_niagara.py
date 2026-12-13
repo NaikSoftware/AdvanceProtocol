@@ -176,13 +176,16 @@ class System:
                  "'relinked %%d' %% n" % (self.name, LEVEL_ACTORS.get(self.name, ()))))
 
 
-def build_rain():
-    s = System("NS_Rain")
+def build_rain(name="NS_Rain", rate=1000.0, alpha=0.15, width=4.0, length=(150.0, 60.0)):
+    """NS_Rain for the desktop. NS_RainPhone (build_rain_phone) is the same rain for the phone build:
+    the phone has no temporal AA, and a 4 cm streak is a tenth of a pixel at zoom 12 there, so it
+    aliased away to nothing; its streaks are ~1.5 px wide instead."""
+    s = System(name)
     e = s.emitter("Rain")
-    s.floats(e, "EmitterUpdateScript", "SpawnRate", SpawnRate=1000.0)
+    s.floats(e, "EmitterUpdateScript", "SpawnRate", SpawnRate=rate)
     s.floats(e, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=3.0, Lifetime_Max=3.4)
     s.set_input(e, "ParticleSpawnScript", "InitializeParticle", "Color", "color",
-                {"r": 0.75, "g": 0.8, "b": 0.86, "a": 0.15})
+                {"r": 0.75, "g": 0.8, "b": 0.86, "a": alpha})
     wx, wy = WIND_CM_S
     s.set_params(e, "ParticleSpawnScript", {
         # The box follows the actor (placed over the board centre), 3-30 m above the ground.
@@ -190,7 +193,7 @@ def build_rain():
                     " 300.0f + rand(1.0f)*2700.0f)",
         "Velocity": "float3(%.1ff, %.1ff, -950.0f) * (0.9f + 0.2f*rand(1.0f))" % (wx, wy),
         # 1.5-2.1 m, alpha 0.15: 2.6-3.6 m streaks at 0.22 read as long white scratches at z6 (gate).
-        "SpriteSize": "float2(4.0f, 150.0f + rand(60.0f))",
+        "SpriteSize": "float2(%.1ff, %.1ff + rand(%.1ff))" % (width, length[0], length[1]),
     })
     s.renderer(e, Material={"refPath": "/Game/FX/M_RainStreak.M_RainStreak"}, Alignment="VelocityAligned",
                FacingMode="FaceCamera", bCastShadows=False)
@@ -414,9 +417,15 @@ def build_wreck():
     s.finish()
 
 
+def build_rain_phone():
+    build_rain("NS_RainPhone", rate=1800.0, alpha=0.45, width=14.0, length=(220.0, 90.0))
+
+
 if __name__ == "__main__":
     which = set(sys.argv[1:]) or {"rain", "wreck"}
     if "rain" in which:
         build_rain()
+    if "rain_phone" in which:
+        build_rain_phone()
     if "wreck" in which:
         build_wreck()
