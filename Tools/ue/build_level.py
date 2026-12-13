@@ -742,7 +742,7 @@ def build_wreck():
     mel = unreal.MaterialEditingLibrary
     mel.set_material_instance_parent(mi, parent)          # the mesh's own M_Unit instance
     # 0.11 still read as an intact tan tank under the fire light (gate F9): soot black.
-    mel.set_material_instance_vector_parameter_value(mi, "Tint", uu.lin(0.045, 0.04, 0.037))
+    mel.set_material_instance_vector_parameter_value(mi, "Tint", uu.lin(0.03, 0.027, 0.025))
     mel.set_material_instance_scalar_parameter_value(mi, "RoughnessScale", 1.0)
     mel.update_material_instance(mi)
     uu.save(mi)

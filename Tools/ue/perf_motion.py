@@ -133,6 +133,11 @@ def cmd_mobile():
 FRAME_S = 0.25     # 4 fps of simulated time
 
 
+# This strip is NOT a real-speed view of the foliage: crowns change ~2.2 grey levels between its
+# frames (warm 4 or warm 32 alike) against ~0.7 in a real-time recording sampled at the same
+# 0.25 s (record_mp4.py). Material time (the card sway) keeps running in real time between the
+# shots, several seconds apart, so the sway is sampled at random phases and reads as shimmer.
+# Judge foliage motion from record_mp4.py, not from this.
 def cmd_motion(n=40, warm=4):
     out = os.path.join(SHOTS, "motion")
     shutil.rmtree(out, ignore_errors=True)

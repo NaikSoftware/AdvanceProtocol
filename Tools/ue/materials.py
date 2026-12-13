@@ -628,7 +628,9 @@ def build_road_material(tmap, mf):
     # AlbedoScale: asphalt_04 is a light grey (mean sRGB 134); Godot's road reads dark.
     # Asphalt: wet wheel paths x0.80 at roughness 0.10, no grass (brief 3b). Dirt: twin ruts
     # dL* -8..-12, a grass crown and puddles in the ruts, base darkened to L* 30-35 (brief 3a).
-    road_params = {"MI_Road_Asphalt": {"RutV": 0.25, "RutWidth": 0.13, "RutDark": 0.8, "RutRough": 0.12},
+    # Asphalt never has ruts (owner, Godot ground.gdshader: the rut term is weighted by the dirt
+    # share); the ribbon is only the bridge decks now.
+    road_params = {"MI_Road_Asphalt": {"RutV": 0.25, "RutWidth": 0.0001, "RutDark": 1.0, "RutRough": 0.6},
                    # Dirt ruts and their puddles come from the M_TankRuts decals (build_level.build_ruts).
                    "MI_Road_Dirt": {"RutDark": 1.0, "RutPuddles": 0.0, "CentreGrass": 0.85, "TileM": 5.0}}
     for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.1, 0.3),

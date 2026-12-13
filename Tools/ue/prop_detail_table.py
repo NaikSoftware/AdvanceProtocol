@@ -124,7 +124,7 @@ _PROP = dict(grime_cm=50.0, streak=0.0, deposit=0.0, stain=0.0, moss=0.10, eave_
 _BRIDGE = dict(_PROP, grime_cm=150.0, moss=0.15)
 SLOT_FALLBACK = {"bridge": "concrete", "pole": "concrete", "fence": "wood", "hay": "straw"}
 
-WRECK = dict(wall="char", roof="char", grime_cm=60.0, streak=0.0, deposit=0.45, stain=0.35, moss=0.0,
+WRECK = dict(wall="char", roof="char", grime_cm=60.0, streak=0.0, deposit=0.15, stain=0.25, moss=0.0,   # 0.45 ash read as an intact tan hull under the fire light
              eave_cm=0.0, roof_min_cm=0.0)
 
 # Actor kinds build_level.py tags ("kind:<kind>") that get the detail material.
