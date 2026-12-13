@@ -44,6 +44,7 @@ FORCE = os.environ.get("RIVER_FORCE_REIMPORT") == "1"
 FORCE_MESHES = FORCE or os.environ.get("RIVER_FORCE_MESHES") == "1"
 ONLY = set(filter(None, os.environ.get("RIVER_IMPORT_ONLY", "").split(",")))   # asset keys
 PIPE_DIR = rc.CONTENT_IMPORTED + "/Pipelines"
+BARE_DIR = os.path.join(os.path.dirname(_HERE), "out", "glb_bare")
 SRC_GLTF_ASSETS_PIPE = "/Interchange/Pipelines/DefaultGLTFAssetsPipeline"   # from BaseEngine.ini stack
 SRC_GLTF_PIPE = "/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline"
 
@@ -158,6 +159,12 @@ def import_meshes(placements, pipes, state):
         if prev and not FORCE_MESHES and all(uu.eal().does_asset_exist(p) for p in prev["meshes"].values()):
             log.info("skip %s (already imported, %d meshes)" % (key, len(prev["meshes"])))
             continue
+        # Tools/bare_veg/build.py rebuilds the bare bushes and bare crowns of these libraries
+        # (fixed twig-fan cards instead of camera-facing berry/branch cards); prefer its copy.
+        bare = os.path.join(BARE_DIR, os.path.basename(src))
+        from_bare = os.path.isfile(bare)
+        if from_bare:
+            src = bare
         if not os.path.isfile(src):
             log.error("missing source GLB for %s: %s" % (key, src))
             continue
@@ -193,6 +200,45 @@ def import_meshes(placements, pipes, state):
             uu.save(path)
         state["assets"][key] = rec
         log.info("  -> %d static meshes in %s" % (len(meshes), dest))
+        if from_bare:
+            reimport_atlas(dest, os.path.splitext(bare)[0] + ".png")
+
+
+ATLAS_PROPS = ("srgb", "compression_settings", "lod_group", "mip_gen_settings", "filter",
+               "virtual_texture_streaming", "never_stream", "address_x", "address_y")
+
+
+def reimport_atlas(dest, png):
+    """Interchange keeps the atlas Texture2D it made on the first import and never reads the new
+    PNG next to a re-imported GLB, so the rebuilt meshes came in with the old sprites. Re-import
+    the texture itself from the bare_veg PNG, keeping its settings."""
+    name = os.path.splitext(os.path.basename(png))[0] + "_png"
+    tex_path = None
+    for p in uu.eal().list_assets(dest, recursive=True, include_folder=False):
+        if p.split(".")[0].rsplit("/", 1)[-1] == name:
+            tex_path = p.split(".")[0]
+    if tex_path is None:
+        log.error("no atlas texture %s under %s" % (name, dest))
+        return
+    tex = unreal.load_asset(tex_path)
+    keep = {}
+    for k in ATLAS_PROPS:
+        try:
+            keep[k] = tex.get_editor_property(k)
+        except Exception:  # noqa: BLE001
+            pass
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", png)
+    task.set_editor_property("destination_path", tex_path.rsplit("/", 1)[0])
+    task.set_editor_property("destination_name", name)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", False)
+    uu.asset_tools().import_asset_tasks([task])
+    tex = unreal.load_asset(tex_path)
+    uu.set_props(tex, keep, log, name)
+    uu.save(tex_path)
+    log.info("  atlas %s <- %s" % (tex_path, png))
 
 
 def rc_gltf_pipe():

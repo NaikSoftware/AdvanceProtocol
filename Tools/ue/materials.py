@@ -832,7 +832,11 @@ def build_foliage_card():
     to_green = g.sat(g.mul(g.sub(rnd_c, 0.7), 50.0))
     autumn = g.lerp(g.lerp(g.const3((1.45, 0.95, 0.55)), g.const3((1.3, 1.12, 0.62)), to_ochre),
                     g.const3((0.86, 1.1, 0.78)), to_green)
-    hue = g.lerp(g.const3((1.0, 1.0, 1.0)), autumn, g.scalar("WarmVariation", 1.0, "Foliage"))
+    # Vertex alpha 0 marks the bare twig cards of Tools/bare_veg: a leafless crown has no autumn
+    # hue to vary, and the orange/olive tint turned their grey twigs into rust or moss. Not B: the
+    # leafy forest crowns carry grey vertex colour (B up to 1), and gating on B dulled them.
+    warm = g.mul(g.scalar("WarmVariation", 1.0, "Foliage"), g.mask(vc, r=True, src_output="A"))
+    hue = g.lerp(g.const3((1.0, 1.0, 1.0)), autumn, warm)
     frac = g.node(unreal.MaterialExpressionFrac, -1000)
     g.link(g.mul(rnd_c, 7.31), frac, "")
     gain = g.lerp(0.88, 1.14, frac)
