@@ -279,40 +279,21 @@ def build_wreck():
     s.renderer(f, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, SubImageSize={"x": 16, "y": 4},
                PivotInUVSpace={"x": 0.5, "y": 0.8}, bCastShadows=False, SortMode="ViewDepth")
 
-    # -- tongues: flame pieces breaking off the top of the mass and rising away at ~2 m/s.
-    g = s.emitter("Tongues")
-    s.floats(g, "EmitterUpdateScript", "SpawnRate", SpawnRate=7.0)
-    s.floats(g, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.55, Lifetime_Max=0.95)
-    pos, hatch = _anchor_expr(anchors, SD)
-    gw = "((45.0f + 30.0f * %s) * (1.0f - 0.3f * %s))" % (SD2, hatch)
-    gframe = "%s * 63.99f" % _frac("%s + Particles.Age * (24.0f + 6.0f * %s) / 64.0f" % (SD3, SD2))
-    s.set_params(g, "ParticleSpawnScript", {
-        "Position": pos + " + float3((rand(1.0f)-0.5f)*80.0f, (rand(1.0f)-0.5f)*80.0f, 150.0f + rand(60.0f))",
-        "Velocity": "float3(%.1ff, %.1ff, 0.0f) * 0.25f + float3((rand(1.0f)-0.5f)*40.0f, (rand(1.0f)-0.5f)*40.0f,"
-                    " 170.0f + rand(80.0f))" % (wx, wy),
-        "SpriteSize": "float2(1.0f, 3.0f) * %s" % gw,
-        "SubImageIndex": gframe,
-    })
-    s.set_params(g, "ParticleUpdateScript", {
-        # Stretched as it rises and thinned at the top: a tongue licking up, never a round blob.
-        "SpriteSize": "float2(1.0f - 0.6f * %s, 3.0f + 1.5f * %s) * %s" % (t, t, gw),
-        "SubImageIndex": gframe,
-        "Color": "float4(1.0f, 0.85f, 0.75f, 0.7f * saturate(Particles.Age / 0.15f) * pow(saturate(1.0f - %s), 1.5f))" % t,
-    })
-    s.renderer(g, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, SubImageSize={"x": 16, "y": 4},
-               bCastShadows=False, SortMode="ViewDepth")
+    # No separate "tongue" emitter: detached flame sprites read from the game camera as burning
+    # chunks flying off the wreck (owner, 2026-12-13). Flame02 already carries tongues that break
+    # off inside each frame, so the flames stay attached to the hull.
 
     # -- sparks: embers thrown up out of the fire, swirled by curl noise.
     k = s.emitter("Sparks")
-    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=6.0)
+    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=4.0)
     s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.8, Lifetime_Max=1.9)
     pos, _ = _anchor_expr(anchors, SD)
     s.set_params(k, "ParticleSpawnScript", {
         "Position": pos + " + float3((rand(1.0f)-0.5f)*90.0f, (rand(1.0f)-0.5f)*90.0f, 60.0f + rand(100.0f))",
         "Velocity": "float3(%.1ff, %.1ff, 0.0f) * 0.35f + float3((rand(1.0f)-0.5f)*160.0f, (rand(1.0f)-0.5f)*160.0f,"
                     " 260.0f + rand(220.0f))" % (wx, wy),
-        # 2-3 cm embers; the velocity-aligned sprite streaks them to ~8-12 cm.
-        "SpriteSize": "float2(2.5f, 10.0f) * (0.7f + 0.6f * rand(1.0f))",
+        # ~1 cm embers streaked to ~3-5 cm: larger ones read as flying debris at the game zoom.
+        "SpriteSize": "float2(1.0f, 4.0f) * (0.7f + 0.6f * rand(1.0f))",
     })
     s.forces(k, curl=(450.0, 0.9), drag=0.8, force=(0.0, 0.0, -60.0))
     s.set_params(k, "ParticleUpdateScript", {
