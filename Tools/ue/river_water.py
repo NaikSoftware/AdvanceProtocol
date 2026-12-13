@@ -35,7 +35,7 @@ def build(Graph, materials_mod, log):
     # ---- thickness of water under this pixel, and a 0..1 "shallow" weight
     sd = g.node(unreal.MaterialExpressionSceneDepthWithoutWater, -2000)
     pd = g.node(unreal.MaterialExpressionPixelDepth, -2000)
-    depth = g.sat(g.div(g.sub(sd, pd), g.scalar("ShoreDepthCm", 70.0, "Shore")))   # 0 at shore, 1 deep
+    depth = g.sat(g.div(g.sub(sd, pd), g.scalar("ShoreDepthCm", 110.0, "Shore")))   # 0 at shore, 1 deep
     shallow = g.sub(1.0, depth)
 
     # ---- normal: world-space swell + rain rings (uniform along the river)
@@ -61,22 +61,27 @@ def build(Graph, materials_mod, log):
     g.out(comb, "MP_NORMAL")
 
     # ---- surface: the sky reflection is what makes Godot's river silver
+    fade = g.mul(shallow, shallow)
     # A faint wet line right at the waterline (3-15 cm of water): rougher and paler, broken up
     # by noise so it is not a drawn outline.
     noise = g.node(unreal.MaterialExpressionNoise, -1200, scale=0.02, levels=2, output_min=0.0, output_max=1.0)
     # Noise samples absolute world position when its Position pin is left open.
     line = g.mul(g.sat(g.div(g.sub(shallow, 0.80), 0.12)), g.add(0.35, g.mul(noise, 0.65)))
     g.out(g.lerp(g.vector("SurfaceColor", (0.05, 0.05, 0.048), "Water"),
-                 g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.45, "Shore"))),
+                 g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore"))),
           "MP_BASE_COLOR")
-    g.out(g.lerp(g.scalar("Roughness", 0.09, "Water"), g.scalar("ShoreRoughness", 0.35, "Shore"), line),
+    g.out(g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line),
           "MP_ROUGHNESS")
-    g.out(g.scalar("Specular", 0.45, "Water"), "MP_SPECULAR")
+    # The sky reflection is what drew the hard paper-cut edge: full-strength silver right up to
+    # the waterline over a darker bank. Over the last ShoreDepthCm of water the reflection fades
+    # out (specular down, rougher), so thin water shows its muddy bed and melts into the bank.
+    g.out(g.lerp(g.scalar("Specular", 0.32, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade),
+          "MP_SPECULAR")
 
     # ---- volume: grey-silver turbid water, browner (muddy) over the shallows
     so = g.node(unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0)
-    scat = g.lerp(g.vector("Scattering", (0.20, 0.23, 0.21), "Water"),
-                  g.vector("ShallowScattering", (0.22, 0.18, 0.12), "Shore"), g.mul(shallow, shallow))
+    scat = g.lerp(g.vector("Scattering", (0.18, 0.22, 0.19), "Water"),
+                  g.vector("ShallowScattering", (0.13, 0.11, 0.07), "Shore"), g.mul(shallow, shallow))
     g.link(scat, so, "ScatteringCoefficients")
     g.link(g.vector("Absorption", (0.30, 0.34, 0.42), "Water"), so, "AbsorptionCoefficients")
     g.link(g.scalar("PhaseG", 0.2, "Water"), so, "PhaseG")
