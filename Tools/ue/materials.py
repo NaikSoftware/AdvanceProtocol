@@ -270,7 +270,7 @@ FIELD_LAYERS = {"Meadow": 1.0, "Ploughed": 1.0, "Hill": 1.0, "RiverBank": 0.8, "
 GROUND_TEX = "/Game/Textures/Ground"
 # Layers drawn from a Godot macro texture of their own: (texture, repeat m, tint). Marsh: Godot's
 # tussock-and-moss macro at 8 m; the CC0 brown mud read as a black stain on the meadow.
-GODOT_LAYERS = {"Marsh": ("T_G_Marsh", 8.0, (0.9, 0.95, 0.62))}
+GODOT_LAYERS = {"Marsh": ("T_G_Marsh", 8.0, (0.5, 0.55, 0.36))}
 ROAD_FIELD = {"origin_cm": (-12000.0, -12000.0), "size_cm": (44000.0, 41000.0)}   # gen_ground_fields.py
 
 
@@ -328,7 +328,7 @@ def build_landscape_material(tmap):
     wetness = g.scalar("Wetness", 0.55)            # river.tres wetness
     puddle_amt = g.scalar("PuddleAmount", 1.0)
     puddle_lvl = g.scalar("PuddleLevel", 0.17)       # macro displacement under this = puddle
-    puddle_sharp = g.scalar("PuddleSharpness", 25.0)
+    puddle_sharp = g.scalar("PuddleSharpness", 8.0)     # 25 cut near-black hard-edged holes in the marsh
     hcontrast = g.scalar("HeightContrast", 4.0)
     macro_str = g.scalar("MacroStrength", 0.6)
 
@@ -360,13 +360,19 @@ def build_landscape_material(tmap):
         w = g.node(unreal.MaterialExpressionLandscapeLayerSample, -800, parameter_name=layer,
                    preview_weight=0.0)
         if layer in GODOT_LAYERS:
+            # The meadow darkened and greened, with the marsh macro only as a weak tone mottle: on
+            # its own (tint 0.9, height-blended) its pale moss tufts won the height blend at the
+            # layer's edge and stood out as pale round "stones" 0.5-0.8 m on the fields (owner).
+            # A constant height blends the layer by its painted weight, so no tuft pokes through.
             tname, rep_m, tint = GODOT_LAYERS[layer]
             s_ = g.tex(layer + "_Albedo", GROUND_TEX + "/" + tname, "albedo", world_uv(g, xy, rep_m))
-            alb = g.mul(g.mask(s_, r=True, g=True, b=True), g.vector(layer + "_Tint", tint, "Tints"))
+            mt = g.mul(g.mask(s_, r=True, g=True, b=True), g.vector(layer + "_Tint", tint, "Tints"))
+            alb = g.lerp(g.mul(field_rgb, g.vector(layer + "_FieldShade", (0.78, 0.84, 0.66), "Tints")), mt,
+                         g.scalar(layer + "_MacroMix", 0.3, "Tints"))
             nrm = field_n
             rough = (g.const(0.85), "")
             ao = (g.const(1.0), "")
-            h = g.mask(s_, alpha=True, src_output="RGBA")
+            h = g.const(0.45)
         elif layer in FIELD_LAYERS:
             alb = g.mul(field_rgb, g.scalar(layer + "_Shade", FIELD_LAYERS[layer], "Tints"))
             nrm = field_n
@@ -393,6 +399,15 @@ def build_landscape_material(tmap):
                 ao = (g.tex(layer + "_AO", roles["ao"], "ao", uv), "R") if "ao" in roles else (g.const(1.0), "")
             hgt = g.tex(layer + "_Height", roles["height"], "height", uv) if "height" in roles else None
             h = g.mask(hgt, r=True, src_output="R") if hgt else g.const(0.5)
+            if layer == "RiverBed":
+                # The bed shows above the waterline as the bank's mud margin. With its own pebble
+                # height it won the blend over a constant ~2 m: a uniform charcoal outline round
+                # the river (gate). A 9 m and a 3 m world noise drive its height instead, so the
+                # margin swells to ~3 m and pinches to ~0.5 m along the bank.
+                nroles = tmap[rc.MACRO_TEXTURE]["roles"]
+                n1 = g.mask(g.tex("BedWidthA", nroles["height"], "height", world_uv(g, xy, 9.0)), r=True, src_output="R")
+                n2 = g.mask(g.tex("BedWidthB", nroles["height"], "height", world_uv(g, xy, 3.1)), r=True, src_output="R")
+                h = g.sat(g.add(g.mul(g.add(g.mul(n1, 0.7), g.mul(n2, 0.3)), 1.6), g.add(g.mul(h, 0.25), -0.45)))
         b = g.mul(w, g.pow(g.add(h, 0.1), hcontrast))
 
         accumulate("C", g.mul(b, alb))
@@ -448,7 +463,7 @@ def build_landscape_material(tmap):
     g.link(g.mask(pb, r=True, src_output="R"), low_h, "B")
     patch = g.sat(g.mul(g.sub(puddle_lvl, g.add(low_h, g.mul(g.sub(height, 0.5), 0.08))), puddle_sharp), x=800)
     marsh = g.mul(g.mul(g.mul(flat, patch), g.sat(g.mul(puddle_w, 2.0))), g.mul(puddle_amt, g.sub(1.0, bank)), x=1000)
-    color = g.lerp(color, g.mul(color, 0.55), marsh, x=1200)
+    color = g.lerp(color, g.mul(color, 0.72), marsh, x=1200)
     rough = g.lerp(rough, 0.2, marsh, x=1200)
 
     # Plough, roads, junctions, road puddles (ground_hlsl.GROUND_HLSL).
@@ -462,10 +477,12 @@ def build_landscape_material(tmap):
     asph = g.tex("AsphaltMacro", GROUND_TEX + "/T_G_Road", "albedo", world_uv(g, xy, 30.0))
     dirt = g.tex("DirtMacro", GROUND_TEX + "/T_G_Dirt", "albedo", world_uv(g, xy, 20.0))
     pt = tex_object(g, "Plough", GROUND_TEX + "/T_G_Plough")
-    params = [("AsphaltScale", 0.8), ("DirtScale", 0.8), ("FieldPuddle", 0.5), ("RoadPuddle", 1.0),
-              ("CloseM", 7.0), ("PuddleRough", 0.15), ("AsphPudLo", 0.6), ("PuddleSky", 0.075),
+    params = [("AsphaltScale", 0.8), ("DirtScale", 0.8), ("FieldPuddle", 0.3), ("RoadPuddle", 1.0),
+              ("CloseM", 7.0), ("PuddleRough", 0.35), ("AsphPudLo", 0.6), ("PuddleSky", 0.075),
               ("FieldPudSky", 0.1), ("EdgeWear", 1.0), ("JunctionMud", 1.0)]
     pnodes = [(n, g.scalar(n, v, "Ground")) for n, v in params]
+    pspec = g.scalar("PuddleSpecular", 0.08, "Ground")
+    pnodes.append(("PuddleSpecular", pspec))
     pnodes.append(("AsphaltTint", g.vector("AsphaltTint", (0.86, 0.97, 1.2), "Ground")))
     camz = g.mask(g.node(unreal.MaterialExpressionCameraVectorWS, 1000), b=True, x=1100)
     pnodes.append(("CamZ", camz))
@@ -486,6 +503,8 @@ def build_landscape_material(tmap):
 
     g.out(g.mask(g0, r=True, g=True, b=True, x=2000), "MP_BASE_COLOR")
     g.out(g.mask(g0, alpha=True, x=2000), "MP_ROUGHNESS")
+    # Specular: asphalt mottle and puddles (GROUND_HLSL Sel 2); marsh pools as puddles.
+    g.out(g.lerp(g.mask(ground(2), r=True, x=1600), pspec, marsh, x=2000), "MP_SPECULAR")
     g.out(normal, "MP_NORMAL")
     g.out(ao, "MP_AMBIENT_OCCLUSION")
     compile_or_raise(mat)
@@ -620,6 +639,19 @@ def build_road_material(tmap, mf):
     puddle = g.mul(g.mul(rut, g.sat(g.mul(g.sub(g.mask(noise, g=True), 0.5), 10.0))), g.scalar("RutPuddles", 0.0))
     base = g.lerp(base, g.mul(base, 0.35), puddle)
     rough = g.lerp(rough, 0.03, puddle)
+    # Bridge decks (the only ribbons left): worn wet asphalt, not a flat black slab (gate) - 3-7 m
+    # wear mottle from the world noise, and expansion joints: a dark 6 cm steel strip across the
+    # deck at the start of every segment flagged in custom primitive data 0 (build_level marks
+    # the deck ends and every third 4 m segment).
+    mott = g.sat(g.add(g.mul(g.sub(g.mask(noise, g=True), 0.45), 2.5), 0.5))
+    base = g.mul(base, g.lerp(g.scalar("MottleLo", 0.75), g.scalar("MottleHi", 1.2), mott))
+    rough = g.add(rough, g.mul(g.sub(mott, 0.5), g.scalar("MottleRough", 0.12)))
+    cpd = g.scalar("JointHere", 0.0, "Deck")
+    uu.set_props(cpd, {"use_custom_primitive_data": True, "primitive_data_index": 0}, log, "JointHere")
+    u = g.mask(tc, r=True)
+    joint = g.mul(g.sat(g.div(g.sub(g.scalar("JointU", 0.015), u), 0.004)), cpd)
+    base = g.lerp(base, g.mul(base, 0.35), joint)
+    rough = g.lerp(rough, 0.35, joint)
     g.out(base, "MP_BASE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
     g.out(g.lerp(nm, ripple_normal(g, broad=0.3, rings=0.45), puddle), "MP_NORMAL")
@@ -633,7 +665,7 @@ def build_road_material(tmap, mf):
     road_params = {"MI_Road_Asphalt": {"RutV": 0.25, "RutWidth": 0.0001, "RutDark": 1.0, "RutRough": 0.6},
                    # Dirt ruts and their puddles come from the M_TankRuts decals (build_level.build_ruts).
                    "MI_Road_Dirt": {"RutDark": 1.0, "RutPuddles": 0.0, "CentreGrass": 0.85, "TileM": 5.0}}
-    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.1, 0.3),
+    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.2, 0.3),
                                    ("MI_Road_Dirt", "brown_mud_02", 0.8, 1.0)):
         mi, _ = uu.create_asset(inst, MAT_DIR, unreal.MaterialInstanceConstant,
                                 unreal.MaterialInstanceConstantFactoryNew())

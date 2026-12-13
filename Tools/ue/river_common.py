@@ -290,14 +290,15 @@ LAYER_TEXTURES = {
     "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.0,  "tint": (0.74, 0.8, 0.78), "tile_m": 4.0},  # farm_soil is red-brown: desaturated
     "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0,  "tint": 0.6},
     "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0,  "tint": (0.29, 0.30, 0.2), "tile_m": 6.1},
-    "Marsh":       {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 0.5,  "tint": 0.8, "tile_m": 3.7},   # Ground050 (2 m default tile) read as a pale checkerboard
+    "Marsh":       {"tex": "brown_mud_02",      "porosity": 0.7, "puddle": 0.5,  "tint": 0.8, "tile_m": 3.7},   # Ground050 (2 m default tile) read as a pale checkerboard
     "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.6, "puddle": 0.0,  "tint": 0.4},
     "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 0.6, "puddle": 0.0,  "tint": 1.0, "tile_m": 3.3},
     # Grass to the waterline like Godot (gate F8): coast_sand_05 (sRGB ~65) wet-darkened made a
     # dark halo several metres wide along both banks.
     "RiverBank":   {"tex": "withered_grass",    "porosity": 0.75, "puddle": 0.0, "tint": (0.22, 0.22, 0.145), "tile_m": 5.3},
     # Dark wet mud rim where the 0.8 ribbon leaves the bed's edge dry (was a pale grey strip).
-    "RiverBed":    {"tex": "river_small_rocks", "porosity": 1.0, "puddle": 0.0,  "tint": (0.34, 0.31, 0.26)},
+    # Olive-brown mud, not charcoal (gate): warmer tint, less rain darkening.
+    "RiverBed":    {"tex": "river_small_rocks", "porosity": 0.75, "puddle": 0.0,  "tint": (0.44, 0.38, 0.25)},
     "Rubble":      {"tex": "Gravel035",         "porosity": 0.4, "puddle": 0.0,  "tint": 0.45, "tile_m": 3.0},
     "Yard":        {"tex": "dirt_aerial_03",    "porosity": 0.8, "puddle": 0.0,  "tint": 0.6},
 }
@@ -574,7 +575,7 @@ def rut_decals(road, step_cm=1000.0):
 # out/height_cm.npy at that point. Its ruts leave the north-south asphalt (x ~104 m) where the
 # tank swerved off it, clear of the yard at (10,15) and the ruin at (11,14).
 WRECK = {"x_cm": 10000.0, "y_cm": 10400.0, "z_cm": -107.0, "yaw_deg": 28.0,
-         "asset": "units_set2_medium_tank", "scorch_d_cm": 1300.0,
+         "asset": "units_set2_medium_tank", "scorch_d_cm": 900.0,
          "ruts": [(10290.0, 11400.0), (10200.0, 10900.0), (10000.0, 10400.0)]}
 
 
