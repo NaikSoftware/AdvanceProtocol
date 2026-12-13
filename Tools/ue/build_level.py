@@ -205,6 +205,39 @@ def sync_water_spline(spline):
     log.warn("WaterSplineComponent sync function not found")
 
 
+RIVER_SURFACE_WIDEN = 1.3     # the banks rise above the surface and clip the ribbon edge
+
+
+def build_river_surface():
+    """Visible river surface: plane spline meshes at the water level along the dense spline.
+
+    See materials.build_river_surface: the WaterBodyRiver water mesh draws no pixels here, so this
+    ribbon is what the frames show. It is widened so the terrain, not the ribbon edge, makes the
+    shoreline.
+    """
+    pts = rc.load_river_points()["points"]
+    plane = unreal.load_asset(PLANE_MESH)
+    mat = uu.load(rc.CONTENT_MATERIALS + "/M_RiverSurface")
+    actor = uu.spawn(unreal.StaticMeshActor, (0, 0, 0), label="River_Surface", folder="River/Water")
+    P = [(p["x_cm"], p["y_cm"], p["z_cm"]) for p in pts]
+    n = len(P)
+    for i in range(n - 1):
+        a, b = P[i], P[i + 1]
+        pa, pb = P[max(i - 1, 0)], P[min(i + 2, n - 1)]
+        ta = tuple(0.5 * (b[k] - pa[k]) for k in range(3))
+        tb = tuple(0.5 * (pb[k] - a[k]) for k in range(3))
+        sm = uu.add_component(actor, unreal.SplineMeshComponent, log)
+        sm.set_static_mesh(plane)
+        if mat:
+            sm.set_material(0, mat)
+        sm.set_start_and_end(uu.vec(*a), uu.vec(*ta), uu.vec(*b), uu.vec(*tb), False)
+        sm.set_start_scale(unreal.Vector2D(pts[i]["width_cm"] * RIVER_SURFACE_WIDEN / 100.0, 1.0), False)
+        sm.set_end_scale(unreal.Vector2D(pts[i + 1]["width_cm"] * RIVER_SURFACE_WIDEN / 100.0, 1.0), True)
+        sm.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    log.info("river surface ribbon: %d segments" % (n - 1))
+    report["river_surface_segments"] = n - 1
+
+
 # --------------------------------------------------------------------------- roads
 
 def build_roads():
@@ -314,7 +347,8 @@ def build_lights():
     # ADirectionalLight defaults to Stationary; nothing is baked here, so make it Movable.
     lc.set_mobility(unreal.ComponentMobility.MOVABLE)
     uu.set_props(lc, {
-        "intensity": 6000.0,                       # lux; weak back light under cloud
+        "intensity": 2000.0,                       # lux; weak under cloud: Godot shows almost no cast shadows
+        "specular_scale": 0.0,                     # no sun glint on the glossy river (overcast)
         "light_color": unreal.Color(r=219, g=227, b=237, a=255),   # (0.86, 0.89, 0.93)
         "light_source_angle": 15.0,                # brief: 10-20 deg, soft smudge shadows
         "shadow_amount": 0.35,                     # river.tres shadow_opacity
@@ -332,7 +366,7 @@ def build_lights():
     uu.set_props(sc, {
         "real_time_capture": True,
         "source_type": unreal.SkyLightSourceType.SLS_CAPTURED_SCENE,  # UNVERIFIED (enum spelling)
-        "intensity": 1.4,                          # river.tres ambient energy
+        "intensity": 2.5,                          # river.tres ambient 1.4, raised so the sky, not the sun, lights the board
         "light_color": unreal.Color(r=222, g=232, b=247, a=255),   # cool ambient tint
         "lower_hemisphere_is_black": False,
         "lower_hemisphere_color": uu.lin(0.10, 0.11, 0.12),
@@ -391,7 +425,9 @@ def build_post_process():
         "override_camera_iso": True, "camera_iso": 100.0,
         "override_camera_shutter_speed": True, "camera_shutter_speed": 32.0,
         "override_depth_of_field_fstop": True, "depth_of_field_fstop": 8.0,
-        "override_auto_exposure_bias": True, "auto_exposure_bias": 0.0,
+        # Exposure compensation +4 brings mean frame luminance to the Godot frames' (z6: 73 vs 71 sRGB).
+        "override_auto_exposure_bias": True, "auto_exposure_bias": 4.0,
+        "override_color_saturation": True, "color_saturation": unreal.Vector4(0.85, 0.85, 0.85, 1.0),
         "override_bloom_intensity": True, "bloom_intensity": 0.15,
         "override_bloom_threshold": True, "bloom_threshold": 1.0,   # only fire should bloom
         "override_vignette_intensity": True, "vignette_intensity": 0.25,
@@ -505,7 +541,8 @@ def build_rain_hook():
 
 # --------------------------------------------------------------------------- main
 
-STEPS = [("landscape", build_landscape), ("water", build_water), ("roads", build_roads),
+STEPS = [("landscape", build_landscape), ("water", build_water), ("river_surface", build_river_surface),
+         ("roads", build_roads),
          ("props", build_props), ("lights", build_lights), ("haze", build_haze),
          ("cameras", build_cameras), ("rain", build_rain_hook)]
 

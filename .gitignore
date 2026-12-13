@@ -5,3 +5,7 @@ DerivedDataCache/
 SourceAssets/
 Content/
 Tools/out/height_cm.npy
+Tools/ue/__pycache__/
+Tools/__pycache__/
+Tools/ue/logs/
+Tools/out/glb_cards/

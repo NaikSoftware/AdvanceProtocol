@@ -283,18 +283,20 @@ def texture_asset_name(entry_name, role):
 # Landscape layer -> CC0 texture set (manifest name) and tiling override.
 # Repo macros (AdvanceProtocol/assets/terrain/macro) are not used here; the brief's
 # "like-for-like" option can swap them in later.
+# tint: albedo multiplier, matched by eye against the Godot frames (the CC0 sets differ a lot in
+# brightness: withered_grass 172, Ground050 158, asphalt_04 134 mean sRGB vs sparse_grass 79).
 LAYER_TEXTURES = {
-    "Meadow":      {"tex": "sparse_grass",      "porosity": 0.6, "puddle": 0.25},
-    "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.6},
-    "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0},
-    "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0},
-    "Marsh":       {"tex": "Ground050",         "porosity": 1.0, "puddle": 0.5},
-    "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.3, "puddle": 0.4},
-    "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 1.0},
-    "RiverBank":   {"tex": "coast_sand_05",     "porosity": 0.9, "puddle": 0.0},
-    "RiverBed":    {"tex": "river_small_rocks", "porosity": 1.0, "puddle": 0.0},
-    "Rubble":      {"tex": "Gravel035",         "porosity": 0.4, "puddle": 0.0},
-    "Yard":        {"tex": "dirt_aerial_03",    "porosity": 0.8, "puddle": 0.8},
+    "Meadow":      {"tex": "sparse_grass",      "porosity": 0.6, "puddle": 0.25, "tint": 1.0},
+    "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.6,  "tint": 0.9},
+    "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0,  "tint": 0.7},
+    "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0,  "tint": 0.5},
+    "Marsh":       {"tex": "Ground050",         "porosity": 1.0, "puddle": 0.5,  "tint": 0.45},
+    "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.3, "puddle": 0.4,  "tint": 0.4},
+    "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 1.0,  "tint": 1.0},
+    "RiverBank":   {"tex": "coast_sand_05",     "porosity": 0.9, "puddle": 0.0,  "tint": 1.0},
+    "RiverBed":    {"tex": "river_small_rocks", "porosity": 1.0, "puddle": 0.0,  "tint": 0.8},
+    "Rubble":      {"tex": "Gravel035",         "porosity": 0.4, "puddle": 0.0,  "tint": 0.8},
+    "Yard":        {"tex": "dirt_aerial_03",    "porosity": 0.8, "puddle": 0.8,  "tint": 0.6},
 }
 MACRO_TEXTURE = "dirt_aerial_03"
 MACRO_TILE_M = 60.0

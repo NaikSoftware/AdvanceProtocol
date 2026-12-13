@@ -1,0 +1,266 @@
+{
+ "Asphalt025C": {
+  "roles": {
+   "albedo": "/Game/Textures/Asphalt025C/T_Asphalt025C_albedo",
+   "ao": "/Game/Textures/Asphalt025C/T_Asphalt025C_ao",
+   "height": "/Game/Textures/Asphalt025C/T_Asphalt025C_height",
+   "normal": "/Game/Textures/Asphalt025C/T_Asphalt025C_normal_dx",
+   "normal_dx": "/Game/Textures/Asphalt025C/T_Asphalt025C_normal_dx",
+   "rough": "/Game/Textures/Asphalt025C/T_Asphalt025C_rough"
+  },
+  "tile_m": 2.0
+ },
+ "Bark014": {
+  "roles": {
+   "albedo": "/Game/Textures/Bark014/T_Bark014_albedo",
+   "ao": "/Game/Textures/Bark014/T_Bark014_ao",
+   "height": "/Game/Textures/Bark014/T_Bark014_height",
+   "normal": "/Game/Textures/Bark014/T_Bark014_normal_dx",
+   "normal_dx": "/Game/Textures/Bark014/T_Bark014_normal_dx",
+   "rough": "/Game/Textures/Bark014/T_Bark014_rough"
+  },
+  "tile_m": 1.2
+ },
+ "CorrugatedSteel005": {
+  "roles": {
+   "albedo": "/Game/Textures/CorrugatedSteel005/T_CorrugatedSteel005_albedo",
+   "ao": "/Game/Textures/CorrugatedSteel005/T_CorrugatedSteel005_ao",
+   "height": "/Game/Textures/CorrugatedSteel005/T_CorrugatedSteel005_height",
+   "normal": "/Game/Textures/CorrugatedSteel005/T_CorrugatedSteel005_normal_dx",
+   "normal_dx": "/Game/Textures/CorrugatedSteel005/T_CorrugatedSteel005_normal_dx",
+   "rough": "/Game/Textures/CorrugatedSteel005/T_CorrugatedSteel005_rough"
+  },
+  "tile_m": 2.0
+ },
+ "Gravel035": {
+  "roles": {
+   "albedo": "/Game/Textures/Gravel035/T_Gravel035_albedo",
+   "ao": "/Game/Textures/Gravel035/T_Gravel035_ao",
+   "height": "/Game/Textures/Gravel035/T_Gravel035_height",
+   "normal": "/Game/Textures/Gravel035/T_Gravel035_normal_dx",
+   "normal_dx": "/Game/Textures/Gravel035/T_Gravel035_normal_dx",
+   "rough": "/Game/Textures/Gravel035/T_Gravel035_rough"
+  },
+  "tile_m": 1.9
+ },
+ "Ground050": {
+  "roles": {
+   "albedo": "/Game/Textures/Ground050/T_Ground050_albedo",
+   "ao": "/Game/Textures/Ground050/T_Ground050_ao",
+   "height": "/Game/Textures/Ground050/T_Ground050_height",
+   "normal": "/Game/Textures/Ground050/T_Ground050_normal_dx",
+   "normal_dx": "/Game/Textures/Ground050/T_Ground050_normal_dx",
+   "rough": "/Game/Textures/Ground050/T_Ground050_rough"
+  },
+  "tile_m": 2.0
+ },
+ "Ground051": {
+  "roles": {
+   "albedo": "/Game/Textures/Ground051/T_Ground051_albedo",
+   "ao": "/Game/Textures/Ground051/T_Ground051_ao",
+   "height": "/Game/Textures/Ground051/T_Ground051_height",
+   "normal": "/Game/Textures/Ground051/T_Ground051_normal_dx",
+   "normal_dx": "/Game/Textures/Ground051/T_Ground051_normal_dx",
+   "rough": "/Game/Textures/Ground051/T_Ground051_rough"
+  },
+  "tile_m": 2.0
+ },
+ "aerial_asphalt_01": {
+  "roles": {
+   "albedo": "/Game/Textures/aerial_asphalt_01/T_aerial_asphalt_01_albedo",
+   "arm": "/Game/Textures/aerial_asphalt_01/T_aerial_asphalt_01_arm",
+   "height": "/Game/Textures/aerial_asphalt_01/T_aerial_asphalt_01_height",
+   "normal": "/Game/Textures/aerial_asphalt_01/T_aerial_asphalt_01_normal_gl",
+   "normal_gl": "/Game/Textures/aerial_asphalt_01/T_aerial_asphalt_01_normal_gl",
+   "rough": "/Game/Textures/aerial_asphalt_01/T_aerial_asphalt_01_rough"
+  },
+  "tile_m": 30.0
+ },
+ "asphalt_04": {
+  "roles": {
+   "albedo": "/Game/Textures/asphalt_04/T_asphalt_04_albedo",
+   "arm": "/Game/Textures/asphalt_04/T_asphalt_04_arm",
+   "height": "/Game/Textures/asphalt_04/T_asphalt_04_height",
+   "normal": "/Game/Textures/asphalt_04/T_asphalt_04_normal_gl",
+   "normal_gl": "/Game/Textures/asphalt_04/T_asphalt_04_normal_gl",
+   "rough": "/Game/Textures/asphalt_04/T_asphalt_04_rough"
+  },
+  "tile_m": 4.039999961853027
+ },
+ "bark_willow_02": {
+  "roles": {
+   "albedo": "/Game/Textures/bark_willow_02/T_bark_willow_02_albedo",
+   "arm": "/Game/Textures/bark_willow_02/T_bark_willow_02_arm",
+   "height": "/Game/Textures/bark_willow_02/T_bark_willow_02_height",
+   "normal": "/Game/Textures/bark_willow_02/T_bark_willow_02_normal_gl",
+   "normal_gl": "/Game/Textures/bark_willow_02/T_bark_willow_02_normal_gl",
+   "rough": "/Game/Textures/bark_willow_02/T_bark_willow_02_rough"
+  },
+  "tile_m": 2.1500000953674316
+ },
+ "brown_mud_02": {
+  "roles": {
+   "albedo": "/Game/Textures/brown_mud_02/T_brown_mud_02_albedo",
+   "arm": "/Game/Textures/brown_mud_02/T_brown_mud_02_arm",
+   "height": "/Game/Textures/brown_mud_02/T_brown_mud_02_height",
+   "normal": "/Game/Textures/brown_mud_02/T_brown_mud_02_normal_gl",
+   "normal_gl": "/Game/Textures/brown_mud_02/T_brown_mud_02_normal_gl",
+   "rough": "/Game/Textures/brown_mud_02/T_brown_mud_02_rough"
+  },
+  "tile_m": 1.299996018409729
+ },
+ "burned_ground_01": {
+  "roles": {
+   "albedo": "/Game/Textures/burned_ground_01/T_burned_ground_01_albedo",
+   "arm": "/Game/Textures/burned_ground_01/T_burned_ground_01_arm",
+   "height": "/Game/Textures/burned_ground_01/T_burned_ground_01_height",
+   "normal": "/Game/Textures/burned_ground_01/T_burned_ground_01_normal_gl",
+   "normal_gl": "/Game/Textures/burned_ground_01/T_burned_ground_01_normal_gl",
+   "rough": "/Game/Textures/burned_ground_01/T_burned_ground_01_rough"
+  },
+  "tile_m": 1.0
+ },
+ "coast_sand_05": {
+  "roles": {
+   "albedo": "/Game/Textures/coast_sand_05/T_coast_sand_05_albedo",
+   "arm": "/Game/Textures/coast_sand_05/T_coast_sand_05_arm",
+   "height": "/Game/Textures/coast_sand_05/T_coast_sand_05_height",
+   "normal": "/Game/Textures/coast_sand_05/T_coast_sand_05_normal_gl",
+   "normal_gl": "/Game/Textures/coast_sand_05/T_coast_sand_05_normal_gl",
+   "rough": "/Game/Textures/coast_sand_05/T_coast_sand_05_rough"
+  },
+  "tile_m": 24.999998092651367
+ },
+ "concrete": {
+  "roles": {
+   "albedo": "/Game/Textures/concrete/T_concrete_albedo",
+   "arm": "/Game/Textures/concrete/T_concrete_arm",
+   "height": "/Game/Textures/concrete/T_concrete_height",
+   "normal": "/Game/Textures/concrete/T_concrete_normal_gl",
+   "normal_gl": "/Game/Textures/concrete/T_concrete_normal_gl",
+   "rough": "/Game/Textures/concrete/T_concrete_rough"
+  },
+  "tile_m": 4.0
+ },
+ "corrugated_iron_02": {
+  "roles": {
+   "albedo": "/Game/Textures/corrugated_iron_02/T_corrugated_iron_02_albedo",
+   "arm": "/Game/Textures/corrugated_iron_02/T_corrugated_iron_02_arm",
+   "height": "/Game/Textures/corrugated_iron_02/T_corrugated_iron_02_height",
+   "normal": "/Game/Textures/corrugated_iron_02/T_corrugated_iron_02_normal_gl",
+   "normal_gl": "/Game/Textures/corrugated_iron_02/T_corrugated_iron_02_normal_gl",
+   "rough": "/Game/Textures/corrugated_iron_02/T_corrugated_iron_02_rough"
+  },
+  "tile_m": 2.700000047683716
+ },
+ "dirt_aerial_03": {
+  "roles": {
+   "albedo": "/Game/Textures/dirt_aerial_03/T_dirt_aerial_03_albedo",
+   "arm": "/Game/Textures/dirt_aerial_03/T_dirt_aerial_03_arm",
+   "height": "/Game/Textures/dirt_aerial_03/T_dirt_aerial_03_height",
+   "normal": "/Game/Textures/dirt_aerial_03/T_dirt_aerial_03_normal_gl",
+   "normal_gl": "/Game/Textures/dirt_aerial_03/T_dirt_aerial_03_normal_gl",
+   "rough": "/Game/Textures/dirt_aerial_03/T_dirt_aerial_03_rough"
+  },
+  "tile_m": 25.0
+ },
+ "farm_soil": {
+  "roles": {
+   "albedo": "/Game/Textures/farm_soil/T_farm_soil_albedo",
+   "arm": "/Game/Textures/farm_soil/T_farm_soil_arm",
+   "height": "/Game/Textures/farm_soil/T_farm_soil_height",
+   "normal": "/Game/Textures/farm_soil/T_farm_soil_normal_gl",
+   "normal_gl": "/Game/Textures/farm_soil/T_farm_soil_normal_gl",
+   "rough": "/Game/Textures/farm_soil/T_farm_soil_rough"
+  },
+  "tile_m": 1.9999992847442627
+ },
+ "forest_ground_04": {
+  "roles": {
+   "albedo": "/Game/Textures/forest_ground_04/T_forest_ground_04_albedo",
+   "arm": "/Game/Textures/forest_ground_04/T_forest_ground_04_arm",
+   "height": "/Game/Textures/forest_ground_04/T_forest_ground_04_height",
+   "normal": "/Game/Textures/forest_ground_04/T_forest_ground_04_normal_gl",
+   "normal_gl": "/Game/Textures/forest_ground_04/T_forest_ground_04_normal_gl",
+   "rough": "/Game/Textures/forest_ground_04/T_forest_ground_04_rough"
+  },
+  "tile_m": 3.1500000953674316
+ },
+ "large_red_bricks": {
+  "roles": {
+   "albedo": "/Game/Textures/large_red_bricks/T_large_red_bricks_albedo",
+   "arm": "/Game/Textures/large_red_bricks/T_large_red_bricks_arm",
+   "height": "/Game/Textures/large_red_bricks/T_large_red_bricks_height",
+   "normal": "/Game/Textures/large_red_bricks/T_large_red_bricks_normal_gl",
+   "normal_gl": "/Game/Textures/large_red_bricks/T_large_red_bricks_normal_gl",
+   "rough": "/Game/Textures/large_red_bricks/T_large_red_bricks_rough"
+  },
+  "tile_m": 2.0
+ },
+ "pine_bark": {
+  "roles": {
+   "albedo": "/Game/Textures/pine_bark/T_pine_bark_albedo",
+   "arm": "/Game/Textures/pine_bark/T_pine_bark_arm",
+   "height": "/Game/Textures/pine_bark/T_pine_bark_height",
+   "normal": "/Game/Textures/pine_bark/T_pine_bark_normal_gl",
+   "normal_gl": "/Game/Textures/pine_bark/T_pine_bark_normal_gl",
+   "rough": "/Game/Textures/pine_bark/T_pine_bark_rough"
+  },
+  "tile_m": 1.9999996423721313
+ },
+ "red_brick_plaster_patch_02": {
+  "roles": {
+   "albedo": "/Game/Textures/red_brick_plaster_patch_02/T_red_brick_plaster_patch_02_albedo",
+   "arm": "/Game/Textures/red_brick_plaster_patch_02/T_red_brick_plaster_patch_02_arm",
+   "height": "/Game/Textures/red_brick_plaster_patch_02/T_red_brick_plaster_patch_02_height",
+   "normal": "/Game/Textures/red_brick_plaster_patch_02/T_red_brick_plaster_patch_02_normal_gl",
+   "normal_gl": "/Game/Textures/red_brick_plaster_patch_02/T_red_brick_plaster_patch_02_normal_gl",
+   "rough": "/Game/Textures/red_brick_plaster_patch_02/T_red_brick_plaster_patch_02_rough"
+  },
+  "tile_m": 1.5
+ },
+ "river_small_rocks": {
+  "roles": {
+   "albedo": "/Game/Textures/river_small_rocks/T_river_small_rocks_albedo",
+   "arm": "/Game/Textures/river_small_rocks/T_river_small_rocks_arm",
+   "height": "/Game/Textures/river_small_rocks/T_river_small_rocks_height",
+   "normal": "/Game/Textures/river_small_rocks/T_river_small_rocks_normal_gl",
+   "normal_gl": "/Game/Textures/river_small_rocks/T_river_small_rocks_normal_gl",
+   "rough": "/Game/Textures/river_small_rocks/T_river_small_rocks_rough"
+  },
+  "tile_m": 2.9000000953674316
+ },
+ "sparse_grass": {
+  "roles": {
+   "albedo": "/Game/Textures/sparse_grass/T_sparse_grass_albedo",
+   "arm": "/Game/Textures/sparse_grass/T_sparse_grass_arm",
+   "height": "/Game/Textures/sparse_grass/T_sparse_grass_height",
+   "normal": "/Game/Textures/sparse_grass/T_sparse_grass_normal_gl",
+   "normal_gl": "/Game/Textures/sparse_grass/T_sparse_grass_normal_gl",
+   "rough": "/Game/Textures/sparse_grass/T_sparse_grass_rough"
+  },
+  "tile_m": 2.0
+ },
+ "withered_grass": {
+  "roles": {
+   "albedo": "/Game/Textures/withered_grass/T_withered_grass_albedo",
+   "arm": "/Game/Textures/withered_grass/T_withered_grass_arm",
+   "height": "/Game/Textures/withered_grass/T_withered_grass_height",
+   "normal": "/Game/Textures/withered_grass/T_withered_grass_normal_gl",
+   "normal_gl": "/Game/Textures/withered_grass/T_withered_grass_normal_gl",
+   "rough": "/Game/Textures/withered_grass/T_withered_grass_rough"
+  },
+  "tile_m": 1.9999996423721313
+ },
+ "worn_plaster_wall": {
+  "roles": {
+   "albedo": "/Game/Textures/worn_plaster_wall/T_worn_plaster_wall_albedo",
+   "arm": "/Game/Textures/worn_plaster_wall/T_worn_plaster_wall_arm",
+   "height": "/Game/Textures/worn_plaster_wall/T_worn_plaster_wall_height",
+   "normal": "/Game/Textures/worn_plaster_wall/T_worn_plaster_wall_normal_gl",
+   "normal_gl": "/Game/Textures/worn_plaster_wall/T_worn_plaster_wall_normal_gl",
+   "rough": "/Game/Textures/worn_plaster_wall/T_worn_plaster_wall_rough"
+  },
+  "tile_m": 1.8000000715255737
+ }
+}

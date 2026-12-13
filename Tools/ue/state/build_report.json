@@ -1,0 +1,54 @@
+{
+ "landscape": {
+  "resolution": [
+   1009,
+   1009
+  ],
+  "layers": [
+   "Meadow",
+   "Ploughed",
+   "ForestFloor",
+   "Hill",
+   "Marsh",
+   "RoadAsphalt",
+   "RoadDirt",
+   "RiverBank",
+   "RiverBed",
+   "Rubble",
+   "Yard"
+  ]
+ },
+ "water": {
+  "points": 174,
+  "width_mismatch": 0
+ },
+ "river_surface_segments": 173,
+ "road_segments": 462,
+ "props": {
+  "house": 16,
+  "fence": 66,
+  "shed": 13,
+  "rubble": 3,
+  "hay": 11,
+  "bridge": 5,
+  "unit": 24,
+  "pole": 20,
+  "bush": 65,
+  "garden": 58,
+  "meadow": 408,
+  "orchard": 24,
+  "reed": 242,
+  "tree": 922
+ },
+ "props_missing": {},
+ "haze_volumes": 30,
+ "cameras": [
+  "centre_bridge_z6",
+  "centre_bridge_z12",
+  "centre_bridge_z20",
+  "village_z12",
+  "west_bridge_z12"
+ ],
+ "warnings": 3,
+ "errors": 0
+}

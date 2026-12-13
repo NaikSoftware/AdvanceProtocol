@@ -1,0 +1,2435 @@
+{
+ "assets": {
+  "bridge_river_centre": {
+   "bbox": {
+    "bridge_river_centre": [
+     [
+      -392.0,
+      -1320.0001220703125,
+      0.0
+     ],
+     [
+      392.0,
+      1320.0001220703125,
+      374.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Bridges/bridge_river_centre",
+   "library": false,
+   "meshes": {
+    "bridge_river_centre": "/Game/Imported/Bridges/bridge_river_centre/bridge_river_centre/StaticMeshes/bridge_river_centre"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/bridge_river_centre.glb"
+  },
+  "bridge_river_east": {
+   "bbox": {
+    "bridge_river_east": [
+     [
+      -392.0,
+      -800.0,
+      -1.6400635242462158
+     ],
+     [
+      392.0,
+      800.0,
+      190.40000915527344
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Bridges/bridge_river_east",
+   "library": false,
+   "meshes": {
+    "bridge_river_east": "/Game/Imported/Bridges/bridge_river_east/bridge_river_east/StaticMeshes/bridge_river_east"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/bridge_river_east.glb"
+  },
+  "bridge_river_west": {
+   "bbox": {
+    "bridge_river_west": [
+     [
+      -392.0,
+      -800.0,
+      0.0
+     ],
+     [
+      392.0,
+      800.0,
+      510.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Bridges/bridge_river_west",
+   "library": false,
+   "meshes": {
+    "bridge_river_west": "/Game/Imported/Bridges/bridge_river_west/bridge_river_west/StaticMeshes/bridge_river_west"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/bridge_river_west.glb"
+  },
+  "f8_shed": {
+   "bbox": {
+    "f8_shed": [
+     [
+      -382.4999694824219,
+      -252.50001525878906,
+      0.0
+     ],
+     [
+      382.4999694824219,
+      252.50001525878906,
+      380.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/f8_shed",
+   "library": false,
+   "meshes": {
+    "f8_shed": "/Game/Imported/Buildings/f8_shed/f8_shed/StaticMeshes/f8_shed"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/f8_shed.glb"
+  },
+  "f8_shed_brick": {
+   "bbox": {
+    "f8_shed_brick": [
+     [
+      -280.0,
+      -209.99998474121094,
+      0.0
+     ],
+     [
+      280.0,
+      209.99998474121094,
+      340.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/f8_shed_brick",
+   "library": false,
+   "meshes": {
+    "f8_shed_brick": "/Game/Imported/Buildings/f8_shed_brick/f8_shed_brick/StaticMeshes/f8_shed_brick"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/f8_shed_brick.glb"
+  },
+  "f8_shed_lean": {
+   "bbox": {
+    "f8_shed_lean": [
+     [
+      -250.0,
+      -192.5,
+      0.0
+     ],
+     [
+      250.0,
+      192.5,
+      316.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/f8_shed_lean",
+   "library": false,
+   "meshes": {
+    "f8_shed_lean": "/Game/Imported/Buildings/f8_shed_lean/f8_shed_lean/StaticMeshes/f8_shed_lean"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/f8_shed_lean.glb"
+  },
+  "forest_forest_broadleaf_late": {
+   "bbox": {
+    "Birch_A": [
+     [
+      -196.8746337890625,
+      -123.36800384521484,
+      0.0
+     ],
+     [
+      232.92193603515625,
+      122.30400085449219,
+      937.7896118164062
+     ]
+    ],
+    "Birch_A_Shadow": [
+     [
+      -256.898681640625,
+      -56.72800064086914,
+      297.3681945800781
+     ],
+     [
+      265.02227783203125,
+      73.35999298095703,
+      936.9625244140625
+     ]
+    ],
+    "Birch_B": [
+     [
+      -314.14398193359375,
+      -110.18699645996094,
+      0.0
+     ],
+     [
+      260.9687194824219,
+      151.20001220703125,
+      930.65869140625
+     ]
+    ],
+    "Birch_B_Shadow": [
+     [
+      -375.2906188964844,
+      -110.18699645996094,
+      372.0774230957031
+     ],
+     [
+      278.68603515625,
+      115.29000091552734,
+      970.7666625976562
+     ]
+    ],
+    "Birch_R": [
+     [
+      -227.96307373046875,
+      -98.27999877929688,
+      0.0
+     ],
+     [
+      227.13165283203125,
+      97.94400024414062,
+      1061.772216796875
+     ]
+    ],
+    "Birch_R_Shadow": [
+     [
+      -229.7051239013672,
+      -98.27999877929688,
+      287.6178283691406
+     ],
+     [
+      168.34521484375,
+      97.94400024414062,
+      912.6971435546875
+     ]
+    ],
+    "Hedge_Shrub": [
+     [
+      -549.6971435546875,
+      -131.60000610351562,
+      -55.63565444946289
+     ],
+     [
+      448.9865417480469,
+      123.89999389648438,
+      363.06494140625
+     ]
+    ],
+    "Hero_Birch": [
+     [
+      -273.2686462402344,
+      -176.0800018310547,
+      0.0
+     ],
+     [
+      281.998291015625,
+      106.64000701904297,
+      1143.829345703125
+     ]
+    ],
+    "Hero_Birch_Shadow": [
+     [
+      -377.0762939453125,
+      -162.5640106201172,
+      430.6990966796875
+     ],
+     [
+      382.8173522949219,
+      64.10800170898438,
+      1205.247314453125
+     ]
+    ],
+    "Hero_Lime": [
+     [
+      -418.6620788574219,
+      -228.1785430908203,
+      0.0
+     ],
+     [
+      312.27154541015625,
+      162.3609619140625,
+      1228.8421630859375
+     ]
+    ],
+    "Hero_Lime_Shadow": [
+     [
+      -419.04925537109375,
+      -217.55999755859375,
+      775.0995483398438
+     ],
+     [
+      369.6684265136719,
+      107.1600112915039,
+      1214.4093017578125
+     ]
+    ],
+    "Hero_Oak": [
+     [
+      -228.96414184570312,
+      -341.27099609375,
+      0.0
+     ],
+     [
+      486.88812255859375,
+      388.9809265136719,
+      1040.470703125
+     ]
+    ],
+    "Hero_Oak_Shadow": [
+     [
+      -123.28264617919922,
+      -322.81201171875,
+      558.3663330078125
+     ],
+     [
+      462.6988830566406,
+      388.20599365234375,
+      1097.5008544921875
+     ]
+    ],
+    "Hero_Poplar": [
+     [
+      -215.42002868652344,
+      -129.41600036621094,
+      0.0
+     ],
+     [
+      254.1334228515625,
+      59.31477355957031,
+      1396.025634765625
+     ]
+    ],
+    "Hero_Poplar_Shadow": [
+     [
+      -218.56224060058594,
+      -111.552001953125,
+      835.958984375
+     ],
+     [
+      343.8268127441406,
+      25.87200164794922,
+      1443.660400390625
+     ]
+    ],
+    "Litter_A": [
+     [
+      -428.18511962890625,
+      -467.1563720703125,
+      4.699999809265137
+     ],
+     [
+      462.4585266113281,
+      490.1349182128906,
+      11.90000057220459
+     ]
+    ],
+    "Log_A": [
+     [
+      -325.05096435546875,
+      -115.24388885498047,
+      -1.0155677795410156
+     ],
+     [
+      325.8071594238281,
+      100.34783935546875,
+      57.77472686767578
+     ]
+    ],
+    "Log_B": [
+     [
+      -226.5926055908203,
+      -90.31196594238281,
+      -0.7847577333450317
+     ],
+     [
+      225.02903747558594,
+      96.5819320678711,
+      45.81852722167969
+     ]
+    ],
+    "Oak_A": [
+     [
+      -299.6157531738281,
+      -199.8679962158203,
+      0.0
+     ],
+     [
+      323.8895263671875,
+      189.48599243164062,
+      964.25
+     ]
+    ],
+    "Oak_A_Shadow": [
+     [
+      -335.2136535644531,
+      -199.8679962158203,
+      392.5340576171875
+     ],
+     [
+      377.8010559082031,
+      155.5559844970703,
+      889.2827758789062
+     ]
+    ],
+    "Oak_B": [
+     [
+      -349.3042907714844,
+      -154.5,
+      0.0
+     ],
+     [
+      378.8729553222656,
+      73.13999938964844,
+      937.5
+     ]
+    ],
+    "Oak_B_Shadow": [
+     [
+      -318.9670104980469,
+      -154.5,
+      313.67816162109375
+     ],
+     [
+      435.7818603515625,
+      6.4200005531311035,
+      906.845458984375
+     ]
+    ],
+    "Oak_R": [
+     [
+      -304.4694519042969,
+      -141.42001342773438,
+      0.0
+     ],
+     [
+      351.2586364746094,
+      174.90000915527344,
+      1110.9598388671875
+     ]
+    ],
+    "Oak_R_Shadow": [
+     [
+      -346.98968505859375,
+      -141.42001342773438,
+      93.68374633789062
+     ],
+     [
+      405.37957763671875,
+      109.26000213623047,
+      809.8909301757812
+     ]
+    ],
+    "Shrub_Hazel": [
+     [
+      -317.39984130859375,
+      -128.40000915527344,
+      -38.80782699584961
+     ],
+     [
+      275.8173522949219,
+      144.6999969482422,
+      454.9798889160156
+     ]
+    ],
+    "Shrub_Hazel_Shadow": [
+     [
+      -307.0548095703125,
+      -128.40000915527344,
+      19.70604705810547
+     ],
+     [
+      273.18011474609375,
+      144.6999969482422,
+      508.4737243652344
+     ]
+    ],
+    "Shrub_Thorn": [
+     [
+      -203.0526885986328,
+      -170.6999969482422,
+      -79.86923217773438
+     ],
+     [
+      304.8292541503906,
+      128.1999969482422,
+      322.9177551269531
+     ]
+    ],
+    "Shrub_Thorn_Shadow": [
+     [
+      -189.14259338378906,
+      -170.6999969482422,
+      -71.15003204345703
+     ],
+     [
+      289.75,
+      128.1999969482422,
+      305.8723449707031
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Trees/forest_forest_broadleaf_late",
+   "library": true,
+   "meshes": {
+    "Birch_A": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Birch_A",
+    "Birch_A_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Birch_A_Shadow",
+    "Birch_B": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Birch_B",
+    "Birch_B_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Birch_B_Shadow",
+    "Birch_R": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Birch_R",
+    "Birch_R_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Birch_R_Shadow",
+    "Hedge_Shrub": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hedge_Shrub",
+    "Hero_Birch": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Birch",
+    "Hero_Birch_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Birch_Shadow",
+    "Hero_Lime": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Lime",
+    "Hero_Lime_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Lime_Shadow",
+    "Hero_Oak": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Oak",
+    "Hero_Oak_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Oak_Shadow",
+    "Hero_Poplar": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Poplar",
+    "Hero_Poplar_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Hero_Poplar_Shadow",
+    "Litter_A": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Litter_A",
+    "Log_A": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Log_A",
+    "Log_B": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Log_B",
+    "Oak_A": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Oak_A",
+    "Oak_A_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Oak_A_Shadow",
+    "Oak_B": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Oak_B",
+    "Oak_B_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Oak_B_Shadow",
+    "Oak_R": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Oak_R",
+    "Oak_R_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Oak_R_Shadow",
+    "Shrub_Hazel": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Shrub_Hazel",
+    "Shrub_Hazel_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Shrub_Hazel_Shadow",
+    "Shrub_Thorn": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Shrub_Thorn",
+    "Shrub_Thorn_Shadow": "/Game/Imported/Trees/forest_forest_broadleaf_late/forest_broadleaf_late/StaticMeshes/Shrub_Thorn_Shadow"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/UE/RiverProto/Tools/out/glb_cards/forest_broadleaf_late.glb"
+  },
+  "forest_forest_conifer": {
+   "bbox": {
+    "Hedge_Spruce": [
+     [
+      -545.165283203125,
+      -114.19999694824219,
+      -63.23287582397461
+     ],
+     [
+      493.26544189453125,
+      150.39999389648438,
+      391.6271057128906
+     ]
+    ],
+    "Pine_A": [
+     [
+      -392.40576171875,
+      -260.3875732421875,
+      0.0
+     ],
+     [
+      416.8289794921875,
+      164.56039428710938,
+      1420.2835693359375
+     ]
+    ],
+    "Pine_A_Shadow": [
+     [
+      -439.4375,
+      -260.3875732421875,
+      52.70509719848633
+     ],
+     [
+      548.2794799804688,
+      -112.44009399414062,
+      1560.268798828125
+     ]
+    ],
+    "Pine_B": [
+     [
+      -515.38134765625,
+      -226.5749969482422,
+      0.0
+     ],
+     [
+      534.6500244140625,
+      325.0899658203125,
+      1404.794921875
+     ]
+    ],
+    "Pine_B_Shadow": [
+     [
+      -690.201171875,
+      -112.29000091552734,
+      34.1862678527832
+     ],
+     [
+      755.67333984375,
+      224.2949981689453,
+      1504.96875
+     ]
+    ],
+    "Pine_C": [
+     [
+      -371.880615234375,
+      -219.37298583984375,
+      0.0
+     ],
+     [
+      483.4798889160156,
+      178.1009979248047,
+      1375.999267578125
+     ]
+    ],
+    "Pine_C_Shadow": [
+     [
+      -554.409912109375,
+      -128.1280059814453,
+      28.99706268310547
+     ],
+     [
+      568.5717163085938,
+      171.17098999023438,
+      1369.680419921875
+     ]
+    ],
+    "Spruce_A": [
+     [
+      -390.9959716796875,
+      -218.18470764160156,
+      0.0
+     ],
+     [
+      369.3521423339844,
+      227.4055938720703,
+      1499.16650390625
+     ]
+    ],
+    "Spruce_A_Shadow": [
+     [
+      -389.73541259765625,
+      -183.3929901123047,
+      104.77400207519531
+     ],
+     [
+      420.5613708496094,
+      27.54800033569336,
+      1598.97216796875
+     ]
+    ],
+    "Spruce_B": [
+     [
+      -430.114501953125,
+      -246.28860473632812,
+      -109.3613510131836
+     ],
+     [
+      398.3040771484375,
+      234.5986785888672,
+      1325.049072265625
+     ]
+    ],
+    "Spruce_B_Shadow": [
+     [
+      -552.9008178710938,
+      -144.5659942626953,
+      -145.35870361328125
+     ],
+     [
+      486.5118408203125,
+      90.81600189208984,
+      1246.947998046875
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Trees/forest_forest_conifer",
+   "library": true,
+   "meshes": {
+    "Hedge_Spruce": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Hedge_Spruce",
+    "Pine_A": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Pine_A",
+    "Pine_A_Shadow": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Pine_A_Shadow",
+    "Pine_B": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Pine_B",
+    "Pine_B_Shadow": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Pine_B_Shadow",
+    "Pine_C": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Pine_C",
+    "Pine_C_Shadow": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Pine_C_Shadow",
+    "Spruce_A": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Spruce_A",
+    "Spruce_A_Shadow": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Spruce_A_Shadow",
+    "Spruce_B": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Spruce_B",
+    "Spruce_B_Shadow": "/Game/Imported/Trees/forest_forest_conifer/forest_conifer/StaticMeshes/Spruce_B_Shadow"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/UE/RiverProto/Tools/out/glb_cards/forest_conifer.glb"
+  },
+  "house_h5": {
+   "bbox": {
+    "house_h5": [
+     [
+      -375.0,
+      -303.75,
+      0.0
+     ],
+     [
+      375.0,
+      303.75,
+      770.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/house_h5",
+   "library": false,
+   "meshes": {
+    "house_h5": "/Game/Imported/Buildings/house_h5/house_h5/StaticMeshes/house_h5"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/house_h5.glb"
+  },
+  "house_h6": {
+   "bbox": {
+    "house_h6": [
+     [
+      -345.0,
+      -343.75,
+      0.0
+     ],
+     [
+      345.0,
+      343.75,
+      1056.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/house_h6",
+   "library": false,
+   "meshes": {
+    "house_h6": "/Game/Imported/Buildings/house_h6/house_h6/StaticMeshes/house_h6"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/house_h6.glb"
+  },
+  "house_h7": {
+   "bbox": {
+    "house_h7": [
+     [
+      -365.0,
+      -347.5,
+      0.0
+     ],
+     [
+      365.0,
+      347.5,
+      636.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/house_h7",
+   "library": false,
+   "meshes": {
+    "house_h7": "/Game/Imported/Buildings/house_h7/house_h7/StaticMeshes/house_h7"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/house_h7.glb"
+  },
+  "house_h8": {
+   "bbox": {
+    "house_h8": [
+     [
+      -362.0,
+      -322.5,
+      0.0
+     ],
+     [
+      362.0,
+      322.5,
+      580.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/house_h8",
+   "library": false,
+   "meshes": {
+    "house_h8": "/Game/Imported/Buildings/house_h8/house_h8/StaticMeshes/house_h8"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/house_h8.glb"
+  },
+  "infra_fence_yard": {
+   "bbox": {
+    "infra_fence_yard": [
+     [
+      -400.0,
+      0.0,
+      0.0
+     ],
+     [
+      400.0,
+      0.0,
+      180.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Props/infra_fence_yard",
+   "library": false,
+   "meshes": {
+    "infra_fence_yard": "/Game/Imported/Props/infra_fence_yard/infra_fence_yard/StaticMeshes/infra_fence_yard"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/infra_fence_yard.glb"
+  },
+  "infra_hay_round": {
+   "bbox": {
+    "infra_hay_round": [
+     [
+      -60.000003814697266,
+      -67.56832885742188,
+      0.0
+     ],
+     [
+      60.000003814697266,
+      67.56832885742188,
+      131.32025146484375
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Props/infra_hay_round",
+   "library": false,
+   "meshes": {
+    "infra_hay_round": "/Game/Imported/Props/infra_hay_round/infra_hay_round/StaticMeshes/infra_hay_round"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/infra_hay_round.glb"
+  },
+  "infra_pole_concrete_10kv": {
+   "bbox": {
+    "infra_pole_concrete_10kv": [
+     [
+      -95.0,
+      -12.0,
+      0.0
+     ],
+     [
+      95.0,
+      12.0,
+      1070.0001220703125
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Props/infra_pole_concrete_10kv",
+   "library": false,
+   "meshes": {
+    "infra_pole_concrete_10kv": "/Game/Imported/Props/infra_pole_concrete_10kv/infra_pole_concrete_10kv/StaticMeshes/infra_pole_concrete_10kv"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/infra_pole_concrete_10kv.glb"
+  },
+  "ruin_h1": {
+   "bbox": {
+    "ruin_h1": [
+     [
+      -362.73699951171875,
+      -299.6447448730469,
+      0.0
+     ],
+     [
+      362.73699951171875,
+      299.6447448730469,
+      277.1349792480469
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/ruin_h1",
+   "library": false,
+   "meshes": {
+    "ruin_h1": "/Game/Imported/Buildings/ruin_h1/ruin_h1/StaticMeshes/ruin_h1"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_h1.glb"
+  },
+  "ruin_h3": {
+   "bbox": {
+    "ruin_h3": [
+     [
+      -292.4317626953125,
+      -332.5009765625,
+      0.0
+     ],
+     [
+      292.4317626953125,
+      332.5009765625,
+      254.1911163330078
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/ruin_h3",
+   "library": false,
+   "meshes": {
+    "ruin_h3": "/Game/Imported/Buildings/ruin_h3/ruin_h3/StaticMeshes/ruin_h3"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_h3.glb"
+  },
+  "units_set1_armoured_car": {
+   "bbox": {
+    "armoured_car": [
+     [
+      -132.0,
+      -330.0,
+      0.0
+     ],
+     [
+      132.0,
+      332.421142578125,
+      257.52838134765625
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set1_armoured_car",
+   "library": false,
+   "meshes": {
+    "armoured_car": "/Game/Imported/Units/units_set1_armoured_car/armoured_car/StaticMeshes/armoured_car"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set1/armoured_car.glb"
+  },
+  "units_set1_assault_soldier": {
+   "bbox": {
+    "assault_soldier": [
+     [
+      -37.49707794189453,
+      -43.750091552734375,
+      -5.820766091346741e-09
+     ],
+     [
+      50.440181732177734,
+      38.90481185913086,
+      238.55691528320312
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set1_assault_soldier",
+   "library": false,
+   "meshes": {
+    "assault_soldier": "/Game/Imported/Units/units_set1_assault_soldier/assault_soldier/StaticMeshes/assault_soldier"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set1/assault_soldier.glb"
+  },
+  "units_set1_engineer_vehicle": {
+   "bbox": {
+    "engineer_vehicle": [
+     [
+      -207.070068359375,
+      -406.9971618652344,
+      -0.0020022408571094275
+     ],
+     [
+      207.070068359375,
+      529.0800170898438,
+      338.871826171875
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set1_engineer_vehicle",
+   "library": false,
+   "meshes": {
+    "engineer_vehicle": "/Game/Imported/Units/units_set1_engineer_vehicle/engineer_vehicle/StaticMeshes/engineer_vehicle"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set1/engineer_vehicle.glb"
+  },
+  "units_set1_field_gun": {
+   "bbox": {
+    "field_gun": [
+     [
+      -171.20660400390625,
+      -217.2457275390625,
+      -0.0006364135188050568
+     ],
+     [
+      227.20001220703125,
+      355.80145263671875,
+      320.4967346191406
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set1_field_gun",
+   "library": false,
+   "meshes": {
+    "field_gun": "/Game/Imported/Units/units_set1_field_gun/field_gun/StaticMeshes/field_gun"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set1/field_gun.glb"
+  },
+  "units_set1_medium_tank": {
+   "bbox": {
+    "medium_tank": [
+     [
+      -170.40396118164062,
+      -487.9999694824219,
+      1.7334134099655785e-05
+     ],
+     [
+      170.43577575683594,
+      322.62744140625,
+      252.19717407226562
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set1_medium_tank",
+   "library": false,
+   "meshes": {
+    "medium_tank": "/Game/Imported/Units/units_set1_medium_tank/medium_tank/StaticMeshes/medium_tank"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set1/medium_tank.glb"
+  },
+  "units_set1_rifle_soldier": {
+   "bbox": {
+    "rifle_soldier": [
+     [
+      -37.49707794189453,
+      -43.750091552734375,
+      -5.820766091346741e-09
+     ],
+     [
+      35.86589431762695,
+      25.856727600097656,
+      180.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set1_rifle_soldier",
+   "library": false,
+   "meshes": {
+    "rifle_soldier": "/Game/Imported/Units/units_set1_rifle_soldier/rifle_soldier/StaticMeshes/rifle_soldier"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set1/rifle_soldier.glb"
+  },
+  "units_set2_armoured_car": {
+   "bbox": {
+    "armoured_car": [
+     [
+      -132.0,
+      -330.0,
+      0.0
+     ],
+     [
+      132.0,
+      332.4057922363281,
+      308.1097717285156
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set2_armoured_car",
+   "library": false,
+   "meshes": {
+    "armoured_car": "/Game/Imported/Units/units_set2_armoured_car/armoured_car/StaticMeshes/armoured_car"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set2/armoured_car.glb"
+  },
+  "units_set2_assault_soldier": {
+   "bbox": {
+    "assault_soldier": [
+     [
+      -38.95927047729492,
+      -33.195831298828125,
+      0.0
+     ],
+     [
+      50.440181732177734,
+      44.9299201965332,
+      238.55691528320312
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set2_assault_soldier",
+   "library": false,
+   "meshes": {
+    "assault_soldier": "/Game/Imported/Units/units_set2_assault_soldier/assault_soldier/StaticMeshes/assault_soldier"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set2/assault_soldier.glb"
+  },
+  "units_set2_engineer_vehicle": {
+   "bbox": {
+    "engineer_vehicle": [
+     [
+      -230.39999389648438,
+      -834.6137084960938,
+      -0.0020143771544098854
+     ],
+     [
+      230.39999389648438,
+      384.8714599609375,
+      263.3454284667969
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set2_engineer_vehicle",
+   "library": false,
+   "meshes": {
+    "engineer_vehicle": "/Game/Imported/Units/units_set2_engineer_vehicle/engineer_vehicle/StaticMeshes/engineer_vehicle"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set2/engineer_vehicle.glb"
+  },
+  "units_set2_field_gun": {
+   "bbox": {
+    "field_gun": [
+     [
+      -163.20338439941406,
+      -309.4161682128906,
+      0.0
+     ],
+     [
+      225.60000610351562,
+      324.7212829589844,
+      278.01806640625
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set2_field_gun",
+   "library": false,
+   "meshes": {
+    "field_gun": "/Game/Imported/Units/units_set2_field_gun/field_gun/StaticMeshes/field_gun"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set2/field_gun.glb"
+  },
+  "units_set2_medium_tank": {
+   "bbox": {
+    "medium_tank": [
+     [
+      -163.3961944580078,
+      -500.0,
+      2.034704084508121e-05
+     ],
+     [
+      163.24684143066406,
+      322.7380676269531,
+      245.75479125976562
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set2_medium_tank",
+   "library": false,
+   "meshes": {
+    "medium_tank": "/Game/Imported/Units/units_set2_medium_tank/medium_tank/StaticMeshes/medium_tank"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set2/medium_tank.glb"
+  },
+  "units_set2_rifle_soldier": {
+   "bbox": {
+    "rifle_soldier": [
+     [
+      -38.95927047729492,
+      -33.195831298828125,
+      0.0
+     ],
+     [
+      27.683290481567383,
+      33.35487365722656,
+      180.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Units/units_set2_rifle_soldier",
+   "library": false,
+   "meshes": {
+    "rifle_soldier": "/Game/Imported/Units/units_set2_rifle_soldier/rifle_soldier/StaticMeshes/rifle_soldier"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/units/set2/rifle_soldier.glb"
+  },
+  "vegetation_bank_veg_late": {
+   "bbox": {
+    "bank_bush_alder_01": [
+     [
+      -231.1218719482422,
+      -144.8409881591797,
+      -10.976971626281738
+     ],
+     [
+      217.50111389160156,
+      143.32369995117188,
+      438.1053466796875
+     ]
+    ],
+    "bank_bush_alder_01_fallen": [
+     [
+      -142.22207641601562,
+      -142.3020782470703,
+      -8.856114387512207
+     ],
+     [
+      168.09768676757812,
+      142.3020782470703,
+      39.33787155151367
+     ]
+    ],
+    "bank_bush_alder_02": [
+     [
+      -238.77932739257812,
+      -197.90748596191406,
+      -13.30883502960205
+     ],
+     [
+      236.80325317382812,
+      197.90748596191406,
+      398.81402587890625
+     ]
+    ],
+    "bank_bush_alder_02_fallen": [
+     [
+      -142.14492797851562,
+      -142.2249298095703,
+      -6.429642677307129
+     ],
+     [
+      142.304931640625,
+      142.2249298095703,
+      35.34324645996094
+     ]
+    ],
+    "bank_bush_alder_03": [
+     [
+      -164.36302185058594,
+      -150.6443634033203,
+      -10.706747055053711
+     ],
+     [
+      206.6292724609375,
+      150.6443634033203,
+      443.6838073730469
+     ]
+    ],
+    "bank_bush_alder_03_fallen": [
+     [
+      -127.49724578857422,
+      -127.5772476196289,
+      -7.60591459274292
+     ],
+     [
+      127.6572494506836,
+      177.96942138671875,
+      37.55180740356445
+     ]
+    ],
+    "bank_bush_willow_01": [
+     [
+      -191.36383056640625,
+      -150.34762573242188,
+      -11.120687484741211
+     ],
+     [
+      164.29171752929688,
+      150.34762573242188,
+      364.293212890625
+     ]
+    ],
+    "bank_bush_willow_01_fallen": [
+     [
+      -142.45657348632812,
+      -142.5365753173828,
+      -4.780861854553223
+     ],
+     [
+      176.74154663085938,
+      149.042236328125,
+      33.875526428222656
+     ]
+    ],
+    "bank_bush_willow_02": [
+     [
+      -209.0240020751953,
+      -166.58248901367188,
+      -32.14884948730469
+     ],
+     [
+      181.578369140625,
+      166.58248901367188,
+      267.1771545410156
+     ]
+    ],
+    "bank_bush_willow_02_fallen": [
+     [
+      -134.32461547851562,
+      -157.9388427734375,
+      -7.1409807205200195
+     ],
+     [
+      148.01190185546875,
+      134.4046173095703,
+      35.92088317871094
+     ]
+    ],
+    "bank_bush_willow_03": [
+     [
+      -142.73110961914062,
+      -121.6764907836914,
+      -11.032761573791504
+     ],
+     [
+      170.15939331054688,
+      121.6764907836914,
+      419.33355712890625
+     ]
+    ],
+    "bank_bush_willow_03_fallen": [
+     [
+      -111.06269073486328,
+      -146.30703735351562,
+      -4.745644569396973
+     ],
+     [
+      175.74252319335938,
+      103.80940246582031,
+      36.1533088684082
+     ]
+    ],
+    "bank_cattail_01": [
+     [
+      -98.2303237915039,
+      -65.00318908691406,
+      -34.48712921142578
+     ],
+     [
+      92.14271545410156,
+      43.71110916137695,
+      161.650634765625
+     ]
+    ],
+    "bank_cattail_01_fallen": [
+     [
+      -41.86375045776367,
+      -49.6826286315918,
+      -34.48712921142578
+     ],
+     [
+      136.24569702148438,
+      122.42346954345703,
+      40.34743118286133
+     ]
+    ],
+    "bank_cattail_02": [
+     [
+      -120.61084747314453,
+      -62.725318908691406,
+      -31.835460662841797
+     ],
+     [
+      165.92431640625,
+      102.43389892578125,
+      193.50413513183594
+     ]
+    ],
+    "bank_cattail_02_fallen": [
+     [
+      -191.34515380859375,
+      -108.25920104980469,
+      -31.835460662841797
+     ],
+     [
+      76.54182434082031,
+      87.29147338867188,
+      51.49648666381836
+     ]
+    ],
+    "bank_cattail_03": [
+     [
+      -176.8147735595703,
+      -116.48817443847656,
+      -34.05247497558594
+     ],
+     [
+      185.4192657470703,
+      66.26070404052734,
+      172.8138885498047
+     ]
+    ],
+    "bank_cattail_03_fallen": [
+     [
+      -191.9497833251953,
+      -131.01271057128906,
+      -34.05247497558594
+     ],
+     [
+      119.09368133544922,
+      72.13912963867188,
+      53.036903381347656
+     ]
+    ],
+    "bank_reed_01": [
+     [
+      -160.8832244873047,
+      -160.98277282714844,
+      -33.943695068359375
+     ],
+     [
+      99.86177825927734,
+      140.0699005126953,
+      264.59039306640625
+     ]
+    ],
+    "bank_reed_01_fallen": [
+     [
+      -94.75809478759766,
+      -232.79351806640625,
+      -33.943695068359375
+     ],
+     [
+      183.79336547851562,
+      60.61553955078125,
+      45.78186798095703
+     ]
+    ],
+    "bank_reed_02": [
+     [
+      -147.02450561523438,
+      -146.25570678710938,
+      -34.65485763549805
+     ],
+     [
+      202.53097534179688,
+      202.73031616210938,
+      270.20367431640625
+     ]
+    ],
+    "bank_reed_02_fallen": [
+     [
+      -144.32643127441406,
+      -102.06697082519531,
+      -34.65485763549805
+     ],
+     [
+      222.23548889160156,
+      263.2525634765625,
+      49.22416687011719
+     ]
+    ],
+    "bank_reed_03": [
+     [
+      -209.57591247558594,
+      -149.6620635986328,
+      -33.672306060791016
+     ],
+     [
+      246.24349975585938,
+      170.13473510742188,
+      271.3066101074219
+     ]
+    ],
+    "bank_reed_03_fallen": [
+     [
+      -194.88302612304688,
+      -49.837196350097656,
+      -33.672306060791016
+     ],
+     [
+      158.04425048828125,
+      228.6265869140625,
+      46.04047393798828
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Vegetation/vegetation_bank_veg_late",
+   "library": true,
+   "meshes": {
+    "bank_bush_alder_01": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_alder_01",
+    "bank_bush_alder_01_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_alder_01_fallen",
+    "bank_bush_alder_02": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_alder_02",
+    "bank_bush_alder_02_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_alder_02_fallen",
+    "bank_bush_alder_03": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_alder_03",
+    "bank_bush_alder_03_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_alder_03_fallen",
+    "bank_bush_willow_01": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_willow_01",
+    "bank_bush_willow_01_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_willow_01_fallen",
+    "bank_bush_willow_02": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_willow_02",
+    "bank_bush_willow_02_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_willow_02_fallen",
+    "bank_bush_willow_03": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_willow_03",
+    "bank_bush_willow_03_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_bush_willow_03_fallen",
+    "bank_cattail_01": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_cattail_01",
+    "bank_cattail_01_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_cattail_01_fallen",
+    "bank_cattail_02": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_cattail_02",
+    "bank_cattail_02_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_cattail_02_fallen",
+    "bank_cattail_03": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_cattail_03",
+    "bank_cattail_03_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_cattail_03_fallen",
+    "bank_reed_01": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_reed_01",
+    "bank_reed_01_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_reed_01_fallen",
+    "bank_reed_02": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_reed_02",
+    "bank_reed_02_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_reed_02_fallen",
+    "bank_reed_03": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_reed_03",
+    "bank_reed_03_fallen": "/Game/Imported/Vegetation/vegetation_bank_veg_late/bank_veg_late/StaticMeshes/bank_reed_03_fallen"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/UE/RiverProto/Tools/out/glb_cards/bank_veg_late.glb"
+  },
+  "vegetation_meadow_veg_late": {
+   "bbox": {
+    "meadow_dogrose_01": [
+     [
+      -143.2442626953125,
+      -137.9932403564453,
+      -24.935701370239258
+     ],
+     [
+      148.90187072753906,
+      137.9932403564453,
+      214.61839294433594
+     ]
+    ],
+    "meadow_dogrose_01_fallen": [
+     [
+      -119.54303741455078,
+      -124.92141723632812,
+      -4.780541896820068
+     ],
+     [
+      129.2880859375,
+      185.12603759765625,
+      30.022090911865234
+     ]
+    ],
+    "meadow_dogrose_02": [
+     [
+      -201.13473510742188,
+      -206.7860565185547,
+      -34.05154037475586
+     ],
+     [
+      221.69650268554688,
+      206.7860565185547,
+      171.0167236328125
+     ]
+    ],
+    "meadow_dogrose_02_fallen": [
+     [
+      -127.17857360839844,
+      -127.25857543945312,
+      -4.781672954559326
+     ],
+     [
+      143.49014282226562,
+      139.44174194335938,
+      34.967411041259766
+     ]
+    ],
+    "meadow_dogrose_03": [
+     [
+      -130.19952392578125,
+      -125.9476547241211,
+      -24.867767333984375
+     ],
+     [
+      107.96527862548828,
+      107.8852767944336,
+      267.3861999511719
+     ]
+    ],
+    "meadow_dogrose_03_fallen": [
+     [
+      -110.02220153808594,
+      -111.20794677734375,
+      -4.781034469604492
+     ],
+     [
+      105.40313720703125,
+      132.26959228515625,
+      40.37328338623047
+     ]
+    ],
+    "meadow_hawthorn_01": [
+     [
+      -228.29119873046875,
+      -129.5169677734375,
+      -11.667457580566406
+     ],
+     [
+      209.9252166748047,
+      159.7608642578125,
+      340.1340637207031
+     ]
+    ],
+    "meadow_hawthorn_01_fallen": [
+     [
+      -146.7276153564453,
+      -136.58970642089844,
+      -5.650120735168457
+     ],
+     [
+      136.66970825195312,
+      141.65528869628906,
+      37.785919189453125
+     ]
+    ],
+    "meadow_hawthorn_02": [
+     [
+      -165.576904296875,
+      -127.0945816040039,
+      -20.696815490722656
+     ],
+     [
+      168.42005920410156,
+      127.0945816040039,
+      273.28826904296875
+     ]
+    ],
+    "meadow_hawthorn_02_fallen": [
+     [
+      -134.58070373535156,
+      -102.99559020996094,
+      -8.182891845703125
+     ],
+     [
+      154.080322265625,
+      166.75985717773438,
+      32.01454544067383
+     ]
+    ],
+    "meadow_hawthorn_03": [
+     [
+      -111.40936279296875,
+      -109.48397064208984,
+      -11.0923490524292
+     ],
+     [
+      153.00567626953125,
+      109.48397064208984,
+      405.68804931640625
+     ]
+    ],
+    "meadow_hawthorn_03_fallen": [
+     [
+      -110.87899017333984,
+      -121.28872680664062,
+      -6.118202209472656
+     ],
+     [
+      142.03981018066406,
+      155.5982666015625,
+      31.82503890991211
+     ]
+    ],
+    "meadow_oak_01": [
+     [
+      -455.2722473144531,
+      -333.3329162597656,
+      -17.850412368774414
+     ],
+     [
+      478.82757568359375,
+      333.3329162597656,
+      1006.4307861328125
+     ]
+    ],
+    "meadow_oak_01_fallen": [
+     [
+      -155.80458068847656,
+      -124.49535369873047,
+      -14.730356216430664
+     ],
+     [
+      118.17671966552734,
+      154.9001007080078,
+      54.17475891113281
+     ]
+    ],
+    "meadow_oak_02": [
+     [
+      -517.7882690429688,
+      -569.3278198242188,
+      -24.904191970825195
+     ],
+     [
+      559.5518188476562,
+      439.9413146972656,
+      730.9412231445312
+     ]
+    ],
+    "meadow_oak_02_fallen": [
+     [
+      -159.23764038085938,
+      -131.09814453125,
+      -13.783431053161621
+     ],
+     [
+      125.6513442993164,
+      131.09814453125,
+      53.62184143066406
+     ]
+    ],
+    "meadow_oak_03": [
+     [
+      -578.2730712890625,
+      -428.5578308105469,
+      -17.184505462646484
+     ],
+     [
+      459.713134765625,
+      266.37158203125,
+      1222.8687744140625
+     ]
+    ],
+    "meadow_oak_03_fallen": [
+     [
+      -143.04327392578125,
+      -171.0778045654297,
+      -14.429579734802246
+     ],
+     [
+      143.20327758789062,
+      140.06228637695312,
+      53.262413024902344
+     ]
+    ],
+    "meadow_pear_01": [
+     [
+      -369.2093811035156,
+      -340.8622741699219,
+      -18.04091453552246
+     ],
+     [
+      421.2259826660156,
+      354.31903076171875,
+      1321.6519775390625
+     ]
+    ],
+    "meadow_pear_01_fallen": [
+     [
+      -146.36500549316406,
+      -147.14608764648438,
+      -13.85477066040039
+     ],
+     [
+      183.7811279296875,
+      147.14608764648438,
+      53.811710357666016
+     ]
+    ],
+    "meadow_pear_02": [
+     [
+      -562.0586547851562,
+      -338.2925109863281,
+      -19.50902557373047
+     ],
+     [
+      389.306640625,
+      378.2818908691406,
+      920.6498413085938
+     ]
+    ],
+    "meadow_pear_02_fallen": [
+     [
+      -137.51365661621094,
+      -172.51519775390625,
+      -15.251593589782715
+     ],
+     [
+      137.6736602783203,
+      141.20188903808594,
+      55.028621673583984
+     ]
+    ],
+    "meadow_pear_03": [
+     [
+      -325.27276611328125,
+      -305.5188903808594,
+      -19.886491775512695
+     ],
+     [
+      312.5082702636719,
+      273.1639709472656,
+      1166.89599609375
+     ]
+    ],
+    "meadow_pear_03_fallen": [
+     [
+      -149.93556213378906,
+      -163.0649871826172,
+      -15.276530265808105
+     ],
+     [
+      179.24436950683594,
+      137.76837158203125,
+      55.08441925048828
+     ]
+    ],
+    "meadow_willow_01": [
+     [
+      -262.7663879394531,
+      -267.3203430175781,
+      -20.779054641723633
+     ],
+     [
+      342.20404052734375,
+      267.3203430175781,
+      765.7086181640625
+     ]
+    ],
+    "meadow_willow_01_fallen": [
+     [
+      -147.02230834960938,
+      -210.34715270996094,
+      -14.489157676696777
+     ],
+     [
+      147.18231201171875,
+      147.0511016845703,
+      53.9290657043457
+     ]
+    ],
+    "meadow_willow_02": [
+     [
+      -569.7058715820312,
+      -348.615234375,
+      -27.275806427001953
+     ],
+     [
+      690.9324951171875,
+      485.60687255859375,
+      1065.779052734375
+     ]
+    ],
+    "meadow_willow_02_fallen": [
+     [
+      -121.3568344116211,
+      -110.6337661743164,
+      -14.140188217163086
+     ],
+     [
+      147.60342407226562,
+      174.90733337402344,
+      53.266822814941406
+     ]
+    ],
+    "meadow_willow_03": [
+     [
+      -411.358154296875,
+      -535.8849487304688,
+      -17.53647804260254
+     ],
+     [
+      493.8681640625,
+      331.5379333496094,
+      1026.61962890625
+     ]
+    ],
+    "meadow_willow_03_fallen": [
+     [
+      -144.45875549316406,
+      -193.27825927734375,
+      -13.93328857421875
+     ],
+     [
+      144.61875915527344,
+      146.2466583251953,
+      51.959564208984375
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Vegetation/vegetation_meadow_veg_late",
+   "library": true,
+   "meshes": {
+    "meadow_dogrose_01": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_dogrose_01",
+    "meadow_dogrose_01_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_dogrose_01_fallen",
+    "meadow_dogrose_02": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_dogrose_02",
+    "meadow_dogrose_02_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_dogrose_02_fallen",
+    "meadow_dogrose_03": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_dogrose_03",
+    "meadow_dogrose_03_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_dogrose_03_fallen",
+    "meadow_hawthorn_01": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_hawthorn_01",
+    "meadow_hawthorn_01_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_hawthorn_01_fallen",
+    "meadow_hawthorn_02": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_hawthorn_02",
+    "meadow_hawthorn_02_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_hawthorn_02_fallen",
+    "meadow_hawthorn_03": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_hawthorn_03",
+    "meadow_hawthorn_03_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_hawthorn_03_fallen",
+    "meadow_oak_01": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_oak_01",
+    "meadow_oak_01_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_oak_01_fallen",
+    "meadow_oak_02": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_oak_02",
+    "meadow_oak_02_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_oak_02_fallen",
+    "meadow_oak_03": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_oak_03",
+    "meadow_oak_03_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_oak_03_fallen",
+    "meadow_pear_01": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_pear_01",
+    "meadow_pear_01_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_pear_01_fallen",
+    "meadow_pear_02": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_pear_02",
+    "meadow_pear_02_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_pear_02_fallen",
+    "meadow_pear_03": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_pear_03",
+    "meadow_pear_03_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_pear_03_fallen",
+    "meadow_willow_01": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_willow_01",
+    "meadow_willow_01_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_willow_01_fallen",
+    "meadow_willow_02": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_willow_02",
+    "meadow_willow_02_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_willow_02_fallen",
+    "meadow_willow_03": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_willow_03",
+    "meadow_willow_03_fallen": "/Game/Imported/Vegetation/vegetation_meadow_veg_late/meadow_veg_late/StaticMeshes/meadow_willow_03_fallen"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/UE/RiverProto/Tools/out/glb_cards/meadow_veg_late.glb"
+  },
+  "vegetation_yard_veg_late": {
+   "bbox": {
+    "yard_apple_01": [
+     [
+      -283.71356201171875,
+      -252.81210327148438,
+      -15.2876615524292
+     ],
+     [
+      343.5133972167969,
+      237.80584716796875,
+      458.95977783203125
+     ]
+    ],
+    "yard_apple_01_fallen": [
+     [
+      -169.03602600097656,
+      -133.6497039794922,
+      -14.598448753356934
+     ],
+     [
+      112.87895202636719,
+      106.8761215209961,
+      54.42892837524414
+     ]
+    ],
+    "yard_apple_02": [
+     [
+      -297.3458251953125,
+      -362.1284484863281,
+      -15.570658683776855
+     ],
+     [
+      385.55902099609375,
+      278.49212646484375,
+      420.562744140625
+     ]
+    ],
+    "yard_apple_02_fallen": [
+     [
+      -145.1433868408203,
+      -146.63485717773438,
+      -14.099226951599121
+     ],
+     [
+      211.50953674316406,
+      146.63485717773438,
+      53.53369140625
+     ]
+    ],
+    "yard_apple_03": [
+     [
+      -175.90237426757812,
+      -223.0427703857422,
+      -16.98068618774414
+     ],
+     [
+      241.99745178222656,
+      173.45147705078125,
+      619.1393432617188
+     ]
+    ],
+    "yard_apple_03_fallen": [
+     [
+      -127.84567260742188,
+      -133.1390380859375,
+      -13.171646118164062
+     ],
+     [
+      139.73667907714844,
+      133.1390380859375,
+      53.54988479614258
+     ]
+    ],
+    "yard_berry_row_01": [
+     [
+      -209.5659942626953,
+      -75.7686767578125,
+      -17.482656478881836
+     ],
+     [
+      242.4285125732422,
+      75.7686767578125,
+      138.69850158691406
+     ]
+    ],
+    "yard_berry_row_01_fallen": [
+     [
+      -96.5309829711914,
+      -107.7555160522461,
+      -7.522733688354492
+     ],
+     [
+      146.529296875,
+      134.56167602539062,
+      37.69081115722656
+     ]
+    ],
+    "yard_berry_row_02": [
+     [
+      -165.468017578125,
+      -74.08565521240234,
+      -22.625537872314453
+     ],
+     [
+      165.29541015625,
+      74.08565521240234,
+      123.59242248535156
+     ]
+    ],
+    "yard_berry_row_02_fallen": [
+     [
+      -101.31083679199219,
+      -103.31332397460938,
+      -4.771292209625244
+     ],
+     [
+      101.08019256591797,
+      147.2353515625,
+      31.673139572143555
+     ]
+    ],
+    "yard_berry_row_03": [
+     [
+      -275.5238037109375,
+      -206.7126007080078,
+      -20.97124671936035
+     ],
+     [
+      276.7857360839844,
+      206.7126007080078,
+      187.00645446777344
+     ]
+    ],
+    "yard_berry_row_03_fallen": [
+     [
+      -101.7344970703125,
+      -93.2979507446289,
+      -4.783256530761719
+     ],
+     [
+      125.68236541748047,
+      111.4482421875,
+      33.353580474853516
+     ]
+    ],
+    "yard_cherry_01": [
+     [
+      -289.21600341796875,
+      -240.66867065429688,
+      -16.848087310791016
+     ],
+     [
+      246.68338012695312,
+      172.74984741210938,
+      665.4935913085938
+     ]
+    ],
+    "yard_cherry_01_fallen": [
+     [
+      -140.4858856201172,
+      -177.60435485839844,
+      -14.594353675842285
+     ],
+     [
+      172.1844482421875,
+      143.50328063964844,
+      52.8340950012207
+     ]
+    ],
+    "yard_cherry_02": [
+     [
+      -320.2868957519531,
+      -248.59461975097656,
+      -16.29869842529297
+     ],
+     [
+      204.3190460205078,
+      132.35488891601562,
+      686.8474731445312
+     ]
+    ],
+    "yard_cherry_02_fallen": [
+     [
+      -153.09539794921875,
+      -146.17230224609375,
+      -15.13674259185791
+     ],
+     [
+      147.14566040039062,
+      146.17230224609375,
+      54.57537078857422
+     ]
+    ],
+    "yard_cherry_03": [
+     [
+      -297.8921203613281,
+      -220.69862365722656,
+      -18.037588119506836
+     ],
+     [
+      269.2679138183594,
+      220.69862365722656,
+      585.198486328125
+     ]
+    ],
+    "yard_cherry_03_fallen": [
+     [
+      -105.7715072631836,
+      -127.19853210449219,
+      -14.957000732421875
+     ],
+     [
+      142.0806427001953,
+      123.77954864501953,
+      53.93800735473633
+     ]
+    ],
+    "yard_elder_01": [
+     [
+      -183.9232177734375,
+      -185.54884338378906,
+      -11.022928237915039
+     ],
+     [
+      184.08322143554688,
+      185.54884338378906,
+      348.6485595703125
+     ]
+    ],
+    "yard_elder_01_fallen": [
+     [
+      -154.0988006591797,
+      -177.55032348632812,
+      -7.575372695922852
+     ],
+     [
+      142.45626831054688,
+      142.3762664794922,
+      33.67232131958008
+     ]
+    ],
+    "yard_elder_02": [
+     [
+      -157.8064727783203,
+      -130.83697509765625,
+      -10.684883117675781
+     ],
+     [
+      143.92616271972656,
+      130.83697509765625,
+      443.130859375
+     ]
+    ],
+    "yard_elder_02_fallen": [
+     [
+      -109.08277893066406,
+      -129.8031005859375,
+      -6.787688255310059
+     ],
+     [
+      132.35618591308594,
+      144.0006866455078,
+      31.976449966430664
+     ]
+    ],
+    "yard_elder_03": [
+     [
+      -243.52700805664062,
+      -190.34136962890625,
+      -23.017518997192383
+     ],
+     [
+      224.4474639892578,
+      190.34136962890625,
+      303.0270080566406
+     ]
+    ],
+    "yard_elder_03_fallen": [
+     [
+      -170.74957275390625,
+      -121.4034652709961,
+      -6.164704322814941
+     ],
+     [
+      121.48346710205078,
+      136.8583526611328,
+      35.965084075927734
+     ]
+    ],
+    "yard_lilac_01": [
+     [
+      -182.78533935546875,
+      -131.9744415283203,
+      -11.011322975158691
+     ],
+     [
+      169.3074188232422,
+      131.9744415283203,
+      340.0566101074219
+     ]
+    ],
+    "yard_lilac_01_fallen": [
+     [
+      -128.31082153320312,
+      -131.4219207763672,
+      -8.245393753051758
+     ],
+     [
+      150.421875,
+      128.3908233642578,
+      32.4478874206543
+     ]
+    ],
+    "yard_lilac_02": [
+     [
+      -142.5403289794922,
+      -114.62520599365234,
+      -10.618035316467285
+     ],
+     [
+      149.08106994628906,
+      114.62520599365234,
+      426.3265686035156
+     ]
+    ],
+    "yard_lilac_02_fallen": [
+     [
+      -129.27635192871094,
+      -132.82443237304688,
+      -6.3648552894592285
+     ],
+     [
+      101.9296875,
+      90.36319732666016,
+      33.46916580200195
+     ]
+    ],
+    "yard_lilac_03": [
+     [
+      -189.96246337890625,
+      -154.15188598632812,
+      -25.66971206665039
+     ],
+     [
+      238.95852661132812,
+      154.15188598632812,
+      251.06858825683594
+     ]
+    ],
+    "yard_lilac_03_fallen": [
+     [
+      -122.5727767944336,
+      -133.81448364257812,
+      -5.021822452545166
+     ],
+     [
+      122.73278045654297,
+      122.65277862548828,
+      33.219482421875
+     ]
+    ],
+    "yard_thuja_01": [
+     [
+      -113.56086730957031,
+      -78.26604461669922,
+      -10.338976860046387
+     ],
+     [
+      110.3035659790039,
+      78.26604461669922,
+      448.84814453125
+     ]
+    ],
+    "yard_thuja_01_fallen": [
+     [
+      -76.44967651367188,
+      -97.67347717285156,
+      -4.772435188293457
+     ],
+     [
+      131.33297729492188,
+      129.86550903320312,
+      35.0304069519043
+     ]
+    ],
+    "yard_thuja_02": [
+     [
+      -127.09185028076172,
+      -103.84477233886719,
+      -32.60255432128906
+     ],
+     [
+      113.46136474609375,
+      103.84477233886719,
+      328.1679382324219
+     ]
+    ],
+    "yard_thuja_02_fallen": [
+     [
+      -124.06185913085938,
+      -121.7727279663086,
+      -6.813745021820068
+     ],
+     [
+      107.23406219482422,
+      139.89608764648438,
+      34.02106857299805
+     ]
+    ],
+    "yard_thuja_03": [
+     [
+      -83.53446960449219,
+      -60.8383903503418,
+      -19.44005584716797
+     ],
+     [
+      107.39555358886719,
+      60.8383903503418,
+      553.7531127929688
+     ]
+    ],
+    "yard_thuja_03_fallen": [
+     [
+      -139.49703979492188,
+      -92.0179672241211,
+      -5.062641143798828
+     ],
+     [
+      63.87909698486328,
+      133.70423889160156,
+      32.78606414794922
+     ]
+    ],
+    "yard_walnut_01": [
+     [
+      -590.4156494140625,
+      -484.1050109863281,
+      -16.69458770751953
+     ],
+     [
+      641.4784545898438,
+      406.1080322265625,
+      1010.4066162109375
+     ]
+    ],
+    "yard_walnut_01_fallen": [
+     [
+      -146.1042938232422,
+      -147.06979370117188,
+      -14.674215316772461
+     ],
+     [
+      182.7271728515625,
+      147.06979370117188,
+      54.610748291015625
+     ]
+    ],
+    "yard_walnut_02": [
+     [
+      -684.68115234375,
+      -606.4749145507812,
+      -18.039005279541016
+     ],
+     [
+      655.4097290039062,
+      575.6788940429688,
+      958.5167236328125
+     ]
+    ],
+    "yard_walnut_02_fallen": [
+     [
+      -126.11058807373047,
+      -140.9574432373047,
+      -15.262126922607422
+     ],
+     [
+      151.06187438964844,
+      119.99853515625,
+      55.168819427490234
+     ]
+    ],
+    "yard_walnut_03": [
+     [
+      -541.3710327148438,
+      -340.33203125,
+      -15.864129066467285
+     ],
+     [
+      543.2503662109375,
+      378.6129455566406,
+      1321.3878173828125
+     ]
+    ],
+    "yard_walnut_03_fallen": [
+     [
+      -131.1536407470703,
+      -147.33926391601562,
+      -15.133719444274902
+     ],
+     [
+      174.08111572265625,
+      125.72689056396484,
+      54.93954849243164
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Vegetation/vegetation_yard_veg_late",
+   "library": true,
+   "meshes": {
+    "yard_apple_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_apple_01",
+    "yard_apple_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_apple_01_fallen",
+    "yard_apple_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_apple_02",
+    "yard_apple_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_apple_02_fallen",
+    "yard_apple_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_apple_03",
+    "yard_apple_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_apple_03_fallen",
+    "yard_berry_row_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_berry_row_01",
+    "yard_berry_row_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_berry_row_01_fallen",
+    "yard_berry_row_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_berry_row_02",
+    "yard_berry_row_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_berry_row_02_fallen",
+    "yard_berry_row_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_berry_row_03",
+    "yard_berry_row_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_berry_row_03_fallen",
+    "yard_cherry_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_cherry_01",
+    "yard_cherry_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_cherry_01_fallen",
+    "yard_cherry_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_cherry_02",
+    "yard_cherry_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_cherry_02_fallen",
+    "yard_cherry_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_cherry_03",
+    "yard_cherry_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_cherry_03_fallen",
+    "yard_elder_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_elder_01",
+    "yard_elder_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_elder_01_fallen",
+    "yard_elder_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_elder_02",
+    "yard_elder_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_elder_02_fallen",
+    "yard_elder_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_elder_03",
+    "yard_elder_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_elder_03_fallen",
+    "yard_lilac_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_lilac_01",
+    "yard_lilac_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_lilac_01_fallen",
+    "yard_lilac_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_lilac_02",
+    "yard_lilac_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_lilac_02_fallen",
+    "yard_lilac_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_lilac_03",
+    "yard_lilac_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_lilac_03_fallen",
+    "yard_thuja_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_thuja_01",
+    "yard_thuja_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_thuja_01_fallen",
+    "yard_thuja_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_thuja_02",
+    "yard_thuja_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_thuja_02_fallen",
+    "yard_thuja_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_thuja_03",
+    "yard_thuja_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_thuja_03_fallen",
+    "yard_walnut_01": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_walnut_01",
+    "yard_walnut_01_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_walnut_01_fallen",
+    "yard_walnut_02": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_walnut_02",
+    "yard_walnut_02_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_walnut_02_fallen",
+    "yard_walnut_03": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_walnut_03",
+    "yard_walnut_03_fallen": "/Game/Imported/Vegetation/vegetation_yard_veg_late/yard_veg_late/StaticMeshes/yard_walnut_03_fallen"
+   },
+   "nanite": false,
+   "source": "/home/naik/Dev/UE/RiverProto/Tools/out/glb_cards/yard_veg_late.glb"
+  }
+ },
+ "extra_scale": 1.0,
+ "yaw_offsets": {
+  "_default": 90.0,
+  "infra_fence_yard": 0.0
+ }
+}

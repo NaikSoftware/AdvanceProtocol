@@ -247,7 +247,8 @@ def build_landscape_material(tmap):
             raise RuntimeError("texture set %s for layer %s not imported" % (cfg["tex"], layer))
         roles = tset["roles"]
         uv = world_uv(g, xy, float(tset["tile_m"]))
-        alb = g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv)
+        alb = g.mul(g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv),
+                    g.scalar(layer + "_Tint", cfg.get("tint", 1.0), "Tints"))
         nrm = g.tex(layer + "_Normal", roles["normal"], "normal", uv)
         if "arm" in roles:
             arm = g.tex(layer + "_ARM", roles["arm"], "arm", uv)
@@ -415,19 +416,18 @@ def build_road_material(tmap, mf):
     centre = g.sub(1.0, _abs(g, g.sub(g.mul(v, 2.0), 1.0)))    # 1 on the centre line, 0 at the edges
     edge = g.sub(g.mul(centre, g.scalar("EdgeSharpness", 6.0)), g.mul(g.sub(1.0, g.mask(ht, r=True, src_output="R")), 0.8))
     g.out(g.sat(edge), "MP_OPACITY_MASK")
-    call = call_function(g, mf)
-    g.link(bc, call, "BaseColor")
-    g.link(g.mask(arm, g=True), call, "Roughness")
-    g.link(nm, call, "Normal")
-    g.link(g.scalar("Wetness", 0.55), call, "Wetness")
-    g.link(g.scalar("Porosity", 0.4), call, "Porosity")
-    g.out(call, "MP_BASE_COLOR", "BaseColor")
-    g.out(call, "MP_ROUGHNESS", "Roughness")
-    g.out(call, "MP_NORMAL", "Normal")
+    # Wetness inline, not through MF_WetSurface: the function call compiled with the inputs'
+    # preview values (flat 0.5 grey), so every road rendered as one uniform light-grey ribbon.
+    wet = g.scalar("Wetness", 0.55)
+    wp_ = g.mul(wet, g.scalar("Porosity", 0.4))
+    g.out(g.mul(g.mul(bc, g.scalar("AlbedoScale", 1.0)), g.lerp(1.0, 0.6, wp_)), "MP_BASE_COLOR")
+    g.out(g.lerp(g.mask(arm, g=True), 0.3, wet), "MP_ROUGHNESS")
+    g.out(nm, "MP_NORMAL")
     compile_or_raise(mat)
 
-    for inst, tset, tile_m, por in (("MI_Road_Asphalt", "asphalt_04", None, 0.3),
-                                    ("MI_Road_Dirt", "brown_mud_02", None, 1.0)):
+    # AlbedoScale: asphalt_04 is a light grey (mean sRGB 134); Godot's road reads dark.
+    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.4, 0.3),
+                                   ("MI_Road_Dirt", "brown_mud_02", 1.0, 1.0)):
         mi, _ = uu.create_asset(inst, MAT_DIR, unreal.MaterialInstanceConstant,
                                 unreal.MaterialInstanceConstantFactoryNew())
         MEL.set_material_instance_parent(mi, mat)
@@ -437,6 +437,7 @@ def build_road_material(tmap, mf):
                 mi, pname, unreal.load_asset(tmap_role(tmap, tset, role)))
         MEL.set_material_instance_scalar_parameter_value(mi, "TileM", float(tmap[tset]["tile_m"]))
         MEL.set_material_instance_scalar_parameter_value(mi, "Porosity", por)
+        MEL.set_material_instance_scalar_parameter_value(mi, "AlbedoScale", scale)
         MEL.update_material_instance(mi)
         uu.save(mi)
         log.info("built %s (%s)" % (inst, tset))
@@ -492,7 +493,7 @@ def build_water_instance():
     targets = {"absorption": uu.lin(0.35, 0.55, 1.1), "scattering": uu.lin(0.020, 0.017, 0.010)}
     for n in vnames:
         for key, val in targets.items():
-            if key in n.lower():
+            if n.lower() == key:     # exact: "Foam Scattering" must keep its own value
                 MEL.set_material_instance_vector_parameter_value(mi, n, val)
                 log.info("MI_RiverWater %s = %s" % (n, val))
     MEL.update_material_instance(mi)
@@ -500,10 +501,172 @@ def build_water_instance():
     return mi
 
 
+# --------------------------------------------------------------------------- foliage cards
+
+FOLIAGE_DIR = MAT_DIR + "/Foliage"
+FOLIAGE_PREFIXES = ("forest_", "vegetation_")
+
+
+def build_foliage_card():
+    """Crowns and bushes of the Godot forest/vegetation libraries (forest_crown.gdshader, veg_body).
+
+    Every card's four vertices sit at the tuft centre; UV2 (TEXCOORD_1) carries the corner offset in
+    game units (1 = one tile = 800 cm) and the Godot vertex shader spreads it in VIEW space, scaled
+    by the instance's horizontal scale, so a card always faces the camera. Without this the cards
+    have zero area and only the trunks render (bare black trees). UV2 == 0 is bark.
+    """
+    mat = new_material("M_FoliageCard")
+    uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_MASKED, "two_sided": True,
+                       "used_with_instanced_static_meshes": True, "opacity_mask_clip_value": 0.5},
+                 log, "M_FoliageCard")
+    g = Graph(mat)
+    tex = g.node(unreal.MaterialExpressionTextureSampleParameter2D, -1000, parameter_name="Albedo",
+                 texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture"), group="Foliage")
+    uv1 = g.node(unreal.MaterialExpressionTextureCoordinate, -1400, coordinate_index=1)
+    off = g.node(unreal.MaterialExpressionAppendVector, -1200)
+    g.link(uv1, off, "A")
+    g.link(g.const(0.0), off, "B")
+    to_world = g.node(unreal.MaterialExpressionTransform, -1000,
+                      transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_VIEW,
+                      transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.link(off, to_world, "")
+    # Instance scale: length of local X in world space (includes the ISM instance transform).
+    lx = g.node(unreal.MaterialExpressionTransform, -1000,
+                transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.link(g.const3((1.0, 0.0, 0.0)), lx, "")
+    scale = g.node(unreal.MaterialExpressionLength, -800)
+    g.link(lx, scale, "")
+    unit = g.scalar("CardScale", rc.GLTF_UNIT_CM, "Foliage")
+    billboard = g.mul(g.mul(to_world, scale), unit)
+    # Tools/unfold_cards.py baked the corner at centre + (u, v, 0) glTF (Unreal's importer drops
+    # zero-area triangles); glTF (x, y, z) imports as UE local (x, z, y), so the baked offset is
+    # local (u, 0, v) x 800. Remove it (through the instance transform) and add the billboard.
+    u_ = g.mask(uv1, r=True)
+    v_ = g.mask(uv1, g=True)
+    u0 = g.node(unreal.MaterialExpressionAppendVector, -1200)
+    g.link(u_, u0, "A")
+    g.link(g.const(0.0), u0, "B")
+    u0v = g.node(unreal.MaterialExpressionAppendVector, -1200)
+    g.link(u0, u0v, "A")
+    g.link(v_, u0v, "B")
+    baked = g.node(unreal.MaterialExpressionTransform, -1000,
+                   transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                   transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.link(g.mul(u0v, unit), baked, "")
+    g.out(g.sub(billboard, baked), "MP_WORLD_POSITION_OFFSET")
+    # Shading: tufts darker low in the crown (vertex colour R 0.55 bottom .. 1 top), bark darker.
+    vc = g.node(unreal.MaterialExpressionVertexColor, -1400)
+    crown = g.sat(g.mul(g.sub(g.mask(vc, r=True), 0.55), 1.0 / 0.45))
+    d = g.node(unreal.MaterialExpressionDotProduct, -1000)
+    g.link(uv1, d, "A")
+    g.link(uv1, d, "B")
+    is_card = g.sat(g.mul(d, 1e8))
+    occ = g.lerp(g.scalar("BarkDark", 0.45, "Foliage"), g.lerp(0.85, 1.0, crown), is_card)
+    rgb = g.mask(tex, r=True, g=True, b=True)
+    g.out(g.mul(g.mul(rgb, occ), g.vector("FoliageTint", (1.0, 1.0, 1.0), "Foliage")), "MP_BASE_COLOR")
+    g.out(g.scalar("Roughness", 0.85, "Foliage"), "MP_ROUGHNESS")
+    g.out(g.mask(tex, r=True, src_output="A"), "MP_OPACITY_MASK")
+    compile_or_raise(mat)
+    return mat
+
+
+def build_foliage_shade():
+    """Soft shading blob under a plant (veg_shade.gdshader): black, alpha = vertex R x atlas alpha."""
+    mat = new_material("M_FoliageShade")
+    uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
+                       "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True,
+                       "used_with_instanced_static_meshes": True}, log, "M_FoliageShade")
+    g = Graph(mat)
+    tex = g.node(unreal.MaterialExpressionTextureSampleParameter2D, -1000, parameter_name="Albedo",
+                 texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture"), group="Foliage")
+    vc = g.node(unreal.MaterialExpressionVertexColor, -1000)
+    g.out(g.const3((0.0, 0.0, 0.0)), "MP_EMISSIVE_COLOR")
+    g.out(g.mul(g.mask(vc, r=True), g.mask(tex, r=True, src_output="A")), "MP_OPACITY")
+    compile_or_raise(mat)
+    return mat
+
+
+def _albedo_of(mi):
+    for pname in ("Albedo", "BaseColorTexture"):
+        try:
+            t = MEL.get_material_instance_texture_parameter_value(mi, pname)
+        except Exception:  # noqa: BLE001
+            t = None
+        if t is not None:
+            return t
+    return None
+
+
+def assign_foliage_materials(card, shade):
+    """Point every slot of the forest/vegetation library meshes at a card or shade instance."""
+    path = os.path.join(rc.STATE_DIR, "asset_map.json")
+    if not os.path.isfile(path):
+        log.warn("asset_map.json missing; foliage materials not assigned")
+        return
+    amap = rc.load_json(path)
+    uu.ensure_dir(FOLIAGE_DIR)
+    made, meshes = {}, 0
+    for key, rec in sorted(amap["assets"].items()):
+        if not key.startswith(FOLIAGE_PREFIXES):
+            continue
+        for mpath in rec["meshes"].values():
+            mesh = unreal.load_asset(mpath)
+            changed = False
+            for i, slot in enumerate(mesh.static_materials):
+                src = slot.get_editor_property("material_interface")
+                if src is None:
+                    continue
+                slot_name = str(slot.material_slot_name)
+                parent = shade if "shade" in slot_name.lower() else card
+                tex = _albedo_of(src)
+                if tex is None:
+                    log.warn("%s slot %s: no albedo texture" % (mpath, slot_name))
+                    continue
+                mi_name = "MI_" + slot_name
+                mi = made.get(mi_name)
+                if mi is None:
+                    mi, _ = uu.create_asset(mi_name, FOLIAGE_DIR, unreal.MaterialInstanceConstant,
+                                            unreal.MaterialInstanceConstantFactoryNew())
+                    MEL.set_material_instance_parent(mi, parent)
+                    MEL.set_material_instance_texture_parameter_value(mi, "Albedo", tex)
+                    MEL.update_material_instance(mi)
+                    uu.save(mi)
+                    made[mi_name] = mi
+                if src != mi:
+                    mesh.set_material(i, mi)
+                    changed = True
+            if changed:
+                uu.save(mesh)
+                meshes += 1
+    log.info("foliage: %d instances %s, %d meshes reassigned" % (len(made), sorted(made), meshes))
+
+
+# --------------------------------------------------------------------------- river surface
+
+def build_river_surface():
+    """Opaque, glossy, tea-brown turbid river surface for the spline-mesh ribbon in build_level.
+
+    The Water plugin's WaterBodyRiver builds its water-mesh tiles here (r.Water.WaterMesh.ShowTileBounds
+    draws them along the river) but draws no pixels in this 5.9 Linux/Vulkan editor, with the plugin
+    river material or ours; a single-layer-water test plane does draw. Until that is solved the
+    visible surface is this ribbon: Lumen reflects the overcast sky in it like Godot's water.
+    """
+    mat = new_material("M_RiverSurface")
+    uu.set_props(mat, {"used_with_spline_meshes": True}, log, "M_RiverSurface")
+    g = Graph(mat)
+    g.out(g.vector("WaterColor", (0.05, 0.05, 0.043), "Water"), "MP_BASE_COLOR")
+    g.out(g.scalar("Roughness", 0.12, "Water"), "MP_ROUGHNESS")
+    g.out(g.scalar("Specular", 0.5, "Water"), "MP_SPECULAR")
+    compile_or_raise(mat)
+    return mat
+
+
 # --------------------------------------------------------------------------- entry points
 
 REQUIRED = ["M_RiverLandscape", "MF_WetSurface", "M_PropWet", "M_RoadRibbon", "MI_Road_Asphalt",
-            "MI_Road_Dirt", "M_HazeSkirt", "M_BoardBorder"]
+            "MI_Road_Dirt", "M_HazeSkirt", "M_BoardBorder", "M_FoliageCard", "M_FoliageShade",
+            "M_RiverSurface"]
 
 
 def all_present():
@@ -527,6 +690,8 @@ def ensure_all(log_=None, force=False):
         build_unlit("M_HazeSkirt", "HazeColor", rc.HAZE_COLOR_LINEAR)
         build_border_decal()
         build_water_instance()
+        assign_foliage_materials(build_foliage_card(), build_foliage_shade())
+        build_river_surface()
     finally:
         if own_log:
             log.close()

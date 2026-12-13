@@ -35,9 +35,14 @@ if _HERE not in sys.path:
 import river_common as rc  # noqa: E402
 import ue_util as uu       # noqa: E402
 
+if os.path.dirname(_HERE) not in sys.path:
+    sys.path.insert(0, os.path.dirname(_HERE))
+import unfold_cards        # noqa: E402
+
 FORCE = os.environ.get("RIVER_FORCE_REIMPORT") == "1"
 # Reimport only the GLB meshes (textures kept): the first run left the meshes' materials unsaved.
 FORCE_MESHES = FORCE or os.environ.get("RIVER_FORCE_MESHES") == "1"
+ONLY = set(filter(None, os.environ.get("RIVER_IMPORT_ONLY", "").split(",")))   # asset keys
 PIPE_DIR = rc.CONTENT_IMPORTED + "/Pipelines"
 SRC_GLTF_ASSETS_PIPE = "/Interchange/Pipelines/DefaultGLTFAssetsPipeline"   # from BaseEngine.ini stack
 SRC_GLTF_PIPE = "/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline"
@@ -146,6 +151,8 @@ def import_meshes(placements, pipes, state):
         entry = assets[key]
         src = os.path.join(rc.GODOT_REPO, entry["path"])
         dest = "%s/%s/%s" % (rc.CONTENT_IMPORTED, rc.asset_category(key), key)
+        if ONLY and key not in ONLY:
+            continue
         prev = state["assets"].get(key)
         if prev and not FORCE_MESHES and all(uu.eal().does_asset_exist(p) for p in prev["meshes"].values()):
             log.info("skip %s (already imported, %d meshes)" % (key, len(prev["meshes"])))
@@ -153,6 +160,11 @@ def import_meshes(placements, pipes, state):
         if not os.path.isfile(src):
             log.error("missing source GLB for %s: %s" % (key, src))
             continue
+        if key.startswith(("forest_", "vegetation_")):
+            # Card corners collapsed at the tuft centre are dropped by the importer as degenerate:
+            # import an unfolded copy instead (Tools/unfold_cards.py, M_FoliageCard undoes it).
+            src = unfold_cards.unfold(src)[0]
+            log.info("  unfolded foliage cards -> %s" % src)
         library = rc.is_library_asset(key)
         nanite = rc.wants_nanite(key)
         pipe = pipes["PL_Glb_Library"] if library else (
