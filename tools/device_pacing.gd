@@ -130,8 +130,13 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	if _arg("scale", "") != "":
 		get_tree().root.scaling_3d_scale = float(_arg("scale", "0.6"))
 	# Варіант `s0.55` — масштаб 3D-рендера на цей прохід: масштаби по черзі в одному процесі й одному нагріві.
-	if _cur_variant.begins_with("s") and _cur_variant.substr(1).is_valid_float():
-		get_tree().root.scaling_3d_scale = float(_cur_variant.substr(1))
+	# Частини через «/»: `s0.50/g:A1+C3` — масштаб і вимикачі легшої землі (GroundBake.VARIANTS).
+	var ground_defs: PackedStringArray = []
+	for part: String in _cur_variant.split("/", false):
+		if part.begins_with("s") and part.substr(1).is_valid_float():
+			get_tree().root.scaling_3d_scale = float(part.substr(1))
+		elif part.begins_with("g:"):
+			ground_defs = part.substr(2).split("+", false)
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
@@ -147,6 +152,12 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	ground.visible = false
 	await ground.bake((_screen.get_node("WeatherRig") as WeatherRig).applied_globals)
 	ground.visible = true
+	if not ground_defs.is_empty():
+		var gm := ground.material_override as ShaderMaterial
+		var vm := ShaderMaterial.new()
+		vm.shader = GroundBake.variant_shader(ground_defs)
+		GroundBake.copy_parameters(gm, vm)
+		ground.material_override = vm
 	_apply_hide(_screen)
 	_apply_off(_screen)
 	# `--sel=crossroads_z12,...` — вибраний юніт лише на цих мапах і зумах.

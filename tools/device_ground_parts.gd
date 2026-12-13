@@ -9,12 +9,14 @@ extends Node
 ## `--mode=ab`: ref проти new в одному запуску по колу (роль a/b — ref, v — new, імʼя new_minus_ref), щоб частота GPU не розводила.
 ## `--mode=cap`: кадри ref і new на зупиненому часі (`Engine.time_scale = 0`), `GP cap <мітка> <метрики>` і PNG
 ## `<мітка>_ref.png`, `<мітка>_new.png` у SAVE_DIR. `--shots=карта:зум[:x,y[:вигляд]];...`, `--global=імя=число`.
-## `--scale=0.6` — масштаб 3D, типово 0.6 без MSAA, як на телефоні.
+## `--scale=0.6` — масштаб 3D, типово 0.6 без MSAA, як на телефоні. `--rounds=3` — кіл замірів.
+## `--mode=cap --v=імя:ВИМИКАЧ+...` — кадри шейдера гри без вимикачів (`<мітка>_base.png`) і кожного варіанта
+## (`<мітка>_<імя>.png`, `GP cap <мітка> <імя>_vs_base <метрики>`): варіанти легшої землі (GroundBake.VARIANTS).
+## `--scales=0.5,0.6` — те саме для кожного масштабу 3D в одному запуску (мітка з `_s0.5`).
 
 const SAVE_DIR: String = "/sdcard/Android/data/org.advanceprotocol.probe/files"
 const REF_SHADER: String = "res://tools/ground_ref/ground_baked.gdshader"
 const NEW_SHADER: String = "res://game/battle/shaders/ground_baked.gdshader"
-const ROUNDS: int = 3
 const DEFAULT_V: String = "near:NEAR,detail:DETAIL,stones:STONES,roads:ROADS,redge:REDGE,rut:RUT,hill:HILL," \
 		+ "rip:RIP,splash:SPLASH,sky:SKY,scars:SCARS,cloud:CLOUD,wind:WIND,coarse:COARSE,fine:FINE,detn:DET_N,t2:T2," \
 		+ "dyn:RIP+SPLASH+SKY+SCARS+CLOUD+WIND,road_all:ROADS+REDGE+RUT," \
@@ -61,14 +63,24 @@ func _ready() -> void:
 			tag += "_" + f[2].replace(",", "x")
 		await _load_map(f[0], f[3] if f.size() > 3 else "")
 		await _place(f[0], float(f[1]), f[2] if f.size() > 2 else "")
-		match mode:
-			"ko":
-				await _ko(tag)
-			"ab":
-				await _ab(tag)
-			"cap":
-				await _cap(tag)
-		done.append(tag)
+		var scales: PackedStringArray = _arg("scales", "").split(",", false)
+		if scales.is_empty():
+			scales = PackedStringArray([""])
+		for sc: String in scales:
+			var stag: String = tag
+			if sc != "":
+				get_tree().root.scaling_3d_scale = float(sc)
+				stag = "%s_s%s" % [tag, sc]
+				for i in 10:
+					await get_tree().process_frame
+			match mode:
+				"ko":
+					await _ko(stag)
+				"ab":
+					await _ab(stag)
+				"cap":
+					await _cap(stag)
+			done.append(stag)
 	print("GP DONE")
 	get_tree().quit()
 
@@ -191,7 +203,7 @@ func _ko(tag: String) -> void:
 		names.append(v.get_slice(":", 0))
 		mats.append(_mat(path_v, v.get_slice(":", 1).split("+", false)))
 	await _warm([base] + mats)
-	for r in ROUNDS:
+	for r in int(_arg("rounds", "3")):
 		for i in names.size():
 			_ground.material_override = base
 			await _m(tag, r, names[i], "a")
@@ -204,7 +216,7 @@ func _ko(tag: String) -> void:
 func _ab(tag: String) -> void:
 	var mats: Dictionary = {"ref": _mat(REF_SHADER, PackedStringArray()), "new": _mat(NEW_SHADER, PackedStringArray())}
 	await _warm(mats.values())
-	for r in ROUNDS * 2:
+	for r in int(_arg("rounds", "3")) * 2:
 		for k: Array in [["ref", "a"], ["new", "v"], ["ref", "b"]]:
 			_ground.material_override = mats[k[0]]
 			await _m(tag, r, "new_minus_ref", k[1])
@@ -222,6 +234,9 @@ func _cap(tag: String) -> void:
 		fog_clock.stop()
 	BoardView.fog_time = 0.0
 	RenderingServer.global_shader_parameter_set(&"fog_time", 0.0)
+	if _arg("v", "") != "":
+		await _cap_variants(tag)
+		return
 	var mats: Dictionary = {"ref": _mat(REF_SHADER, PackedStringArray()), "new": _mat(NEW_SHADER, PackedStringArray())}
 	await _warm(mats.values())
 	Engine.time_scale = 0.0
@@ -239,4 +254,29 @@ func _cap(tag: String) -> void:
 		img.save_png("%s/%s_%s.png" % [SAVE_DIR if OS.get_name() == "Android" else "/tmp", tag, k])
 	var d: Dictionary = (imgs["new"] as Image).compute_image_metrics(imgs["ref"], false)
 	print("GP cap %s new_vs_ref mean %.4f max %.1f rms %.4f" % [tag, d.mean, d.max, d.root_mean_squared])
+	Engine.time_scale = 1.0
+
+
+## Кадри варіантів легшої землі проти шейдера гри на зупиненому часі.
+func _cap_variants(tag: String) -> void:
+	var names: PackedStringArray = ["base"]
+	var mats: Array = [_mat(NEW_SHADER, PackedStringArray())]
+	for v: String in _arg("v", "").split(",", false):
+		names.append(v.get_slice(":", 0))
+		mats.append(_mat(NEW_SHADER, v.get_slice(":", 1).split("+", false)))
+	await _warm(mats)
+	Engine.time_scale = 0.0
+	var base: Image
+	for i in names.size():
+		_ground.material_override = mats[i]
+		for f in 8:
+			await get_tree().process_frame
+		var img: Image = get_viewport().get_texture().get_image()
+		img.save_png("%s/%s_%s.png" % [SAVE_DIR if OS.get_name() == "Android" else _arg("out", "/tmp"), tag, names[i]])
+		if i == 0:
+			base = img
+		else:
+			var d: Dictionary = img.compute_image_metrics(base, false)
+			print("GP cap %s %s_vs_base mean %.4f max %.1f rms %.4f" % [tag, names[i], d.mean, d.max, d.root_mean_squared])
+	_ground.material_override = mats[0]
 	Engine.time_scale = 1.0
