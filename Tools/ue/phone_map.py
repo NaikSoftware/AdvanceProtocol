@@ -43,6 +43,12 @@ def phone_swaps(sub):
             if a.get_class().get_name() == "Landscape":
                 a.set_editor_property("landscape_material", res["ground"])
                 log("landscape material -> %s" % res["ground"].get_name())
+        # The bake captured the decals on the landscape too (board border, wreck scorch): drawn
+        # again on top they doubled the scorch.
+        for a in actors:
+            if a.get_class().get_name() == "DecalActor":
+                log("removed decal %s (baked into the ground)" % a.get_actor_label())
+                sub.destroy_actor(a)
     # The water body's single-layer-water material draws nothing on mobile: replace the body and
     # its zone by one opaque ribbon mesh.
     for a in actors:
