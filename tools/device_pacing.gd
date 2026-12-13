@@ -14,6 +14,9 @@ extends Node
 ## (>20 мс), `PCJW` — найгірші кадри. `--off=bars,contacts,props,units` вимикає _process цих вузлів (вартість = різниця TIME_PROCESS).
 ## `--sustain=N` — лише River z12, N секунд пану; `PCW <с> ...` — вікно за 30 с тих самих метрик (нагрів).
 ## Аргументи на Android — слова з pc_args.txt у SAVE_DIR. `--only=river_z12,...`
+## `--variants=a,b --rounds=N --pan=S` — варіанти (`_variant`, `nosel` — без вибраного юніта) по черзі на кожній мапі, N кіл,
+## S секунд пану; мітка `PCF <мапа_зум>@<варіант>`. ГП-час порівнювати лише за однакового ритму кадрів: вище за ≈16,7 мс
+## гра падає на 25/33 мс, частота ГП знижується, і заміряний ГП-час кожного варіанта там ≈19,5/≈22 мс незалежно від шейдера.
 
 const SAVE_DIR: String = "/sdcard/Android/data/org.advanceprotocol.probe/files"
 const SCENES: Array = [
@@ -44,6 +47,7 @@ var _win_gpu: float = 0.0
 var _cap_min: int = 0
 var _cap_max: int = 0
 var _capped: int = 0
+var _cur_variant: String = ""
 
 
 func _args() -> PackedStringArray:
@@ -76,10 +80,18 @@ func _ready() -> void:
 		await _scene("river", 12.0, sustain)
 	else:
 		var only: PackedStringArray = _arg("only", "").split(",", false)
-		for s: Array in SCENES:
-			var tag: String = "%s_z%d" % [s[0], int(s[1])]
-			if only.is_empty() or tag in only:
-				await _scene(s[0], s[1], PAN_S)
+		# `--variants=a,b,c --rounds=N` — варіанти по черзі на кожній мапі, N кіл: A/B в одному процесі й одному нагріві.
+		var variants: PackedStringArray = _arg("variants", _arg("variant", "")).split(",", false)
+		if variants.is_empty():
+			variants = PackedStringArray([""])
+		var pan_s: float = float(_arg("pan", str(PAN_S)))
+		for r: int in int(_arg("rounds", "1")):
+			for s: Array in SCENES:
+				var tag: String = "%s_z%d" % [s[0], int(s[1])]
+				if only.is_empty() or tag in only:
+					for v: String in variants:
+						_cur_variant = v
+						await _scene(s[0], s[1], pan_s)
 	print("PC DONE")
 	get_tree().quit()
 
@@ -117,6 +129,9 @@ func _process(_delta: float) -> void:
 func _scene(map: String, zoom: float, pan_s: float) -> void:
 	if _arg("scale", "") != "":
 		get_tree().root.scaling_3d_scale = float(_arg("scale", "0.6"))
+	# Варіант `s0.55` — масштаб 3D-рендера на цей прохід: масштаби по черзі в одному процесі й одному нагріві.
+	if _cur_variant.begins_with("s") and _cur_variant.substr(1).is_valid_float():
+		get_tree().root.scaling_3d_scale = float(_cur_variant.substr(1))
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
@@ -134,7 +149,9 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	ground.visible = true
 	_apply_hide(_screen)
 	_apply_off(_screen)
-	if _args().has("--select"):
+	# `--sel=crossroads_z12,...` — вибраний юніт лише на цих мапах і зумах.
+	var sel_only: PackedStringArray = _arg("sel", "").split(",", false)
+	if (_args().has("--select") or "%s_z%d" % [map, int(zoom)] in sel_only) and _cur_variant != "nosel":
 		# Як у партії: вибраний юніт показує зони руху (§3.13) — контури лягають поверх землі й лісу.
 		var sel: Unit = MatchService.state.units_of(0)[0]
 		_screen.input_controller().select_unit(sel)
@@ -148,7 +165,7 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	for ms: float in _frames:
 		open_max = maxf(open_max, ms)
 	_frames = PackedFloat64Array()
-	_tag = "%s_z%d" % [map, int(zoom)]
+	_tag = "%s_z%d%s" % [map, int(zoom), "" if _cur_variant == "" else "@" + _cur_variant]
 	_win = PackedFloat64Array()
 	_win_ms = 0.0
 	_win_gpu = 0.0
@@ -198,8 +215,8 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 			RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 			RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
-	print("PC %s z%d [hide=%s] %s cap_min %d cap_max %d capped %d cap0 %d cam %s open_max %.1f" % [
-			map, int(zoom), _arg("hide", "-"), _stats(_frames), _cap_min, _cap_max, _capped, _cap0, str(_rig.global_position), open_max])
+	print("PC %s z%d @%s scale %.2f [hide=%s] %s cap_min %d cap_max %d capped %d cap0 %d cam %s open_max %.1f" % [
+			map, int(zoom), _cur_variant, get_tree().root.scaling_3d_scale, _arg("hide", "-"), _stats(_frames), _cap_min, _cap_max, _capped, _cap0, str(_rig.global_position), open_max])
 
 
 ## `--hide=forest,veg,shadow` — розбивка вартості кадру (лише для діагностики, не для заміру гри): ліс, рослинність, тіні сонця.
