@@ -3,6 +3,8 @@
 # device_pacing, ставить на телефон, пише logcat (мітки epoch) і частоту GPU раз на 0,3 с.
 # Телефон не розблоковуємо: якщо заблокований чи зайнятий — чекаємо на лаунчер. Імпорт Godot під час logcat не запускати.
 # SKIP_BUILD=1 — без збирання (APK уже стоїть).
+# EXT_SWIPE=1 — безперервні `input swipe` туди й назад посеред екрана весь запуск (для `--mode=ext`).
+# TRACE_CFG=<файл .pbtx> — трасування perfetto на весь запуск (FrameTimeline, частота ГП, sched): build/trace_<тег>.pftrace.
 set -u
 cd "$(dirname "$0")/.."
 export GODOT="${GODOT:-$HOME/.local/opt/godot-4.8/Godot_v4.8-stable_linux.x86_64}"
@@ -19,12 +21,14 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 		echo "project.godot має незакомічені зміни: закоміть або скиньте їх перед збиранням"; exit 1
 	fi
 	BR=$(git rev-parse --abbrev-ref HEAD)
+	# Гілки спільні для всіх worktree: стала назва зіткнулася б зі збиранням в іншому worktree.
+	TMPBR="tmp/pac-run-$$-$(date +%s)"
 	restore() {
 		git checkout -q "$BR" 2>/dev/null
-		git branch -q -D tmp/pac-run 2>/dev/null
+		git branch -q -D "$TMPBR" 2>/dev/null
 	}
 	trap restore EXIT
-	git checkout -q -b tmp/pac-run || exit 1
+	git checkout -q -b "$TMPBR" || exit 1
 	sed -i 's#^run/main_scene=.*#run/main_scene="res://tools/device_pacing.tscn"#' project.godot
 	# PSET="display/window/..=значення;.." — рядки під [display] на час збирання (напр. режим Swappy).
 	IFS=';' read -ra KV <<< "${PSET:-}"
@@ -45,14 +49,32 @@ adb -s $S shell rm -f $DIR/*.png
 if [ -n "$ARGS" ]; then adb -s $S shell "echo '$ARGS' > $DIR/pc_args.txt; chmod 666 $DIR/pc_args.txt"; else adb -s $S shell rm -f $DIR/pc_args.txt; fi
 adb -s $S logcat -G 16M
 adb -s $S logcat -c
+if [ -n "${TRACE_CFG:-}" ]; then
+	adb -s $S shell rm -f /data/misc/perfetto-traces/pc.pftrace
+	adb -s $S shell perfetto --txt -c - -o /data/misc/perfetto-traces/pc.pftrace --background < "$TRACE_CFG" > build/trace_pid.txt 2>&1
+	sleep 2
+fi
 adb -s $S shell am start -n $PKG/com.godot.game.GodotAppLauncher >/dev/null
+if [ -n "${EXT_SWIPE:-}" ]; then
+	adb -s $S shell rm -f /data/local/tmp/pc_stop
+	adb -s $S shell "while [ ! -f /data/local/tmp/pc_stop ]; do input swipe 1000 650 2000 750 1500; input swipe 2000 750 1000 650 1500; done" >/dev/null 2>&1 &
+	SWIPE=$!
+fi
 ( while true; do echo "$(date +%s.%N) $(adb -s $S shell cat $GPU/cur_freq)"; sleep 0.3; done > build/freq_${TAG}.log 2>/dev/null ) &
 FREQ=$!
 ( while true; do echo "$(date +%s) $(adb -s $S shell dumpsys battery | grep -E 'temperature' | tr -d ' ')"; sleep 30; done > build/temp_${TAG}.log 2>/dev/null ) &
 TEMP=$!
 timeout ${DIAG_TIMEOUT:-1800} bash -c "until adb -s $S logcat -d -s godot:* | grep -q 'PC DONE\|SCRIPT ERROR'; do sleep 5; done"
 kill $FREQ $TEMP 2>/dev/null
+if [ -n "${EXT_SWIPE:-}" ]; then
+	adb -s $S shell touch /data/local/tmp/pc_stop; sleep 4; kill $SWIPE 2>/dev/null; adb -s $S shell rm -f /data/local/tmp/pc_stop
+fi
 adb -s $S logcat -d -v epoch -s godot:* | grep -E "PC|SHADER ERROR|SCRIPT ERROR|ERROR" > build/pc_$TAG.log
+if [ -n "${TRACE_CFG:-}" ]; then
+	adb -s $S shell killall -INT perfetto >/dev/null 2>&1; sleep 3
+	adb -s $S pull /data/misc/perfetto-traces/pc.pftrace build/trace_$TAG.pftrace >/dev/null 2>&1
+	adb -s $S shell rm -f /data/misc/perfetto-traces/pc.pftrace
+fi
 adb -s $S shell am force-stop $PKG
 mkdir -p build/shots_$TAG; adb -s $S pull $DIR/. build/shots_$TAG/ >/dev/null 2>&1
 grep -v "save" build/pc_$TAG.log | sed 's/^.*godot *: //'

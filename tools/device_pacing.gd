@@ -5,7 +5,7 @@ extends Node
 ##   `PC <мапа> z<зум> n <кадрів> over16.7 <%> over20 <%> over33 <шт> p50 <мс> p95 <мс> p99 <мс> max <мс> open_max <мс>`
 ## open_max — найдовший кадр у перші 3 с після відкриття бою (компіляція шейдерів, перемикання світла й A2C).
 ## `--mode=touch` (типово) — пан як гравець: InputEventScreenTouch + щокадру InputEventScreenDrag через Input.parse_input_event,
-## тож працює справжній шлях BattleScreen (`_input`, стеження за простоєм, ріг). `--mode=script` — старий пан викликом
+## тож працює справжній шлях BattleScreen (`_input`, стеження за простоєм, ріг). `--mode=ext` — див. EXT_SWIPE у device_pacing.sh. `--mode=script` — старий пан викликом
 ## rig.pan() без жодного вводу (знімає й не знімає обмеження спокою — див. `cap_*`). У рядку `PC`: `cap_min/cap_max` —
 ## найменше й найбільше Engine.max_fps за кадри запису, `capped` — скільки кадрів обмеження було нижче за початкове.
 ## `--jit` — розбивка кожного кадру: wall (між двома _process), proc (від _process до frame_pre_draw: усі _process, ввід, сигнали),
@@ -34,6 +34,10 @@ var _frames: PackedFloat64Array = PackedFloat64Array()
 var _last_usec: int = 0
 var _recording: bool = false
 var _cap0: int = 0
+## Ліміт кадрів на початку запису поточного проходу (з варіантом `f<N>` — не початковий).
+var _scene_cap: int = 0
+## Початок запису пану (мкс): стовпчик часу в рядках `--jit`, щоб відділити кадри старту пану від решти.
+var _rec_start_usec: int = 0
 var _jit: bool = false
 var _j_start: float = 0.0
 var _j_pre: float = 0.0
@@ -69,7 +73,9 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	print("PC cfg renderer ", RenderingServer.get_current_rendering_method(), " scale ", get_tree().root.scaling_3d_scale,
 			" msaa ", get_tree().root.msaa_3d, " fps_cap ", Engine.max_fps, " vsync ", DisplayServer.window_get_vsync_mode(),
-			" refresh ", DisplayServer.screen_get_refresh_rate())
+			" refresh ", DisplayServer.screen_get_refresh_rate(),
+			" swappy ", ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing", "-"),
+			"/", ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode", "-"))
 	_cap0 = Engine.max_fps
 	_jit = _args().has("--jit")
 	if _jit:
@@ -103,7 +109,7 @@ func _process(_delta: float) -> void:
 		var cap: int = Engine.max_fps
 		_cap_min = mini(_cap_min, cap) if _cap_min != -1 else cap
 		_cap_max = maxi(_cap_max, cap)
-		_capped += int(cap != _cap0)
+		_capped += int(cap != _scene_cap)
 		var ms: float = _frames[_frames.size() - 1]
 		_win.append(ms)
 		_win_ms += ms
@@ -112,7 +118,8 @@ func _process(_delta: float) -> void:
 			_j_rows.append([st - _j_start, _j_pre - _j_start, _j_post - _j_pre, st - _j_post,
 					Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 					RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),
-					RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
+					RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
+					(Time.get_ticks_usec() - _rec_start_usec) / 1e6])
 		_win_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 		if _win_ms >= 1000.0 and _tag != "":
 			var parts: PackedStringArray = PackedStringArray()
@@ -135,6 +142,12 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
+	# Варіант `f60` — ліміт кадрів на цей прохід (BattleScreen бере його за свій при setup): ціль Swappy
+	# max(період панелі, 1/max_fps), тож 120 на панелі 120 Гц при примусових 60 Гц від SurfaceFlinger — інша сітка, ніж 60.
+	Engine.max_fps = _cap0
+	if _cur_variant.begins_with("f") and _cur_variant.substr(1).is_valid_int():
+		Engine.max_fps = int(_cur_variant.substr(1))
+	_scene_cap = Engine.max_fps
 	_frames = PackedFloat64Array()
 	_last_usec = 0
 	_tag = ""
@@ -172,13 +185,16 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	_cap_min = -1
 	_cap_max = 0
 	_capped = 0
+	_rec_start_usec = Time.get_ticks_usec()
 	var touch: bool = _arg("mode", "touch") == "touch"
 	var vis: Rect2 = get_viewport().get_visible_rect()
 	var finger: Vector2 = vis.size * 0.5
 	if touch:
 		_send_touch(finger, true)
 	var t: float = 0.0
-	var nopan: bool = _args().has("--nopan")
+	# `--mode=ext` — пан ведуть ззовні (device_pacing.sh EXT_SWIPE=1: `adb shell input swipe` іде системним шляхом
+	# вводу, як палець, разом із підсиленням частот на дотик; Input.parse_input_event цей шлях оминає).
+	var nopan: bool = _args().has("--nopan") or _arg("mode", "touch") == "ext"
 	var window_start: int = 0
 	var next_window: float = 30.0
 	while t < pan_s:
@@ -276,7 +292,7 @@ func _pcts(c: PackedFloat64Array) -> String:
 	return "mean %.2f p50 %.2f p95 %.2f p99 %.2f max %.2f" % [sum / n, s[n / 2], s[int(n * 0.95)], s[int(n * 0.99)], s[n - 1]]
 
 
-## Рядок: [wall, proc, draw, tail, TIME_PROCESS, cpu_render, gpu] (мс). Довгий кадр (>20 мс) — до складової, що його пояснює.
+## Рядок: [wall, proc, draw, tail, TIME_PROCESS, cpu_render, gpu] (мс), [7] — секунди від початку пану. Довгий кадр (>20 мс) — до складової, що його пояснює.
 func _print_jit(tag: String) -> void:
 	var rows: Array = _j_rows
 	_j_rows = []
@@ -299,6 +315,16 @@ func _print_jit(tag: String) -> void:
 			k = "tail>10"
 		kinds[k] = int(kinds.get(k, 0)) + 1
 	print("PCJ %s long(>20ms) %d of %d kinds %s" % [tag, long_rows.size(), rows.size(), str(kinds)])
+	# `--jitctx` — кожен довгий кадр із сусідами (i-4..i+2): ГП-час вʼюпорта читається із запізненням на кадр-два,
+	# тож перевантаження ГП видно в рядках перед довгим кадром, а не в ньому самому.
+	if _args().has("--jitctx"):
+		for i: int in rows.size():
+			if rows[i][0] <= 25.0:
+				continue
+			var ctx: PackedStringArray = PackedStringArray()
+			for j: int in range(maxi(0, i - 4), mini(rows.size(), i + 3)):
+				ctx.append("%s%.1f/%.1f/%.1f" % ["*" if j == i else "", rows[j][0], rows[j][2], rows[j][6]])
+			print("PCJC %s %d t %.2f %s" % [tag, i, rows[i][7], " ".join(ctx)])
 	long_rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	for r: Array in long_rows.slice(0, 8):
 		print("PCJW %s wall %.1f proc %.1f draw %.1f tail %.1f TP %.2f cpu_r %.2f gpu %.1f" % [tag, r[0], r[1], r[2], r[3], r[4], r[5], r[6]])
