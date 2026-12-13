@@ -1,11 +1,11 @@
 """Materials and textures for the River atmosphere: rain streaks, wreck fire and smoke, scorch and
 rut decals. Runs inside the editor (materials.ensure_all calls build_all; or run_in_editor.py).
 
-Textures come from the Godot repo's CC0 flipbooks (assets/vfx, see SOURCES.md there):
-  flame02.png       16 x 4 frames (Unity Labs Flame02, CC0), the Godot wreck fire
-  smoke_column.png  8 x 8 frames (JangaFX EmberGen Ground Explosion, CC0); no longer used by the
-                    wreck smoke (one explosion shape in every frame read as bubbling puffs)
-T_SmokeTile comes from the engine's NiagaraToolsets template content (tiling baked billows).
+Textures are read-only copies of the Godot repo's CC0 flipbooks (SourceAssets/godot_vfx, SOURCES.md):
+  flame02.png       16 x 4 frames (Unity Labs Flame02, CC0), the wreck flame
+  smoke_column.png  8 x 8 frames (JangaFX EmberGen Ground Explosion, CC0), the wreck smoke column
+The wreck materials (M_WreckFire, M_WreckSmoke) are ports of the Godot wreck fire shaders.
+RIVER_FX_ONLY=wreck rebuilds only them and the spark material.
 """
 
 import os
@@ -24,7 +24,8 @@ import ue_util as uu       # noqa: E402
 MEL = unreal.MaterialEditingLibrary
 FX_DIR = "/Game/FX"
 FX_TEX_DIR = "/Game/FX/Textures"
-VFX_SRC = "/home/naik/Dev/AdvanceProtocol/assets/vfx"
+# Read-only copies of the Godot repo's CC0 flipbooks (SourceAssets is not in git; SOURCES.md beside them).
+VFX_SRC = os.path.join(os.path.dirname(os.path.dirname(_HERE)), "SourceAssets", "godot_vfx")
 FLIPBOOKS = {"flame02": (16, 4), "smoke_column": (8, 8)}
 
 log = None
@@ -105,129 +106,136 @@ def build_rain_streak(g_cls):
     return mat
 
 
+# Port of the Godot wreck fire (AdvanceProtocol game/battle/shaders/fire.gdshader, fragment()):
+# Flame02 frame crossfade, a near-white hot core mixed in at the middle of the flame base, alpha
+# from the atlas, and the tongues fading out above MaxH. NS_WreckFire passes per flame
+# Color = (frame 0-64, quad height cm, -, alpha); the sprite's UV is the atlas cell's UV.
+FIRE_HLSL = r"""
+float2 grid = float2(16.0, 4.0);
+float frames = 64.0;
+float2 uv = clamp(TexUV, 0.002, 0.998);
+float f0 = floor(Frame);
+float n0 = f0 - floor(f0 / frames) * frames;
+float n1 = n0 + 1.0 - floor((n0 + 1.0) / frames) * frames;
+float4 a = Texture2DSample(Tex, TexSampler, (uv + float2(n0 - floor(n0 / grid.x) * grid.x, floor(n0 / grid.x))) / grid);
+float4 b = Texture2DSample(Tex, TexSampler, (uv + float2(n1 - floor(n1 / grid.x) * grid.x, floor(n1 / grid.x))) / grid);
+float4 tex = lerp(a, b, Frame - f0);
+float core = 1.0 - smoothstep(0.12, 0.3, abs(TexUV.x - 0.5));
+float3 col = lerp(tex.rgb, float3(1.0, 0.94, 0.80), smoothstep(BaseV - 0.35, BaseV, TexUV.y) * 0.6 * core);
+float vh = (BaseV - TexUV.y) * QH;
+return float4(col, tex.a * Fade * (1.0 - smoothstep(MaxH * 0.7, MaxH, vh)));
+"""
+
+# Port of the Godot smoke column puff (wreck_layer.gd _COLUMN_CODE, fragment()): the JangaFX
+# column atlas (8x8, plays once per puff by its height in the column, frames crossfaded), its UV
+# wobbling slowly per puff. Color = (seed, puff age s, frame 0-63, alpha).
+SMOKE_HLSL = r"""
+float grid = 8.0;
+float2 uv = TexUV + 0.035 * float2(sin(TexUV.y * 11.0 + Clock * 1.7 + Seed * 20.0), cos(TexUV.x * 9.0 - Clock * 1.3 + Seed * 13.0));
+uv = clamp(uv, 0.002, 0.998);
+float f0 = floor(Frame);
+float n0 = clamp(f0, 0.0, 63.0);
+float n1 = clamp(f0 + 1.0, 0.0, 63.0);
+float4 a = Texture2DSample(Tex, TexSampler, (uv + float2(n0 - floor(n0 / grid) * grid, floor(n0 / grid))) / grid);
+float4 b = Texture2DSample(Tex, TexSampler, (uv + float2(n1 - floor(n1 / grid) * grid, floor(n1 / grid))) / grid);
+float4 tex = lerp(a, b, Frame - f0);
+return float4(tex.rgb, tex.a * min(Fade * Dens, 1.0));
+"""
+
+
+def _custom(g, code, inputs, x=-1000, out_type="CMOT_FLOAT4", desc="Custom"):
+    e = g.node(unreal.MaterialExpressionCustom, x, code=code,
+               output_type=getattr(unreal.CustomMaterialOutputType, out_type), description=desc)
+    ins = []
+    for n in inputs:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    e.set_editor_property("inputs", ins)
+    for n, src in inputs.items():
+        # (expression, output pin) picks one pin, e.g. ParticleColor "A": its default pin is RGB only.
+        src, pin = src if isinstance(src, tuple) else (src, "")
+        g.link(src, e, n, pin)
+    return e
+
+
+# This scene's manual exposure: EV100 11 (f/8, 1/32 s, ISO 100) with +3.5 bias (build_level.py
+# build_post_process), so pre-tonemap scene colour = emissive / (1.2 x 2^7.5) = emissive / 217.
+SCENE_EXPOSURE_INV = 1.2 * 2.0 ** (11.0 - 3.5)
+
+
+def _display(g, rgb):
+    """Colour as Godot shows it from an unshaded material: 1.0 here is 1.0 before the tonemapper.
+    A constant, not the EyeAdaptationInverse node: that node blew the flame card's faint brown halo
+    up to white rectangles here."""
+    return g.mul(rgb, g.scalar("ExposureInv", SCENE_EXPOSURE_INV, "Exposure"))
+
+
+def _unlit(name):
+    # Unlit translucent, no lighting of any kind: the cheapest translucent path on the mobile
+    # renderer, and what Godot draws (render_mode unshaded, blend_mix).
+    return _mat(name, {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
+                       "shading_model": unreal.MaterialShadingModel.MSM_UNLIT,
+                       "used_with_niagara_sprites": True, "two_sided": True})
+
+
 def build_fire(g_cls, tex):
-    """Wreck fire: Flame02 flipbook, plain alpha blend as in Godot fire.gdshader, emissive so it is
-    the brightest thing on screen (brief 3a) and only it blooms."""
-    mat = _mat("M_WreckFire", {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
-                               "shading_model": unreal.MaterialShadingModel.MSM_UNLIT,
-                               "used_with_niagara_sprites": True, "two_sided": True})
+    """Wreck flame: Godot fire.gdshader, frame for frame. Godot draws ALBEDO = colour x gain 1.6
+    unshaded; here Emissive scales it into this scene's exposure (calibrated against Godot frames)."""
+    mat = _unlit("M_WreckFire")
     g = g_cls(mat)
-    # Frames crossfade: each flame plays the atlas at its own rate and phase (fx_niagara).
-    s = g.node(unreal.MaterialExpressionParticleSubUV, -1000, texture=tex)
-    uu.set_props(s, {"blend": True}, log, "ParticleSubUV")
-    pc = g.node(unreal.MaterialExpressionParticleColor, -1200)
-    rgb = g.mul(g.mask(s, r=True, g=True, b=True), g.mask(pc, r=True, g=True, b=True))
-    # No pale yellow-white cores: Flame02's hot centre at x900 bloomed into cream blobs at the
-    # flame tips (gate). The flipbook's value is kept as the shape (rgb^1.6 deepens the mid-tones)
-    # and the hue is pinned to orange-red, so the brightest pixel stays a saturated orange.
-    lum = g.pow(g.sat(g.mask(rgb, g=True)), 1.6)
-    rgb = g.mul(lum, g.vector("FlameColor", (1.0, 0.36, 0.09), "Fire"))
-    g.out(g.mul(rgb, g.scalar("Emissive", 600.0, "Fire")), "MP_EMISSIVE_COLOR")
-    # Soft particles: the flame cards stood on the hull with straight horizontal cut lines
-    # where they went into it.
+    pc = g.node(unreal.MaterialExpressionParticleColor, -1600)
+    e = _custom(g, FIRE_HLSL, {
+        "TexUV": g.node(unreal.MaterialExpressionTextureCoordinate, -1600),
+        "Frame": g.mask(pc, r=True),
+        "QH": g.mask(pc, g=True),
+        "Fade": (pc, "A"),
+        "BaseV": g.scalar("BaseV", 0.92, "Fire"),
+        "MaxH": g.scalar("MaxH", 480.0, "Fire"),
+        "Tex": g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tex),
+    }, desc="Flame02")
+    g.out(_display(g, g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 1.15, "Fire"))), "MP_EMISSIVE_COLOR")
+    # Soft edge where the base sinks into the hull: Godot soft_fade 0.08 tile = 64 cm.
     df = g.node(unreal.MaterialExpressionDepthFade, -600)
-    uu.set_props(df, {"fade_distance_default": 35.0}, log, "DepthFade")
-    g.link(g.mul(g.mask(s, alpha=True, src_output="A"), g.mask(pc, alpha=True, src_output="A")), df, ["InOpacity", "Opacity"])
+    uu.set_props(df, {"fade_distance_default": 64.0}, log, "DepthFade")
+    g.link(g.mask(e, alpha=True), df, ["InOpacity", "Opacity"])
     g.out(df, "MP_OPACITY")
     _compile(mat)
     return mat
 
 
-SMOKE_TILE_SRC = "/NiagaraToolsets/Templates/Textures/T_SmokeTile"
-SMOKE_TILE = FX_TEX_DIR + "/T_SmokeTile"
-
-# One smoke puff, sampled from a tiling baked billow texture instead of an animated flipbook.
-# Every puff reads its own window of the tile (per-particle seed: offset, scale, a second rotated
-# layer), the two layers drift at incommensurate rates, and the silhouette is the texture's own
-# billows eroded by an age-driven threshold. No frame ever steps, no two puffs share a shape, and
-# nothing in it repeats on a short period: the JangaFX column atlas used before is one explosion
-# shape in every frame and, played by age, made each puff bloom like a bubble.
-SMOKE_HLSL = r"""
-float2 c = UV - 0.5;
-float r = length(c) * 2.0;
-float2 o = float2(frac(Seed * 7.31), frac(Seed * 3.97));
-float s = 0.38 + 0.22 * frac(Seed * 13.7);
-float2 ua = c * s + o + T * float2(0.0041, 0.0063);
-float2 ub = float2(c.y, -c.x) * (s * 0.61) + o.yx + 0.37 - T * float2(0.0052, -0.0033);
-float a = Texture2DSample(Tex, TexSampler, ua).r;
-float b = Texture2DSample(Tex, TexSampler, ub).r;
-float d = a * 0.62 + b * 0.38;
-float mask = saturate(1.0 - r * r * (0.7 + 0.6 * (1.0 - b)));
-float dens = saturate((d * d * d * mask * 1.6 - Ero - 0.15) / 0.3);
-return float2(dens * dens * (3.0 - 2.0 * dens), a * 0.65 + b * 0.35);
-"""
-
-
-def import_smoke_tile():
-    """The NiagaraToolsets template smoke tile (engine content), copied into the project."""
-    if uu.load(SMOKE_TILE) is None:
-        if not unreal.EditorAssetLibrary.duplicate_asset(SMOKE_TILE_SRC, SMOKE_TILE):
-            raise RuntimeError("could not copy %s" % SMOKE_TILE_SRC)
-        uu.save(SMOKE_TILE)
-        log.info("copied %s -> %s" % (SMOKE_TILE_SRC, SMOKE_TILE))
-    return uu.load(SMOKE_TILE)
-
-
-def build_smoke(g_cls, tile):
-    """Wreck smoke puff (brief 3a: L* 12-27, a* ~ 0). Lit translucent, per-pixel forward lighting:
-    the overcast sky shades the plume, the tile's own billows give each puff its relief.
-
-    Particle colour is a parameter block, not a colour (NS_WreckFire, fx_niagara.build_wreck):
-    R per-puff seed, G brightness (dark oily base -> grey aloft), B erosion (the puff frays into
-    wisps as it ages), A opacity."""
-    # Per-pixel forward lighting, not the translucency lighting volume: the volume's cascades are
-    # placed by camera distance, and from the z12 camera the plume fell in a coarse cascade and lit
-    # up almost white while the same plume was dark grey at z6.
-    mat = _mat("M_WreckSmoke", {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
-                                "shading_model": unreal.MaterialShadingModel.MSM_DEFAULT_LIT,
-                                "translucency_lighting_mode":
-                                    unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
-                                "used_with_niagara_sprites": True, "two_sided": True})
+def build_smoke(g_cls, tex):
+    """Wreck smoke puff: Godot _COLUMN_CODE fragment. Unlit: the atlas carries its own baked
+    overcast lighting; River is overcast (sky_clear 0), so Godot's sun term is zero there too.
+    Far away the column goes 25 % darker and up to 1.6x denser (Godot: 12-30 tiles from the camera)."""
+    mat = _unlit("M_WreckSmoke")
     g = g_cls(mat)
     pc = g.node(unreal.MaterialExpressionParticleColor, -1600)
-    e = g.node(unreal.MaterialExpressionCustom, -1000, code=SMOKE_HLSL,
-               output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT2, description="SmokePuff")
-    ins = []
-    for n in ("UV", "Seed", "Ero", "T", "Tex"):
-        ci = unreal.CustomInput()
-        ci.set_editor_property("input_name", n)
-        ins.append(ci)
-    e.set_editor_property("inputs", ins)
-    g.link(g.node(unreal.MaterialExpressionTextureCoordinate, -1600), e, "UV")
-    g.link(g.mask(pc, r=True), e, "Seed")
-    g.link(g.mask(pc, b=True), e, "Ero")
-    g.link(g.node(unreal.MaterialExpressionTime, -1600), e, "T")
-    g.link(g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tile), e, "Tex")
-    dens = g.mask(e, r=True)
-    shade = g.mask(e, g=True)
-    # The tile's own shading is the billow relief: spread it (shade^3) or the overlap of many
-    # rotated puffs averages it into a soft grey blur.
-    # G is the puff's height in the plume (0 at the flames, 1 aloft): a dark brown-grey oily base
-    # turning into lighter, sky-lit grey on top. The tile's relief (shade) self-shadows each puff:
-    # its hollows go ~0.45x, its lit billows ~1.3x. Near-black everywhere (0.07-0.3 x 0.25) read
-    # as an unlit black blob (gate).
-    relief = g.add(g.mul(g.pow(shade, 2.0), 1.1), 0.4)
-    tint = g.lerp(g.vector("BaseTint", (0.03, 0.025, 0.02), "Smoke"), g.vector("TopTint", (0.13, 0.13, 0.135), "Smoke"),
-                  g.mask(pc, g=True))
-    g.out(g.mul(tint, relief), "MP_BASE_COLOR")
-    g.out(g.const(1.0), "MP_ROUGHNESS")
-    g.out(g.const(0.0), "MP_SPECULAR")
-    # Fire glow from below on the youngest puffs (the plume is born in the flames).
-    age = g.node(unreal.MaterialExpressionParticleRelativeTime, -1600)
-    glow = g.sat(g.sub(1.0, g.div(age, g.scalar("GlowAge", 0.07, "Smoke"))))
-    g.out(g.mul(g.mul(g.vector("GlowColor", (1.0, 0.4, 0.12), "Smoke"), g.mul(dens, shade)),
-                g.mul(g.mul(glow, glow), g.scalar("Glow", 5.0, "Smoke"))), "MP_EMISSIVE_COLOR")
-    # Soft-particle depth fade so puffs do not cut lines into the hull or the ground.
-    df = g.node(unreal.MaterialExpressionDepthFade, -600)
-    uu.set_props(df, {"fade_distance_default": 180.0}, log, "DepthFade")
-    g.link(g.mul(dens, g.mask(pc, alpha=True, src_output="A")), df, ["InOpacity", "Opacity"])
+    k = g.sat(g.div(g.sub(g.node(unreal.MaterialExpressionPixelDepth, -1600), 9600.0), 14400.0))
+    far = g.mul(g.mul(k, k), g.sub(3.0, g.mul(k, 2.0)))
+    e = _custom(g, SMOKE_HLSL, {
+        "TexUV": g.node(unreal.MaterialExpressionTextureCoordinate, -1600),
+        "Seed": g.mask(pc, r=True),
+        "Clock": g.mask(pc, g=True),
+        "Frame": g.mask(pc, b=True),
+        "Fade": (pc, "A"),
+        "Dens": g.lerp(1.0, 1.6, far),
+        "Tex": g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tex),
+    }, desc="SmokeColumn")
+    dark = g.lerp(1.0, 0.75, far)
+    g.out(_display(g, g.mul(g.mul(g.mask(e, r=True, g=True, b=True), dark), g.scalar("Emissive", 1.0, "Smoke"))),
+          "MP_EMISSIVE_COLOR")
+    # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
+    df = g.node(unreal.MaterialExpressionDepthFade, -400)
+    uu.set_props(df, {"fade_distance_default": 120.0}, log, "DepthFade")
+    g.link(g.mask(e, alpha=True), df, ["InOpacity", "Opacity"])
     g.out(df, "MP_OPACITY")
     _compile(mat)
     return mat
 
 
 def build_spark(g_cls):
-    """Embers over the fire: a soft hot dot (velocity-aligned, so it streaks), additive."""
+    """Embers over the fire: a soft hot dot, additive."""
     mat = _mat("M_WreckSpark", {"blend_mode": unreal.BlendMode.BLEND_ADDITIVE,
                                 "shading_model": unreal.MaterialShadingModel.MSM_UNLIT,
                                 "used_with_niagara_sprites": True, "two_sided": True})
@@ -239,9 +247,9 @@ def build_spark(g_cls):
     g.link(g.node(unreal.MaterialExpressionConstant2Vector, -1400, r=0.5, g=0.5), d, "B")
     dot = g.sat(g.sub(1.0, g.mul(d, 2.0)))
     dot = g.mul(dot, dot)
-    # 300 bloomed every ember into a 0.35 m cream blob; 70 keeps them small and orange.
-    g.out(g.mul(g.mul(g.mask(pc, r=True, g=True, b=True), g.mul(dot, g.mask(pc, alpha=True, src_output="A"))),
-                g.scalar("Emissive", 40.0, "Spark")), "MP_EMISSIVE_COLOR")
+    # Godot draws its embers additive at their ramp colour x 1 (unshaded).
+    g.out(_display(g, g.mul(g.mul(g.mask(pc, r=True, g=True, b=True), g.mul(dot, g.mask(pc, alpha=True, src_output="A"))),
+                            g.scalar("Emissive", 1.0, "Spark"))), "MP_EMISSIVE_COLOR")
     _compile(mat)
     return mat
 
@@ -339,7 +347,7 @@ def build_all(log_, graph_cls, tmap):
     tex = import_flipbooks()
     build_rain_streak(graph_cls)
     build_fire(graph_cls, tex["flame02"])
-    build_smoke(graph_cls, import_smoke_tile())
+    build_smoke(graph_cls, tex["smoke_column"])
     build_spark(graph_cls)
     build_scorch(graph_cls, tmap)
     build_ruts(graph_cls, tmap)
@@ -350,7 +358,14 @@ if __name__ == "__main__":
     lg = uu.make_log("fx_materials")
     materials.log = lg
     try:
-        if os.environ.get("RIVER_FX_ONLY") == "ruts":
+        if os.environ.get("RIVER_FX_ONLY") == "wreck":
+            log = lg
+            uu.ensure_dir(FX_DIR)
+            t = import_flipbooks()
+            build_fire(materials.Graph, t["flame02"])
+            build_smoke(materials.Graph, t["smoke_column"])
+            build_spark(materials.Graph)
+        elif os.environ.get("RIVER_FX_ONLY") == "ruts":
             log = lg
             build_ruts(materials.Graph, materials.texture_map())
         else:

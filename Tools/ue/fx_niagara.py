@@ -8,11 +8,8 @@ NS_Rain       light-moderate rain (brief 3c): streaks ~3 m long, 5 cm wide, alph
               9.5 m/s and drifting 3.4 m/s downwind, i.e. ~20 deg slant; a 260 x 230 m box over the
               board. Density: the owner found ~850 visible streaks at the default zoom a bit dense
               (Memroot preference), so the spawn rate aims at ~600-700 on screen at z12.
-NS_WreckFire  burning wreck: Flame02 flames anchored at three hull points (each on its own
-              flipbook clock, shorter-lived than one loop), detaching tongues, sparks, and a
-              force-driven plume of billow-tile puffs (M_WreckSmoke): buoyancy, drag, the rain's
-              wind (Godot lean 0.365) and engine curl noise. Warm-up 14 s so a still never shows
-              a young column. Check motion with fx_motion.py, not with stills.
+NS_WreckFire  burning wreck: a port of the Godot wreck fire (AdvanceProtocol wreck_layer.gd), see
+              build_wreck. Warm-up 14 s so a still never shows a young column.
 WIND_CM_S is the one wind vector (rain, smoke; the foliage sway in materials.py uses its direction).
 Every system is rebuilt from a template on each run (the old asset is deleted first).
 """
@@ -31,9 +28,9 @@ TEMPLATE_SYSTEM = "/Niagara/DefaultAssets/Templates/Systems/MinimalLightweight.M
 LINEAR_FORCE = "/Niagara/Modules/Spawn/Velocity/LinearForce.LinearForce"
 CURL_FORCE = "/Niagara/Modules/Update/Forces/V2/CurlNoiseForce.CurlNoiseForce"
 DRAG = "/Niagara/Modules/Update/Forces/Drag.Drag"
+SPAWN_BURST = "/Niagara/Modules/Emitter/SpawnBurst_Instantaneous.SpawnBurst_Instantaneous"
 SOLVER = "/Niagara/Modules/Solvers/SolveForcesAndVelocity.SolveForcesAndVelocity"
 LEVEL_ACTORS = {"NS_WreckFire": ("Wreck_Fire",), "NS_Rain": ("River_Rain", "Rain")}
-SMOKE_LEAN = 0.365      # Godot WreckLayer: lean = wind 0.25 * 1.46 per unit of height
 FORCE_MODULES = ("LinearForce", "CurlNoiseForce", "Drag")
 WIND_CM_S = (240.0, -240.0)     # 3.4 m/s toward the north-east: reads as a sideways lean from the yaw-45 camera
 T = {
@@ -44,9 +41,11 @@ T = {
     "color": {"refPath": "/Script/CoreUObject.LinearColor"},
     "hlsl": {"refPath": "/Script/NiagaraEditor.NiagaraExt_StackInputData_HlslExpression"},
     "bool": {"refPath": "/Script/Niagara.NiagaraBool"},
+    "int": {"refPath": "/Script/Niagara.NiagaraInt32"},
 }
 PARTICLE_TYPES = {"Position": "pos", "Velocity": "v3", "SpriteSize": "v2", "Color": "color",
-                  "SubImageIndex": "float", "SpriteRotation": "float"}
+                  "SubImageIndex": "float", "SpriteRotation": "float", "SpriteAlignment": "v3",
+                  "LightRadius": "float"}
 
 
 def py(code):
@@ -65,6 +64,7 @@ class System:
         tool(NS + "CreateNiagaraSystem", {"assetName": name, "assetPath": "/Game/FX",
                                           "templateSystem": {"refPath": TEMPLATE_SYSTEM}})
         self.ref = {"refPath": self.path}
+        self._update_params = []
         tool(NS + "RemoveEmitter", {"emitterRef": {"system": self.ref, "emitterName": "Minimal"}}, check=False)
 
     def emitter(self, name):
@@ -103,6 +103,8 @@ class System:
         mod = tool(NS + "AddSetParametersModule", {"moduleLocationRef": self._ref(em, sc), "parameters": params})
         for k, e in exprs.items():
             self.set_input(em, sc, mod["moduleName"], "Particles." + k, "hlsl", {"hlslExpression": e})
+        if sc == "ParticleUpdateScript":
+            self._update_params.append((em, mod["moduleName"], exprs))
         return mod["moduleName"]
 
     def forces(self, em, curl=None, drag=None, force=None):
@@ -138,26 +140,27 @@ class System:
         tool(NS + "SetSystemData", {"system": self.ref, "systemData": {"propertyValues": json.dumps(props)}})
 
     def recompile_update_parameters(self):
-        """Toggle the particle-update SetParameters modules off and on. Observed: the expressions
-        set last on an update module did not run (the smoke sat unmoving at the hull while
-        GetSystemCompileState said UpToDate) until a later edit of that module. Spawn modules
-        are left alone: toggling them too lost both emitters."""
+        """Observed: the expressions set on a particle-update SetParameters module did not run (the
+        smoke sat at its spawn state, unmoving at the hull, while GetSystemCompileState said
+        UpToDate) until a later edit of that module. Toggling the module off and on is NOT that
+        edit: after the toggle the smoke update stayed dead; setting its inputs again after the
+        build brought it to life. So every update expression is written a second time here.
+        Force modules added through AddModule share the trap (the first build of the smoke had every
+        puff vanish until they were toggled), and for them the toggle does work."""
+        for em, mod, exprs in self._update_params:
+            for k, e in exprs.items():
+                self.set_input(em, "ParticleUpdateScript", mod, "Particles." + k, "hlsl", {"hlslExpression": e})
         for em in tool(NS + "GetSystemSummary", {"system": self.ref})["emitters"]:
             topo = tool(NS + "GetEmitterTopology", {"emitterRef": {"system": self.ref, "emitterName": em["emitterName"]}})
             for m in (topo.get("particleUpdateScript") or {}).get("modules", []):
-                # Force modules added through AddModule share the trap: the first build of the
-                # smoke had every puff vanish (forces not compiled) until they were toggled too.
-                if m["bIsSetParametersModule"] or m["moduleName"] in FORCE_MODULES:
+                if m["moduleName"] in FORCE_MODULES:
                     ref = self._ref(em["emitterName"], "ParticleUpdateScript", m["moduleName"])
                     tool(NS + "SetModuleEnabled", {"moduleRef": ref, "bEnabled": False})
                     tool(NS + "SetModuleEnabled", {"moduleRef": ref, "bEnabled": True})
 
     def finish(self):
-        # Twice, with a compile wait between: one round left the forces out of the VM on some
-        # builds (smoke frozen low), a second toggle has always brought them in.
-        for _ in range(2):
-            self.recompile_update_parameters()
-            tool(NS + "GetSystemCompileState", {"system": self.ref})
+        self.recompile_update_parameters()
+        tool(NS + "GetSystemCompileState", {"system": self.ref})
         st = tool(NS + "GetSystemCompileState", {"system": self.ref})
         bad = [(s["emitterName"], s["scriptName"], s["errorSummary"]) for s in st["scripts"] if s["errorSummary"]]
         if st.get("bHasErrors") or bad:
@@ -204,143 +207,208 @@ def _frac(x):
     return "(%s - floor(%s))" % (x, x)
 
 
-# Per-particle seeds: the fractional parts of the particle's random Lifetime. Custom attributes
-# and Particles.Velocity read in update expressions froze particles on this build (Memroot), and
+def _h1_py(x):
+    """Godot fire.gdshader h1(): sin-free hash."""
+    p = (x * 0.1031) % 1.0
+    p *= p + 33.33
+    p *= p + p
+    return p % 1.0
+
+
+def _h1(x):
+    """h1() as a VM expression of the expression x."""
+    p = _frac("(%s) * 0.1031f" % x)
+    return _frac("2.0f * (%s * (%s + 33.33f)) * (%s * (%s + 33.33f))" % (p, p, p, p))
+
+
+def _vnoise(x):
+    """Godot fire.gdshader vnoise() (smooth value noise), unwrapped: the age it reads never wraps here."""
+    i = "floor(%s)" % x
+    f = "((%s) - floor(%s))" % (x, x)
+    return "lerp(%s, %s, %s * %s * (3.0f - 2.0f * %s))" % (_h1(i), _h1(i + " + 1.0f"), f, f, f)
+
+
+# Per-particle seed of a smoke puff: the fractional part of its random Lifetime (8.98-9.02 s).
+# Custom attributes read in update expressions froze particles on this build (Memroot), and
 # Lifetime is set once by InitializeParticle, so it is a stable per-particle random source.
 SD = _frac("Particles.Lifetime * 53.17f")
-SD2 = _frac("Particles.Lifetime * 97.31f")
-SD3 = _frac("Particles.Lifetime * 31.79f")
 
 
-def wreck_anchors():
-    """Fire roots on the hull, as offsets from Wreck_Fire (cm): two on the engine deck, one at the
-    turret hatch (WoT-style wreck fire: a low wide mass from 2-3 hull points). Tank-local points
-    (X across, Y along with the rear at +Y, Z up from the hull origin) measured with line traces on
-    the medium_tank mesh: rear deck top ~155 cm, turret roof ~190-205 cm."""
+# ---- the Godot wreck fire (AdvanceProtocol game/battle/wreck_layer.gd, USE_FLAME02), in cm.
+# 1 tile = 8 m = 800 cm. Wreck: units_set2_medium_tank, hull 0.4083 x 0.1487 x 0.804 tiles.
+TILE = 800.0
+HULL_X = 0.4083 * TILE
+HULL_Z = 0.804 * TILE
+FLAME_W = 0.88 * HULL_X                 # FLAME_WIDTH_PER_HULL: 287 cm of flame
+FIRE_FILL, FIRE_CELL_ASPECT, FIRE_BASE_V, FIRE_TIP_V = 0.55, 2.0, 0.92, 0.18
+FLAME_MAX_H = 0.6 * TILE                # tongues fade out between 0.7 and 1.0 of this above the root
+FLAME_SEEDS = (0.23, 0.64)              # Godot: hash(cell) % 89 / 89 + 0.41 * j
+FLIPBOOK_FPS = 30.0
+# Smoke column: 30 puffs, each 9 s from the flame tips to the top, 40 m high, 2.5 m -> 12 m wide
+# (x 22/19: the cloud fills 19 m of the 22 m atlas cell), leaning 1.46 x wind (River 0.25).
+PUFFS, PLUME_LIFE = 30, 9.0
+COLUMN_HEIGHT = 40.0 * 100.0
+SMOKE_CELL_PER_CLOUD = 22.0 / 19.0
+COLUMN_BASE_W = 250.0 * SMOKE_CELL_PER_CLOUD
+COLUMN_TOP_W = 1200.0 * SMOKE_CELL_PER_CLOUD
+SMOKE_LEAN = 0.25 * 1.46
+# The rise of the column's root above the flame roots: the flame tip, capped at 0.85 of FLAME_MAX_H.
+SMOKE_RISE = min((FIRE_BASE_V - FIRE_TIP_V) * FIRE_CELL_ASPECT / FIRE_FILL * FLAME_W * 0.8, FLAME_MAX_H * 0.85)
+
+
+# Where the vehicle burns, tank-local cm from Wreck_Fire (X across, Y along with the rear at +Y,
+# Z up), and each flame's width as a share of the Godot flame (0.88 hull widths). Line traces on
+# Wreck_Tank: turret roof 177-185 cm over local Y -175..+25 with the commander's hatch ~225 cm at
+# (+25, -75), the engine deck ~140 cm over Y +75..+300. A burning tank in footage burns out of its
+# open hatches and the engine deck; the Godot pair of full-width flames on the turret roof read
+# here as one broad white block over the hull, so the main flame comes out of the turret ring by
+# the hatch and a smaller one out of the engine grille.
+FLAMES = (
+    ((15.0, -70.0, 185.0), 0.8),        # turret ring by the open hatch: the main fire
+    ((0.0, 200.0, 142.0), 0.62),        # engine deck grille
+)
+
+
+def wreck_roots():
+    """FLAMES roots rotated into world axes, as offsets from Wreck_Fire (cm)."""
     import river_common as rc
     w = rc.WRECK
     amap = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "state", "asset_map.json")))
     yaw = math.radians(w["yaw_deg"] + amap.get("yaw_offsets", {}).get(w["asset"], amap.get("yaw_offsets", {}).get("_default", 90.0)))
     c, s_ = math.cos(yaw), math.sin(yaw)
-    out = []
-    for lx, ly, lz in ((-45.0, 215.0, 150.0), (50.0, 140.0, 150.0), (-30.0, -40.0, 195.0)):
-        out.append((lx * c - ly * s_, lx * s_ + ly * c, lz - 12.0))     # tank sits 12 cm below the FX actor
-    return out
+    return [(lx * c - ly * s_, lx * s_ + ly * c, lz) for (lx, ly, lz), _ in FLAMES]
 
 
-def _anchor_expr(anchors, seed):
-    """Engine.Owner.Position + one of the three anchors picked by seed (40 % / 35 % / 25 %)."""
-    wa = "saturate((0.40f - %s) * 10000.0f)" % seed
-    wc = "saturate((%s - 0.75f) * 10000.0f)" % seed
-    wb = "(1.0f - %s - %s)" % (wa, wc)
-    terms = " + ".join("float3(%.1ff, %.1ff, %.1ff) * %s" % (a[0], a[1], a[2], wt)
-                       for a, wt in zip(anchors, (wa, wb, wc)))
-    return "Engine.Owner.Position + %s" % terms, wc
+# Godot light #e0702a in linear RGB; intensity calibrated on the River capture (hull glow, ground pool).
+FIRE_LIGHT_RGB = (0.745, 0.162, 0.024)
+FIRE_LIGHT_INTENSITY = 1500.0
+FIRE_LIGHT_RADIUS = 700.0
+FLAME_VZ = 1.0       # sign picks which end of the card is up
 
 
 def build_wreck():
-    """Burning wreck, after the owner's rulings (Memroot): the fire burns fast and chaotically with
-    an opaque bright core as a low wide mass from 2-3 hull points, tongues rising and detaching at a
-    steady pace, sparks; the smoke is one continuous, fairly transparent, churning plume attached to
-    the flame tips. Nothing may pulse or loop on a short visible period: every flame plays Flame02
-    at its own rate (20-32 fps, one loop 2.0-3.2 s, each flame living less than one loop) from its own phase with frames
-    crossfaded, lifetimes and spawn points are random, and the smoke has no flipbook at all (puffs
-    sample a baked billow tile, M_WreckSmoke) and moves by forces: buoyancy, drag, the rain's wind
-    and engine curl noise, so neighbouring puffs part ways instead of following one path."""
+    """Burning wreck: a port of the Godot wreck fire the owner approved (wreck_layer.gd, fire.gdshader,
+    the column shader), construction and numbers, driven by particle age only (no material time, so
+    the sim-time MP4 shows true motion).
+      Flame0/1  one persistent Flame02 flame per FLAMES root (turret ring by the hatch, engine deck),
+                world-upright (turns about the vertical only), 0.8 and 0.62 of Godot's 287 cm flame,
+                in a card twice as tall as wide whose cell base sits on the root; each plays the
+                64-frame loop at 30 fps x its own tempo (0.8-1.2, steps of 1/16) from its own phase,
+                frames crossfaded, width breathing +-10 % on smooth value noise at 4-6 cells/s.
+      Smoke     30 puffs on 9 s paths from the flame tips (~400 cm above the roots) to 40 m: height
+                t^0.7, width 2.9 -> 13.9 m (x1.6 at birth), wind lean 0.365, slow wander and roll,
+                the JangaFX column atlas played by height, alpha 0.75 -> 0.4, gone by the top.
+      Embers    Godot's ember emitter: ~7/s, 0.5-1.5 s, 1-5 m/s up in a 55 deg cone, cooling.
+      Glow      a light-renderer particle over the fire: 7 m radius, #e0702a, 0.85-1.15 on slow noise
+                (Godot's OmniLight flicker); it lights the hull and the ground around it.
+    River is overcast (sky_clear 0): Godot draws no column shadow and no sun side on the smoke there."""
     s = System("NS_WreckFire")
     wx, wy = WIND_CM_S
     wl = (wx * wx + wy * wy) ** 0.5
-    n = (wx / wl, wy / wl)
-    anchors = wreck_anchors()
-    t = "Particles.NormalizedAge"
+    lean = (wx / wl * SMOKE_LEAN, wy / wl * SMOKE_LEAN)
+    roots = wreck_roots()
+    # The main flame carries most of the fire: the column, light and embers sit nearer to it.
+    centre = tuple(roots[0][i] * 0.65 + roots[1][i] * 0.35 for i in range(3))
+    age = "Particles.Age"
 
-    # -- flame body: long-lived flames anchored on the hull, each playing the loop on its own clock.
-    f = s.emitter("Fire")
-    # Each flame lives shorter than one loop of its flipbook (1.3-2.1 s against 2.0-3.2 s), so no
-    # flame ever repeats itself: with lives longer than a loop the fire box's luminance carried a
-    # ~2.1 s autocorrelation hump (fx_motion.py), the loops of the ensemble beating together.
-    s.floats(f, "EmitterUpdateScript", "SpawnRate", SpawnRate=14.0)
-    s.floats(f, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=1.3, Lifetime_Max=2.1)
-    pos, hatch = _anchor_expr(anchors, SD)
-    width = "((135.0f + 85.0f * %s) * (1.0f - 0.3f * %s))" % (SD2, hatch)
-    frame = "%s * 63.99f" % _frac("%s + Particles.Age * (20.0f + 12.0f * %s) / 64.0f" % (SD3, SD2))
-    s.set_params(f, "ParticleSpawnScript", {
-        "Position": pos + " + float3((rand(1.0f)-0.5f)*50.0f, (rand(1.0f)-0.5f)*50.0f, 0.0f)",
-        "SpriteSize": "float2(1.0f, 2.0f) * %s" % width,
-        "SpriteRotation": "(rand(1.0f)-0.5f)*10.0f",
-        "SubImageIndex": frame,
-    })
-    s.set_params(f, "ParticleUpdateScript", {
-        "SpriteSize": "float2(1.0f, 2.0f) * %s * (0.9f + 0.2f * %s)" % (width, t),
-        "SubImageIndex": frame,
-        "Color": "float4(1.0f, 1.0f, 1.0f, saturate(Particles.Age / 0.3f)"
-                 " * saturate((Particles.Lifetime - Particles.Age) / 0.55f))",
-    })
-    s.renderer(f, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, SubImageSize={"x": 16, "y": 4},
-               PivotInUVSpace={"x": 0.5, "y": 0.8}, bCastShadows=False, SortMode="ViewDepth")
+    for j, (root, sd, (_, scale)) in enumerate(zip(roots, FLAME_SEEDS, FLAMES)):
+        f = s.emitter("Flame%d" % j)
+        tool(NS + "RemoveModule", {"moduleRef": s._ref(f, "EmitterUpdateScript", "SpawnRate")})
+        mod = s.add_module(f, "EmitterUpdateScript", SPAWN_BURST)
+        s.set_input(f, "EmitterUpdateScript", mod, "Spawn Count", "int", {"value": 1})
+        # The template loops every 2 s and the burst fires on every loop: with immortal particles the
+        # cards piled up (dozens after warm-up), each at its own phase, into one smeared opaque block.
+        s.floats(f, "EmitterUpdateScript", "EmitterState", Loop_Duration=1.0e7)
+        s.floats(f, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=1.0e7, Lifetime_Max=1.0e7)
+        tempo = round((0.8 + 0.4 * _h1_py(sd * 17.0)) * 16.0) / 16.0
+        wob = "(0.9f + 0.2f * %s)" % _vnoise("%s * %.4ff + %.4ff" % (age, 4.1 + 2.7 * sd, sd * 61.0))
+        qw = "(%.3ff * %s)" % (FLAME_W * scale / FIRE_FILL, wob)
+        frame = "(%s * 64.0f)" % _frac("%s * %.6ff + %.4ff" % (age, FLIPBOOK_FPS * tempo / 64.0, sd))
+        pos = "Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)" % root
+        size = "float2(%s, %s * %.1ff)" % (qw, qw, FIRE_CELL_ASPECT)
+        color = "float4(%s, %s * %.1ff, 0.0f, 1.0f)" % (frame, qw, FIRE_CELL_ASPECT)
+        # Velocity only orients the card (velocity-aligned = upright); the update overwrites Position
+        # after the solver, so the flame never moves. Particles.SpriteAlignment with CustomAlignment
+        # was not picked up (the card lay along the default X axis, a wide orange dome).
+        s.set_params(f, "ParticleSpawnScript", {"Position": pos, "SpriteSize": size, "Color": color,
+                                                "Velocity": "float3(0.0f, 0.0f, %.1ff)" % FLAME_VZ})
+        s.set_params(f, "ParticleUpdateScript", {"Position": pos, "SpriteSize": size, "Color": color})
+        # Upright: the card turns about the world vertical only (Godot: right = camera right in XZ).
+        s.renderer(f, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, Alignment="VelocityAligned",
+                   FacingMode="FaceCameraPosition", PivotInUVSpace={"x": 0.5, "y": FIRE_BASE_V},
+                   bCastShadows=False, SortOrderHint=1)
 
-    # No separate "tongue" emitter: detached flame sprites read from the game camera as burning
-    # chunks flying off the wreck (owner, 2026-12-13). Flame02 already carries tongues that break
-    # off inside each frame, so the flames stay attached to the hull.
-
-    # -- sparks: embers thrown up out of the fire, swirled by curl noise.
-    k = s.emitter("Sparks")
-    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=4.0)
-    s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.8, Lifetime_Max=1.9)
-    pos, _ = _anchor_expr(anchors, SD)
-    s.set_params(k, "ParticleSpawnScript", {
-        "Position": pos + " + float3((rand(1.0f)-0.5f)*90.0f, (rand(1.0f)-0.5f)*90.0f, 60.0f + rand(100.0f))",
-        "Velocity": "float3(%.1ff, %.1ff, 0.0f) * 0.35f + float3((rand(1.0f)-0.5f)*160.0f, (rand(1.0f)-0.5f)*160.0f,"
-                    " 260.0f + rand(220.0f))" % (wx, wy),
-        # ~1 cm embers streaked to ~3-5 cm: larger ones read as flying debris at the game zoom.
-        "SpriteSize": "float2(1.0f, 4.0f) * (0.7f + 0.6f * rand(1.0f))",
-    })
-    s.forces(k, curl=(450.0, 0.9), drag=0.8, force=(0.0, 0.0, -60.0))
-    s.set_params(k, "ParticleUpdateScript", {
-        # Blackbody cooling: yellow-white -> orange -> dull red as the ember flies.
-        "Color": "float4(1.0f, lerp(0.55f, 0.12f, %s), lerp(0.18f, 0.02f, %s), pow(saturate(1.0f - %s), 1.3f))" % (t, t, t),
-    })
-    s.renderer(k, Material={"refPath": "/Game/FX/M_WreckSpark.M_WreckSpark"}, Alignment="VelocityAligned",
-               bCastShadows=False)
-
-    # -- smoke: one plume born at the flame tips. Many soft puffs, each fairly transparent, so the
-    # density is the overlap; buoyancy 90 cm/s2 against drag 0.35 rises at ~2.6 m/s, the wind term
-    # (drag x 73 cm/s along WIND_CM_S) leans it 0.365 per unit height as in Godot's WreckLayer and
-    # the same way as the rain; curl noise churns it. Width 2 -> ~12 m, darkest at the base, the
-    # puffs fray (erosion) and fade over the upper part of their life so the top thins to wisps.
+    # -- smoke column: the puffs leave the flame tips evenly, 30 per 9 s, as the Godot slots k/30.
     m = s.emitter("Smoke")
-    s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=10.0)
-    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=8.0, Lifetime_Max=12.0)
-    pos, _ = _anchor_expr(anchors, SD)
-    s.set_params(m, "ParticleSpawnScript", {
-        "Position": pos + " + float3((rand(1.0f)-0.5f)*100.0f, (rand(1.0f)-0.5f)*100.0f, 120.0f + rand(80.0f))",
-        "Velocity": "float3((rand(1.0f)-0.5f)*60.0f, (rand(1.0f)-0.5f)*60.0f, 220.0f + rand(120.0f))",
-        "SpriteSize": "float2(200.0f, 200.0f)",
-        "SpriteRotation": "rand(360.0f)",
+    s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=PUFFS / PLUME_LIFE)
+    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=PLUME_LIFE - 0.02, Lifetime_Max=PLUME_LIFE + 0.02)
+    t = "Particles.NormalizedAge"
+    birth = "(1.0f - %s)" % _ss(0.0, 0.08, t)
+    h = "(pow(%s, 0.7f) * %.1ff)" % (t, COLUMN_HEIGHT)
+    w = "(lerp(%.1ff, %.1ff, sqrt(%s)) * (1.0f + 0.6f * %s))" % (COLUMN_BASE_W, COLUMN_TOP_W, t, birth)
+    wan = "(%s * 0.3f * %s)" % (w, t)
+    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE)
+    pos = ("Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)"
+           " + float3(%.4ff * %s + sin(%s * 37.0f + %s * 0.35f) * %s, %.4ff * %s + cos(%s * 23.0f + %s * 0.27f) * %s, %s)"
+           % (origin + (lean[0], h, SD, age, wan, lean[1], h, SD, age, wan, h)))
+    alpha = ("(lerp(0.75f, 0.4f, %s) * (1.0f + 0.3f * %s) * (0.85f + 0.3f * %s) * %s * (1.0f - %s))"
+             % (_ss(0.0, 0.25, t), birth, SD, _ss(0.0, 0.015, t), _ss(0.45, 1.0, t)))
+    smoke = {
+        "Position": pos,
+        "SpriteSize": "float2(1.0f, 1.0f) * %s * (0.85f + 0.3f * %s)" % (w, SD),
+        # Godot: roll = sd * 2 pi + round((sd - 0.5) * 0.4 / 0.01) * 0.01 * clock (rad); here degrees.
+        "SpriteRotation": "(%s * 6.2832f + floor((%s - 0.5f) * 40.0f + 0.5f) * 0.01f * %s) * 57.2958f" % (SD, SD, age),
+        # R seed, G puff age (the UV wobble's clock), B atlas frame (from frame 2: frames 0-1 are
+        # nearly empty and left a gap between the flames and the column), A opacity.
+        "Color": "float4(%s, %s, max(%s * 63.0f, 2.0f), %s)" % (SD, age, t, alpha),
+    }
+    s.set_params(m, "ParticleSpawnScript", smoke)
+    s.set_params(m, "ParticleUpdateScript", smoke)
+    s.renderer(m, Material={"refPath": "/Game/FX/M_WreckSmoke.M_WreckSmoke"}, FacingMode="FaceCameraPlane",
+               bCastShadows=False, SortMode="ViewDepth", SortOrderHint=0)
+
+    # -- embers: Godot _ember_emitter. 10 alive, 1.5 s with 65 % lifetime randomness, up in a 55 deg
+    # cone at 0.15-0.6 tile/s from a 0.05-tile sphere at the fire centre, a faint (0.05 tile/s2)
+    # drift, 3 cm hot dots cooling yellow -> orange -> dark red.
+    k = s.emitter("Embers")
+    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=7.0)
+    s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.525, Lifetime_Max=1.5)
+    c3 = "float3(%.1ff, %.1ff, %.1ff)" % centre
+    s.set_params(k, "ParticleSpawnScript", {
+        "Position": "Engine.Owner.Position + %s + float3(rand(80.0f) - 40.0f, rand(80.0f) - 40.0f, rand(80.0f) - 40.0f)" % c3,
+        # Direction in a 55 deg cone about +Z, speed 120-480 cm/s.
+        "Velocity": "normalize(float3(rand(2.0f) - 1.0f, rand(2.0f) - 1.0f, 1.0f)) * (120.0f + rand(360.0f))",
+        "SpriteSize": "float2(1.0f, 1.0f) * (1.6f + rand(1.5f))",
     })
-    drag, buoy = 0.35, 90.0
-    lean_cm_s = SMOKE_LEAN * buoy / drag      # horizontal / vertical terminal speed = Godot's lean
-    s.forces(m, curl=(110.0, 0.35), drag=drag,
-             force=(n[0] * drag * lean_cm_s, n[1] * drag * lean_cm_s, buoy))
-    w = "((180.0f + 750.0f * pow(%s, 0.6f)) * (0.75f + 0.5f * %s))" % (t, SD)
-    s.set_params(m, "ParticleUpdateScript", {
-        "SpriteSize": "float2(1.0f, 1.0f) * %s" % w,
-        "SpriteRotation": "%s * 360.0f + (%s - 0.5f) * 30.0f * Particles.Age" % (SD, SD2),
-        # R seed, G brightness, B erosion, A opacity (M_WreckSmoke reads them as such).
-        # Burning fuel and rubber: a near-black column (target L* 10-25) that only greys a
-        # little where it thins aloft. At 0.22-0.55 it read as white steam from z12, brighter
-        # than the meadow; the tail now fades out over the middle of the life instead of the
-        # last three quarters, so no detached pale puffs drift off over the yards.
-        # G: height in the plume, dark brown-grey at the flames -> lit grey aloft (M_WreckSmoke
-        # lerps BaseTint -> TopTint by it). B: erosion, so the downwind tail frays into wisps.
-        # A: each puff fairly thin (0.36), so the column is dense only where many overlap near
-        # the fire and the ground shows through it a tile downwind; it fades over the last 70 %%.
-        "Color": "float4(%s, %s, 0.12f + 0.75f * pow(%s, 1.2f),"
-                 " 0.36f * (0.8f + 0.4f * %s) * %s * (1.0f - %s))"
-                 % (SD, _ss(0.05, 0.7, t), t, SD2, _ss(0.0, 0.015, t), _ss(0.3, 1.0, t)),
+    s.forces(k, drag=0.2, force=(40.0, -40.0, 40.0))
+    s.set_params(k, "ParticleUpdateScript", {
+        "Color": "lerp(lerp(float4(1.0f, 0.85f, 0.45f, 1.0f), float4(1.0f, 0.5f, 0.15f, 0.8f), saturate(%s * 2.0f)),"
+                 " float4(0.6f, 0.12f, 0.03f, 0.0f), saturate(%s * 2.0f - 1.0f))" % (t, t),
     })
-    s.renderer(m, Material={"refPath": "/Game/FX/M_WreckSmoke.M_WreckSmoke"},
-               bCastShadows=False, SortMode="ViewDepth")
+    s.renderer(k, Material={"refPath": "/Game/FX/M_WreckSpark.M_WreckSpark"}, bCastShadows=False, SortOrderHint=2)
+
+    # -- fire light: Godot's OmniLight (#e0702a, energy 2 x 0.85-1.15 smooth noise at 1.2 Hz), one
+    # persistent particle with a light renderer, so the flicker runs on Niagara time like the flames
+    # (a level PointLight cannot flicker, and does not advance in the sim-time MP4). Radius 7 m, not
+    # Godot's 3.5: the light has to glow the hull and pool on the ground around it, as a burning
+    # vehicle does in footage; at 3.5 m it only lit the turret roof.
+    gl = s.emitter("Glow")
+    tool(NS + "RemoveModule", {"moduleRef": s._ref(gl, "EmitterUpdateScript", "SpawnRate")})
+    mod = s.add_module(gl, "EmitterUpdateScript", SPAWN_BURST)
+    s.set_input(gl, "EmitterUpdateScript", mod, "Spawn Count", "int", {"value": 1})
+    s.floats(gl, "EmitterUpdateScript", "EmitterState", Loop_Duration=1.0e7)
+    s.floats(gl, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=1.0e7, Lifetime_Max=1.0e7)
+    flick = "(0.85f + 0.3f * %s)" % _vnoise("%s * 1.2f + 13.0f" % age)
+    glow = {"Position": "Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)" % (centre[0], centre[1], centre[2] + 0.12 * TILE),
+            "Color": "float4(%.3ff, %.3ff, %.3ff, 1.0f) * %.1ff * %s" % (FIRE_LIGHT_RGB + (FIRE_LIGHT_INTENSITY, flick)),
+            "LightRadius": "%.1ff" % FIRE_LIGHT_RADIUS}
+    s.set_params(gl, "ParticleSpawnScript", glow)
+    s.set_params(gl, "ParticleUpdateScript", glow)
+    tool(NS + "RemoveRenderer", {"rendererRef": s._ref(gl, renderer=0)})
+    tool(NS + "AddRenderer", {"newRendererLocation": s._ref(gl), "rendererClass": {"refPath": "/Script/Niagara.NiagaraLightRendererProperties"}})
+    s.renderer(gl, bUseInverseSquaredFalloff=False, bAffectsTranslucency=False)
+    s.renderer(gl, defaultExponent=2.0)             # editable only once inverse-squared is off
+
     s.system_data(WarmupTime=14.0)
     s.system_data(WarmupTickDelta=1.0 / 15.0)        # editable only once WarmupTime > 0
     s.finish()

@@ -761,14 +761,8 @@ def build_wreck():
         nc = na.get_editor_property("niagara_component")
         nc.set_asset(fx)
         nc.activate(True)
-    # One warm light per fire (at most 4 on the board): pools ~6-10 m on the wet asphalt.
-    pl = uu.spawn(unreal.PointLight, (w["x_cm"], w["y_cm"], w["z_cm"] + 320.0), label="Wreck_FireLight",
-                  folder="River/Wreck")
-    lc = pl.get_component_by_class(unreal.PointLightComponent)
-    lc.set_mobility(unreal.ComponentMobility.MOVABLE)
-    uu.set_props(lc, {"intensity": 6.0e4, "intensity_units": unreal.LightUnits.LUMENS,
-                      "light_color": unreal.Color(r=255, g=150, b=70, a=255),
-                      "attenuation_radius": 1400.0, "source_radius": 60.0, "cast_shadows": False}, log, "FireLight")
+    # No level light for the fire: NS_WreckFire carries its own flickering light (Glow emitter), so the
+    # glow follows the flames on Niagara time; a static PointLight here doubled it and never flickered.
     scorch = uu.load("/Game/FX/M_Scorch")
     _ground_decal(scorch, w["x_cm"], w["y_cm"], w["z_cm"], 0.0, w["scorch_d_cm"], w["scorch_d_cm"],
                   "Wreck_Scorch", "River/Wreck", depth=400.0)
