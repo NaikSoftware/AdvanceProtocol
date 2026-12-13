@@ -328,7 +328,7 @@ the `godot` MCP server defaults to `/usr/bin/godot` and fails with `ENOENT` othe
 ```bash
 $GODOT --path .                                   # run
 ./run_tests.sh                                    # tests (needs $GODOT)
-tools/godot_run.sh [--solo] <godot args>          # agents: ≤2 runs at once, 180 s each
+tools/godot_run.sh [--solo] <godot args>          # agents: ≤4 runs at once, 180 s each
 tools/export.sh Android build/advance-protocol.apk  # bakes every map, verifies, exports
 ```
 
@@ -348,8 +348,9 @@ agent keeps its restricted list.
 | `blender` MCP | the human's open Blender | looking: object summaries, screenshots | processing an asset — that is `blender --background --factory-startup --python` (`3d-modelling`) |
 | `tripo` CLI | Tripo's cloud, for credits | generating meshes, rigging and preset animations (`asset-manager`) | anything Blender can do for free |
 
-Every Godot process counts towards the limit of two at once, an editor opened for `godot-ai`
-included. An agent never opens a long-lived editor itself. With several editors open, every
+Every Godot process counts towards the limit of four at once, an editor opened for `godot-ai`
+included. Each one costs RAM, and `/tmp` is a RAM disk: delete build outputs, frame dumps and
+scratch copies as soon as a round is done. An agent never opens a long-lived editor itself. With several editors open, every
 `godot-ai` call passes the `session_id` of the editor on your own worktree (`session_manage`, op
 `list`). Never call `session_activate`: the active session is one setting shared by every agent
 attached to the server.
