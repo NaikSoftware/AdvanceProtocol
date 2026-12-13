@@ -1,0 +1,487 @@
+# check.txt — вивід docs/maps/map_check.py для three_passes (редакція 2). Не правити вручну.
+# 1) основний прогін, 3 гравці
+== docs/maps/three_passes/layout.txt ==
+size 38x30  ground=MUD  players=3  name_key=map_three_passes
+tiles: ROAD=179  FIELD=576  FOREST=135  HILL=33  MARSH=29  WATER=113  BUILDING=18  RUBBLE=53  BRIDGE=4
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1      to 2
+from 0                -     11.00     12.00
+from 1            11.00         -     11.67
+from 2            12.00     11.67         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1      to 2
+from 0                -      5.44      5.74
+from 1             5.44         -      5.59
+from 2             5.74      5.59         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1      to 2
+from 0                -      7.29      7.71
+from 1             7.29         -      7.50
+from 2             7.71      7.50         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1      to 2
+from 0                -     17.92     18.50
+from 1            17.92         -     18.08
+from 2            17.92     17.50         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1      to 2
+from 0                -      7.70      8.09
+from 1             7.70         -      7.89
+from 2             8.09      7.89         -
+centre: axis=2:centroid, 5:centroid cells=5
+  type 2: owner 0: 3.53  owner 1: 3.38  owner 2: 3.38  spread=4.2%
+  type 5: owner 0: 4.79  owner 1: 4.58  owner 2: 4.58  spread=4.3%
+landmark chapel type 0: owner 0: 7.67  owner 1: 7.33  owner 2: 7.00  spread=8.7%
+landmark chapel type 2: owner 0: 3.53  owner 1: 3.38  owner 2: 3.38  spread=4.2%
+landmark chapel type 5: owner 0: 4.79  owner 1: 4.58  owner 2: 4.58  spread=4.3%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=271 forest+hill=38 water+marsh+building=2 road=53 building=2 bridge=4
+territory owner 1: tiles=337 forest+hill=92 water+marsh+building=4 road=54 building=4 bridge=0
+territory owner 2: tiles=383 forest+hill=38 water+marsh+building=10 road=70 building=10 bridge=0
+territory contested: 7
+hard failures: 0
+
+
+# 2) дуель: --drop-owner 2
+== docs/maps/three_passes/layout.txt ==
+size 38x30  ground=MUD  players=2  name_key=map_three_passes
+tiles: ROAD=179  FIELD=576  FOREST=135  HILL=33  MARSH=29  WATER=113  BUILDING=18  RUBBLE=53  BRIDGE=4
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1
+from 0                -     11.00
+from 1            11.00         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1
+from 0                -      5.44
+from 1             5.44         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1
+from 0                -      7.29
+from 1             7.29         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1
+from 0                -     17.92
+from 1            17.92         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1
+from 0                -      7.70
+from 1             7.70         -
+centre: axis=2:columns, 5:columns cells=60
+  type 2: owner 0: 2.65  owner 1: 2.65  spread=0.0%
+  type 5: owner 0: 3.54  owner 1: 3.54  spread=0.0%
+landmark chapel type 0: owner 0: 7.67  owner 1: 7.33  spread=4.3%
+landmark chapel type 2: owner 0: 3.53  owner 1: 3.38  spread=4.2%
+landmark chapel type 5: owner 0: 4.79  owner 1: 4.58  spread=4.3%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=481 forest+hill=60 water+marsh+building=7 road=92 building=7 bridge=4
+territory owner 1: tiles=517 forest+hill=108 water+marsh+building=11 road=87 building=11 bridge=0
+territory contested: 0
+hard failures: 0
+
+
+# 3) дуелі --drop-owner 1 і --drop-owner 0.
+# WARN centre тут — артефакт: для двох власників валідатор бере за «середину» ряди 14..15 на всю
+# ширину (вісь за спавнами, |dy| >= |dx|). Ці ряди — річка й південний міст у кишені 0 і серце масиву,
+# а не середина між сидіннями, що стоять по діагоналі. Чесне порівняння — середини долин у розділі 6.
+# 3.1) --drop-owner 1
+== docs/maps/three_passes/layout.txt ==
+size 38x30  ground=MUD  players=2  name_key=map_three_passes
+tiles: ROAD=179  FIELD=576  FOREST=135  HILL=33  MARSH=29  WATER=113  BUILDING=18  RUBBLE=53  BRIDGE=4
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 2
+from 0                -     12.00
+from 2            12.00         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 2
+from 0                -      5.74
+from 2             5.74         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 2
+from 0                -      7.71
+from 2             7.71         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 2
+from 0                -     18.50
+from 2            17.92         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 2
+from 0                -      8.09
+from 2             8.09         -
+centre: axis=2:rows, 5:rows cells=76
+  type 2: owner 0: 1.47  owner 2: 2.79  spread=47.4%
+  type 5: owner 0: 1.88  owner 2: 3.75  spread=50.0%
+landmark chapel type 0: owner 0: 7.67  owner 2: 7.00  spread=8.7%
+landmark chapel type 2: owner 0: 3.53  owner 2: 3.38  spread=4.2%
+landmark chapel type 5: owner 0: 4.79  owner 2: 4.58  spread=4.3%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=411 forest+hill=71 water+marsh+building=4 road=76 building=4 bridge=4
+territory owner 2: tiles=587 forest+hill=97 water+marsh+building=14 road=103 building=14 bridge=0
+territory contested: 0
+WARN centre spread type 2: 47.4% > 5%
+WARN centre spread type 5: 50.0% > 5%
+hard failures: 0
+
+
+# 3.0) --drop-owner 0
+== docs/maps/three_passes/layout.txt ==
+size 38x30  ground=MUD  players=2  name_key=map_three_passes
+tiles: ROAD=179  FIELD=576  FOREST=135  HILL=33  MARSH=29  WATER=113  BUILDING=18  RUBBLE=53  BRIDGE=4
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 1      to 2
+from 1                -     11.67
+from 2            11.67         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 1      to 2
+from 1                -      5.59
+from 2             5.59         -
+base-to-base type 5 (TANK, ap 48):
+                  to 1      to 2
+from 1                -      7.50
+from 2             7.50         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 1      to 2
+from 1                -     18.08
+from 2            17.50         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 1      to 2
+from 1                -      7.89
+from 2             7.89         -
+centre: axis=2:rows, 5:rows cells=76
+  type 2: owner 1: 1.47  owner 2: 2.79  spread=47.4%
+  type 5: owner 1: 1.88  owner 2: 3.75  spread=50.0%
+landmark chapel type 0: owner 1: 7.33  owner 2: 7.00  spread=4.5%
+landmark chapel type 2: owner 1: 3.38  owner 2: 3.38  spread=0.0%
+landmark chapel type 5: owner 1: 4.58  owner 2: 4.58  spread=0.0%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 1: tiles=467 forest+hill=111 water+marsh+building=4 road=81 building=4 bridge=0
+territory owner 2: tiles=520 forest+hill=56 water+marsh+building=12 road=95 building=12 bridge=4
+territory contested: 11
+WARN centre spread type 2: 47.4% > 5%
+WARN centre spread type 5: 50.0% > 5%
+hard failures: 0
+
+
+# 4) ДОДАТОК: парні орієнтири (layout_pairs.txt). WARN тут очікувані: кожен орієнтир належить одній парі або одному сидінню.
+# 4.2) layout_pairs.txt --drop-owner 2
+== docs/maps/three_passes/layout_pairs.txt ==
+size 38x30  ground=MUD  players=2  name_key=map_three_passes
+landmark dam type 0: owner 0: 3.33  owner 1: 7.67  spread=56.5%
+landmark dam type 2: owner 0: 1.76  owner 1: 3.68  spread=52.0%
+landmark dam type 5: owner 0: 2.29  owner 1: 5.00  spread=54.2%
+landmark s_bridge type 0: owner 0: 4.67  owner 1: 13.00  spread=64.1%
+landmark s_bridge type 2: owner 0: 1.47  owner 1: 6.03  spread=75.6%
+landmark s_bridge type 5: owner 0: 1.88  owner 1: 8.33  spread=77.5%
+landmark e_bridge type 0: owner 0: 5.00  owner 1: 9.33  spread=46.4%
+landmark e_bridge type 2: owner 0: 2.21  owner 1: 4.41  spread=50.0%
+landmark e_bridge type 5: owner 0: 2.92  owner 1: 6.04  spread=51.7%
+landmark nw_mouth type 0: owner 0: 5.33  owner 1: 9.00  spread=40.7%
+landmark nw_mouth type 2: owner 0: 2.35  owner 1: 4.26  spread=44.8%
+landmark nw_mouth type 5: owner 0: 3.12  owner 1: 5.83  spread=46.4%
+landmark ne_mouth type 0: owner 0: 10.67  owner 1: 3.67  spread=65.6%
+landmark ne_mouth type 2: owner 0: 5.29  owner 1: 1.62  spread=69.4%
+landmark ne_mouth type 5: owner 0: 7.29  owner 1: 2.08  spread=71.4%
+landmark s_mouth type 0: owner 0: 8.67  owner 1: 11.00  spread=21.2%
+landmark s_mouth type 2: owner 0: 4.56  owner 1: 4.85  spread=6.1%
+landmark s_mouth type 5: owner 0: 6.06  owner 1: 6.67  spread=9.1%
+landmark quarry type 0: owner 0: 11.33  owner 1: 3.67  spread=67.6%
+landmark quarry type 2: owner 0: 5.74  owner 1: 1.76  spread=69.2%
+landmark quarry type 5: owner 0: 7.73  owner 1: 2.15  spread=72.2%
+landmark north_mid type 0: owner 0: 5.67  owner 1: 5.33  spread=5.9%
+landmark north_mid type 2: owner 0: 2.79  owner 1: 2.65  spread=5.3%
+landmark north_mid type 5: owner 0: 3.75  owner 1: 3.54  spread=5.6%
+landmark west_mid type 0: owner 0: 8.00  owner 1: 14.33  spread=44.2%
+landmark west_mid type 2: owner 0: 2.94  owner 1: 7.50  spread=60.8%
+landmark west_mid type 5: owner 0: 3.96  owner 1: 10.02  spread=60.5%
+landmark east_mid type 0: owner 0: 14.33  owner 1: 6.67  spread=53.5%
+landmark east_mid type 2: owner 0: 7.43  owner 1: 2.94  spread=60.4%
+landmark east_mid type 5: owner 0: 9.83  owner 1: 3.96  spread=59.7%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+WARN landmark dam spread type 0: 56.5% > 10%
+WARN landmark dam spread type 2: 52.0% > 10%
+WARN landmark dam spread type 5: 54.2% > 10%
+WARN landmark s_bridge spread type 0: 64.1% > 10%
+WARN landmark s_bridge spread type 2: 75.6% > 10%
+WARN landmark s_bridge spread type 5: 77.5% > 10%
+WARN landmark e_bridge spread type 0: 46.4% > 10%
+WARN landmark e_bridge spread type 2: 50.0% > 10%
+WARN landmark e_bridge spread type 5: 51.7% > 10%
+WARN landmark nw_mouth spread type 0: 40.7% > 10%
+WARN landmark nw_mouth spread type 2: 44.8% > 10%
+WARN landmark nw_mouth spread type 5: 46.4% > 10%
+WARN landmark ne_mouth spread type 0: 65.6% > 10%
+WARN landmark ne_mouth spread type 2: 69.4% > 10%
+WARN landmark ne_mouth spread type 5: 71.4% > 10%
+WARN landmark s_mouth spread type 0: 21.2% > 10%
+WARN landmark quarry spread type 0: 67.6% > 10%
+WARN landmark quarry spread type 2: 69.2% > 10%
+WARN landmark quarry spread type 5: 72.2% > 10%
+WARN landmark west_mid spread type 0: 44.2% > 10%
+WARN landmark west_mid spread type 2: 60.8% > 10%
+WARN landmark west_mid spread type 5: 60.5% > 10%
+WARN landmark east_mid spread type 0: 53.5% > 10%
+WARN landmark east_mid spread type 2: 60.4% > 10%
+WARN landmark east_mid spread type 5: 59.7% > 10%
+hard failures: 0
+
+
+# 4.1) layout_pairs.txt --drop-owner 1
+== docs/maps/three_passes/layout_pairs.txt ==
+size 38x30  ground=MUD  players=2  name_key=map_three_passes
+landmark dam type 0: owner 0: 3.33  owner 2: 8.67  spread=61.5%
+landmark dam type 2: owner 0: 1.76  owner 2: 5.00  spread=64.7%
+landmark dam type 5: owner 0: 2.29  owner 2: 6.69  spread=65.7%
+landmark s_bridge type 0: owner 0: 4.67  owner 2: 8.67  spread=46.2%
+landmark s_bridge type 2: owner 0: 1.47  owner 2: 4.26  spread=65.5%
+landmark s_bridge type 5: owner 0: 1.88  owner 2: 5.83  spread=67.9%
+landmark e_bridge type 0: owner 0: 5.00  owner 2: 7.00  spread=28.6%
+landmark e_bridge type 2: owner 0: 2.21  owner 2: 4.26  spread=48.3%
+landmark e_bridge type 5: owner 0: 2.92  owner 2: 5.65  spread=48.3%
+landmark nw_mouth type 0: owner 0: 5.33  owner 2: 6.67  spread=20.0%
+landmark nw_mouth type 2: owner 0: 2.35  owner 2: 4.12  spread=42.9%
+landmark nw_mouth type 5: owner 0: 3.12  owner 2: 5.44  spread=42.5%
+landmark ne_mouth type 0: owner 0: 10.67  owner 2: 8.00  spread=25.0%
+landmark ne_mouth type 2: owner 0: 5.29  owner 2: 4.78  spread=9.7%
+landmark ne_mouth type 5: owner 0: 7.29  owner 2: 6.12  spread=16.0%
+landmark s_mouth type 0: owner 0: 8.67  owner 2: 3.33  spread=61.5%
+landmark s_mouth type 2: owner 0: 4.56  owner 2: 1.91  spread=58.1%
+landmark s_mouth type 5: owner 0: 6.06  owner 2: 2.50  spread=58.8%
+landmark quarry type 0: owner 0: 11.33  owner 2: 8.00  spread=29.4%
+landmark quarry type 2: owner 0: 5.74  owner 2: 4.49  spread=21.8%
+landmark quarry type 5: owner 0: 7.73  owner 2: 5.71  spread=26.1%
+landmark north_mid type 0: owner 0: 5.67  owner 2: 9.00  spread=37.0%
+landmark north_mid type 2: owner 0: 2.79  owner 2: 5.74  spread=51.3%
+landmark north_mid type 5: owner 0: 3.75  owner 2: 7.73  spread=51.5%
+landmark west_mid type 0: owner 0: 8.00  owner 2: 5.33  spread=33.3%
+landmark west_mid type 2: owner 0: 2.94  owner 2: 2.79  spread=5.0%
+landmark west_mid type 5: owner 0: 3.96  owner 2: 3.75  spread=5.3%
+landmark east_mid type 0: owner 0: 14.33  owner 2: 5.00  spread=65.1%
+landmark east_mid type 2: owner 0: 7.43  owner 2: 2.65  spread=64.4%
+landmark east_mid type 5: owner 0: 9.83  owner 2: 3.54  spread=64.0%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+WARN centre spread type 2: 47.4% > 5%
+WARN centre spread type 5: 50.0% > 5%
+WARN landmark dam spread type 0: 61.5% > 10%
+WARN landmark dam spread type 2: 64.7% > 10%
+WARN landmark dam spread type 5: 65.7% > 10%
+WARN landmark s_bridge spread type 0: 46.2% > 10%
+WARN landmark s_bridge spread type 2: 65.5% > 10%
+WARN landmark s_bridge spread type 5: 67.9% > 10%
+WARN landmark e_bridge spread type 0: 28.6% > 10%
+WARN landmark e_bridge spread type 2: 48.3% > 10%
+WARN landmark e_bridge spread type 5: 48.3% > 10%
+WARN landmark nw_mouth spread type 0: 20.0% > 10%
+WARN landmark nw_mouth spread type 2: 42.9% > 10%
+WARN landmark nw_mouth spread type 5: 42.5% > 10%
+WARN landmark ne_mouth spread type 0: 25.0% > 10%
+WARN landmark ne_mouth spread type 5: 16.0% > 10%
+WARN landmark s_mouth spread type 0: 61.5% > 10%
+WARN landmark s_mouth spread type 2: 58.1% > 10%
+WARN landmark s_mouth spread type 5: 58.8% > 10%
+WARN landmark quarry spread type 0: 29.4% > 10%
+WARN landmark quarry spread type 2: 21.8% > 10%
+WARN landmark quarry spread type 5: 26.1% > 10%
+WARN landmark north_mid spread type 0: 37.0% > 10%
+WARN landmark north_mid spread type 2: 51.3% > 10%
+WARN landmark north_mid spread type 5: 51.5% > 10%
+WARN landmark west_mid spread type 0: 33.3% > 10%
+WARN landmark east_mid spread type 0: 65.1% > 10%
+WARN landmark east_mid spread type 2: 64.4% > 10%
+WARN landmark east_mid spread type 5: 64.0% > 10%
+hard failures: 0
+
+
+# 4.0) layout_pairs.txt --drop-owner 0
+== docs/maps/three_passes/layout_pairs.txt ==
+size 38x30  ground=MUD  players=2  name_key=map_three_passes
+landmark dam type 0: owner 1: 7.67  owner 2: 8.67  spread=11.5%
+landmark dam type 2: owner 1: 3.68  owner 2: 5.00  spread=26.5%
+landmark dam type 5: owner 1: 5.00  owner 2: 6.69  spread=25.2%
+landmark s_bridge type 0: owner 1: 13.00  owner 2: 8.67  spread=33.3%
+landmark s_bridge type 2: owner 1: 6.03  owner 2: 4.26  spread=29.3%
+landmark s_bridge type 5: owner 1: 8.33  owner 2: 5.83  spread=30.0%
+landmark e_bridge type 0: owner 1: 9.33  owner 2: 7.00  spread=25.0%
+landmark e_bridge type 2: owner 1: 4.41  owner 2: 4.26  spread=3.3%
+landmark e_bridge type 5: owner 1: 6.04  owner 2: 5.65  spread=6.6%
+landmark nw_mouth type 0: owner 1: 9.00  owner 2: 6.67  spread=25.9%
+landmark nw_mouth type 2: owner 1: 4.26  owner 2: 4.12  spread=3.4%
+landmark nw_mouth type 5: owner 1: 5.83  owner 2: 5.44  spread=6.8%
+landmark ne_mouth type 0: owner 1: 3.67  owner 2: 8.00  spread=54.2%
+landmark ne_mouth type 2: owner 1: 1.62  owner 2: 4.78  spread=66.2%
+landmark ne_mouth type 5: owner 1: 2.08  owner 2: 6.12  spread=66.0%
+landmark s_mouth type 0: owner 1: 11.00  owner 2: 3.33  spread=69.7%
+landmark s_mouth type 2: owner 1: 4.85  owner 2: 1.91  spread=60.6%
+landmark s_mouth type 5: owner 1: 6.67  owner 2: 2.50  spread=62.5%
+landmark quarry type 0: owner 1: 3.67  owner 2: 8.00  spread=54.2%
+landmark quarry type 2: owner 1: 1.76  owner 2: 4.49  spread=60.7%
+landmark quarry type 5: owner 1: 2.15  owner 2: 5.71  spread=62.4%
+landmark north_mid type 0: owner 1: 5.33  owner 2: 9.00  spread=40.7%
+landmark north_mid type 2: owner 1: 2.65  owner 2: 5.74  spread=53.8%
+landmark north_mid type 5: owner 1: 3.54  owner 2: 7.73  spread=54.2%
+landmark west_mid type 0: owner 1: 14.33  owner 2: 5.33  spread=62.8%
+landmark west_mid type 2: owner 1: 7.50  owner 2: 2.79  spread=62.7%
+landmark west_mid type 5: owner 1: 10.02  owner 2: 3.75  spread=62.6%
+landmark east_mid type 0: owner 1: 6.67  owner 2: 5.00  spread=25.0%
+landmark east_mid type 2: owner 1: 2.94  owner 2: 2.65  spread=10.0%
+landmark east_mid type 5: owner 1: 3.96  owner 2: 3.54  spread=10.5%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+WARN centre spread type 2: 47.4% > 5%
+WARN centre spread type 5: 50.0% > 5%
+WARN landmark dam spread type 0: 11.5% > 10%
+WARN landmark dam spread type 2: 26.5% > 10%
+WARN landmark dam spread type 5: 25.2% > 10%
+WARN landmark s_bridge spread type 0: 33.3% > 10%
+WARN landmark s_bridge spread type 2: 29.3% > 10%
+WARN landmark s_bridge spread type 5: 30.0% > 10%
+WARN landmark e_bridge spread type 0: 25.0% > 10%
+WARN landmark nw_mouth spread type 0: 25.9% > 10%
+WARN landmark ne_mouth spread type 0: 54.2% > 10%
+WARN landmark ne_mouth spread type 2: 66.2% > 10%
+WARN landmark ne_mouth spread type 5: 66.0% > 10%
+WARN landmark s_mouth spread type 0: 69.7% > 10%
+WARN landmark s_mouth spread type 2: 60.6% > 10%
+WARN landmark s_mouth spread type 5: 62.5% > 10%
+WARN landmark quarry spread type 0: 54.2% > 10%
+WARN landmark quarry spread type 2: 60.7% > 10%
+WARN landmark quarry spread type 5: 62.4% > 10%
+WARN landmark north_mid spread type 0: 40.7% > 10%
+WARN landmark north_mid spread type 2: 53.8% > 10%
+WARN landmark north_mid spread type 5: 54.2% > 10%
+WARN landmark west_mid spread type 0: 62.8% > 10%
+WARN landmark west_mid spread type 2: 62.7% > 10%
+WARN landmark west_mid spread type 5: 62.6% > 10%
+WARN landmark east_mid spread type 0: 25.0% > 10%
+WARN landmark east_mid spread type 2: 10.0% > 10%
+WARN landmark east_mid spread type 5: 10.5% > 10%
+hard failures: 0
+
+
+# 5) ДОДАТОК: обидва мости підірвано (layout_nobridges.txt) — перевірка «не замкнути».
+# WARN тут очікувані: без мостів сидіння 0 виходить лише греблею, тож його темп росте. Важливе — reachability ok.
+== docs/maps/three_passes/layout_nobridges.txt ==
+size 38x30  ground=MUD  players=3  name_key=map_three_passes
+tiles: ROAD=179  FIELD=576  FOREST=135  HILL=33  MARSH=29  WATER=113  BUILDING=18  RUBBLE=53  BRIDGE_DESTROYED=4
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1      to 2
+from 0                -     11.00     12.00
+from 1            11.00         -     11.67
+from 2            12.00     11.67         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1      to 2
+from 0                -      5.44      6.76
+from 1             5.44         -      5.59
+from 2             6.76      5.59         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1      to 2
+from 0                -      7.29      8.98
+from 1             7.29         -      7.50
+from 2             8.98      7.50         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1      to 2
+from 0                -     17.92     21.38
+from 1            17.92         -     18.08
+from 2            20.79     17.50         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1      to 2
+from 0                -      7.70      9.47
+from 1             7.70         -      7.89
+from 2             9.47      7.89         -
+centre: axis=2:centroid, 5:centroid cells=5
+  type 2: owner 0: 3.82  owner 1: 3.38  owner 2: 3.38  spread=11.5%
+  type 5: owner 0: 5.21  owner 1: 4.58  owner 2: 4.58  spread=12.0%
+landmark chapel type 0: owner 0: 7.67  owner 1: 7.33  owner 2: 7.00  spread=8.7%
+landmark chapel type 2: owner 0: 3.82  owner 1: 3.38  owner 2: 3.38  spread=11.5%
+landmark chapel type 5: owner 0: 5.21  owner 1: 4.58  owner 2: 4.58  spread=12.0%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=203 forest+hill=30 water+marsh+building=1 road=44 building=1 bridge=0
+territory owner 1: tiles=338 forest+hill=93 water+marsh+building=4 road=54 building=4 bridge=0
+territory owner 2: tiles=446 forest+hill=45 water+marsh+building=11 road=79 building=11 bridge=0
+territory contested: 7
+WARN centre spread type 2: 11.5% > 5%
+WARN centre spread type 5: 12.0% > 5%
+WARN landmark chapel spread type 2: 11.5% > 10%
+WARN landmark chapel spread type 5: 12.0% > 10%
+WARN base-to-base type 2: owner mean pace spread 10.7% > 5%
+WARN base-to-base type 5: owner mean pace spread 10.2% > 5%
+WARN base-to-base type 9: owner mean pace spread 8.4% > 5%
+WARN base-to-base type 11: owner mean pace spread 10.2% > 5%
+hard failures: 0
+
+
+# 6) ДОДАТОК: turns.py — покрокові числа (хід прибуття, AP на постріл, розріз, обстріл).
+#    Це НЕ вивід валідатора; модель вартостей та сама (map_check.cost_grid).
+# turns.py — покрокові перевірки (НЕ вивід валідатора)
+# формат: T<хід прибуття>/<AP, що лишилося>, '*' = у той самий хід може стріляти/діяти
+
+== сідловина (19, 13) ==
+type 0: seat 0 T8/ 0   seat 1 T8/10*  seat 2 T7/10*
+type 1: seat 0 T9/ 0   seat 1 T9/10*  seat 2 T8/10*
+type 2: seat 0 T4/ 8   seat 1 T4/18*  seat 2 T4/18*
+type 5: seat 0 T6/18   seat 1 T6/28*  seat 2 T6/28*
+type 9: seat 0 T14/14*  seat 1 T13/ 4   seat 2 T12/ 4 
+
+== каплиця (19,12), піхота ==
+type 0: seat 0 T8/10*  seat 1 T8/20*  seat 2 T7/ 0 
+type 1: seat 0 T9/10*  seat 1 T9/20*  seat 2 T8/ 0 
+
+== найближча хата сідловини (піхота), хати: [(17, 12), (19, 12), (21, 12), (20, 14), (21, 14)] ==
+type 0: seat 0 21 тайлів до (17, 12) T7/ 0   seat 1 20 тайлів до (21, 12) T7/10*  seat 2 19 тайлів до (17, 12) T7/20*
+type 1: seat 0 24 тайлів до (17, 12) T8/ 0   seat 1 23 тайлів до (21, 12) T8/10*  seat 2 22 тайлів до (17, 12) T8/20*
+
+== інженер: хід дії (30 AP) біля клітинки ==
+s_bridge  (4, 14): seat 0 T3  seat 1 T9  seat 2 T7
+e_bridge  (11, 11): seat 0 T4  seat 1 T7  seat 2 T7
+dam       (11, 6): seat 0 T3  seat 1 T6  seat 2 T8
+nw_foot   (13, 11): seat 0 T4  seat 1 T7  seat 2 T6
+ne_foot   (29, 11): seat 0 T8  seat 1 T3  seat 2 T7
+s_foot    (15, 19): seat 0 T7  seat 1 T7  seat 2 T3
+saddle    (19, 13): seat 0 T6  seat 1 T5  seat 2 T5
+
+== середини долин (авто / танк) ==
+north_mid (19, 6): seat 0 T4/58* | T5/28*   seat 1 T3/ 8  | T5/38*   seat 2 T7/38* | T10/38*
+west_mid  (7, 21): seat 0 T4/48* | T5/18    seat 1 T9/38* | T12/18    seat 2 T4/58* | T5/28*
+east_mid  (30, 21): seat 0 T9/38* | T12/18    seat 1 T4/48* | T5/18    seat 2 T3/ 8  | T5/38*
+
+== обстріл сідловини з-поза масиву ==
+# предикат: клітинка, куди гармата (r²=25) чи танк (r²=16) заїжджає без лісу, і вона або поза
+# масивом x 13..28, y 7..19, або в ньому — поле; дороги й руїни перевалів (разом із гирлами)
+# не рахуються: з них стріляє той, хто вже штурмує перевал (див. наступний розділ)
+клітинок у дальності: 0 []
+
+== перший хід, коли гармата / танк стріляє по хаті чи перехрестю (зі своїх перевалів) ==
+type 9: seat 0 T10 з (13, 11) по (17, 12)  seat 1 T10 з (25, 11) по (21, 12)  seat 2 T9 з (16, 17) по (20, 14)
+type 5: seat 0 T5 з (14, 11) по (17, 12)  seat 1 T5 з (24, 11) по (21, 12)  seat 2 T5 з (17, 16) по (17, 12)
+
+== розріз: одна заблокована клітинка в масиві (остов, відома міна), авто до сідловини ==
+# +N = на скільки ходів пізніше авто зможе стріляти з (19,13); показано клітинки з +2 і більше
+seat 0: без блоку T4/ 8 ; найгірше +0; клітинки +2 і більше: -
+seat 1: без блоку T4/18*; найгірше +2; клітинки +2 і більше: (20, 13)+2 (21, 13)+2 (22, 13)+2 (23, 13)+2
+seat 2: без блоку T4/18*; найгірше +0; клітинки +2 і більше: -
+
+== переправи сидіння 0: скільки накриває одна гармата (r²=25) ==
+найбільше переправ з однієї клітинки: 2 (напр. (11, 6)) з 3
+
+== кишеня 0: які її клітинки дістає чужа гармата (r²=25) з-за води ==
+накрито 55 з 156 клітинок кишені; спавни сидіння 0 під обстрілом: жоден
+
+== дрон (r²=25) з хат сідловини на виходи перевалів ==
+(17, 12): nw_inner, s_inner, nw_mouth
+(19, 12): nw_inner, ne_inner, s_inner
+(21, 12): ne_inner, s_inner
+(20, 14): nw_inner, ne_inner, s_inner
+(21, 14): ne_inner, s_inner

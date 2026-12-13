@@ -1,0 +1,208 @@
+# python3 docs/maps/map_check.py docs/maps/lagoon/layout.txt
+== docs/maps/lagoon/layout.txt ==
+size 38x28  ground=DRY  players=2  name_key=map_lagoon
+tiles: ROAD=149  FIELD=455  FOREST=109  HILL=27  MARSH=92  WATER=184  BUILDING=25  RUBBLE=16  BRIDGE=4  BRIDGE_DESTROYED=3
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1
+from 0                -     13.00
+from 1            13.00         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1
+from 0                -      5.44
+from 1             5.44         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1
+from 0                -      7.71
+from 1             7.71         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1
+from 0                -     15.83
+from 1            15.83         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1
+from 0                -      7.30
+from 1             7.30         -
+centre: axis=2:columns, 5:columns cells=56
+  type 2: owner 0: 2.06  owner 1: 2.06  spread=0.0%
+  type 5: owner 0: 3.12  owner 1: 3.12  spread=0.0%
+landmark causeway type 0: owner 0: 5.00  owner 1: 8.00  spread=37.5%
+landmark causeway type 2: owner 0: 2.06  owner 1: 3.38  spread=39.1%
+landmark causeway type 5: owner 0: 3.12  owner 1: 4.58  spread=31.8%
+landmark mid_bridge type 0: owner 0: -  owner 1: -  spread=-%
+landmark mid_bridge type 2: owner 0: -  owner 1: -  spread=-%
+landmark mid_bridge type 5: owner 0: -  owner 1: -  spread=-%
+landmark resort type 0: owner 0: 8.67  owner 1: 5.67  spread=34.6%
+landmark resort type 2: owner 0: 3.68  owner 1: 2.35  spread=36.0%
+landmark resort type 5: owner 0: 5.00  owner 1: 3.54  spread=29.2%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=367 forest+hill=70 water+marsh+building=13 road=71 building=13 bridge=4
+territory owner 1: tiles=418 forest+hill=66 water+marsh+building=12 road=78 building=12 bridge=0
+territory contested: 0
+WARN landmark causeway spread type 0: 37.5% > 10%
+WARN landmark causeway spread type 2: 39.1% > 10%
+WARN landmark causeway spread type 5: 31.8% > 10%
+WARN landmark resort spread type 0: 34.6% > 10%
+WARN landmark resort spread type 2: 36.0% > 10%
+WARN landmark resort spread type 5: 29.2% > 10%
+hard failures: 0
+
+
+# Варіант: середній міст відремонтовано (gen.py -> variant_mid_repaired.txt)
+== docs/maps/lagoon/variant_mid_repaired.txt ==
+size 38x28  ground=DRY  players=2  name_key=map_lagoon
+tiles: ROAD=149  FIELD=455  FOREST=109  HILL=27  MARSH=92  WATER=184  BUILDING=25  RUBBLE=16  BRIDGE=7
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1
+from 0                -     10.33
+from 1            10.33         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1
+from 0                -      4.26
+from 1             4.26         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1
+from 0                -      5.62
+from 1             5.62         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1
+from 0                -     10.00
+from 1            10.00         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1
+from 0                -      6.12
+from 1             6.12         -
+centre: axis=2:columns, 5:columns cells=56
+  type 2: owner 0: 2.06  owner 1: 2.06  spread=0.0%
+  type 5: owner 0: 2.71  owner 1: 2.71  spread=0.0%
+landmark causeway type 0: owner 0: 5.00  owner 1: 8.00  spread=37.5%
+landmark causeway type 2: owner 0: 2.06  owner 1: 3.38  spread=39.1%
+landmark causeway type 5: owner 0: 3.12  owner 1: 4.58  spread=31.8%
+landmark mid_bridge type 0: owner 0: 5.33  owner 1: 5.00  spread=6.2%
+landmark mid_bridge type 2: owner 0: 2.21  owner 1: 2.06  spread=6.7%
+landmark mid_bridge type 5: owner 0: 2.92  owner 1: 2.71  spread=7.1%
+landmark resort type 0: owner 0: 8.67  owner 1: 5.67  spread=34.6%
+landmark resort type 2: owner 0: 3.68  owner 1: 2.35  spread=36.0%
+landmark resort type 5: owner 0: 5.00  owner 1: 3.54  spread=29.2%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=368 forest+hill=70 water+marsh+building=13 road=71 building=13 bridge=5
+territory owner 1: tiles=420 forest+hill=66 water+marsh+building=12 road=78 building=12 bridge=2
+territory contested: 0
+WARN landmark causeway spread type 0: 37.5% > 10%
+WARN landmark causeway spread type 2: 39.1% > 10%
+WARN landmark causeway spread type 5: 31.8% > 10%
+WARN landmark resort spread type 0: 34.6% > 10%
+WARN landmark resort spread type 2: 36.0% > 10%
+WARN landmark resort spread type 5: 29.2% > 10%
+hard failures: 0
+
+
+# Варіант: усі мости підірвано (gen.py -> variant_all_blown.txt)
+== docs/maps/lagoon/variant_all_blown.txt ==
+size 38x28  ground=DRY  players=2  name_key=map_lagoon
+tiles: ROAD=149  FIELD=455  FOREST=109  HILL=27  MARSH=92  WATER=184  BUILDING=25  RUBBLE=16  BRIDGE_DESTROYED=7
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1
+from 0                -     14.33
+from 1            14.33         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1
+from 0                -      6.03
+from 1             6.03         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1
+from 0                -      8.54
+from 1             8.54         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1
+from 0                -     16.67
+from 1            16.67         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1
+from 0                -      8.09
+from 1             8.09         -
+centre: axis=2:columns, 5:columns cells=56
+  type 2: owner 0: 3.82  owner 1: 2.06  spread=46.2%
+  type 5: owner 0: 5.21  owner 1: 3.12  spread=40.0%
+landmark causeway type 0: owner 0: -  owner 1: -  spread=-%
+landmark causeway type 2: owner 0: -  owner 1: -  spread=-%
+landmark causeway type 5: owner 0: -  owner 1: -  spread=-%
+landmark mid_bridge type 0: owner 0: -  owner 1: -  spread=-%
+landmark mid_bridge type 2: owner 0: -  owner 1: -  spread=-%
+landmark mid_bridge type 5: owner 0: -  owner 1: -  spread=-%
+landmark resort type 0: owner 0: 8.67  owner 1: 5.67  spread=34.6%
+landmark resort type 2: owner 0: 3.68  owner 1: 2.35  spread=36.0%
+landmark resort type 5: owner 0: 5.00  owner 1: 3.54  spread=29.2%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=362 forest+hill=70 water+marsh+building=13 road=70 building=13 bridge=0
+territory owner 1: tiles=419 forest+hill=66 water+marsh+building=12 road=79 building=12 bridge=0
+territory contested: 0
+WARN centre spread type 2: 46.2% > 5%
+WARN centre spread type 5: 40.0% > 5%
+WARN landmark resort spread type 0: 34.6% > 10%
+WARN landmark resort spread type 2: 36.0% > 10%
+WARN landmark resort spread type 5: 29.2% > 10%
+hard failures: 0
+
+
+# Варіант для вимірів: краї брам між чеками (gen.py -> variant_gates.txt); WARN тут від точок, що навмисно «свої» для однієї сторони
+== docs/maps/lagoon/variant_gates.txt ==
+size 38x28  ground=DRY  players=2  name_key=map_lagoon
+tiles: ROAD=149  FIELD=455  FOREST=109  HILL=27  MARSH=92  WATER=184  BUILDING=25  RUBBLE=16  BRIDGE=4  BRIDGE_DESTROYED=3
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1
+from 0                -     13.00
+from 1            13.00         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1
+from 0                -      5.44
+from 1             5.44         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1
+from 0                -      7.71
+from 1             7.71         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1
+from 0                -     15.83
+from 1            15.83         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1
+from 0                -      7.30
+from 1             7.30         -
+centre: axis=2:columns, 5:columns cells=56
+  type 2: owner 0: 2.06  owner 1: 2.06  spread=0.0%
+  type 5: owner 0: 3.12  owner 1: 3.12  spread=0.0%
+landmark w_gate_west type 0: owner 0: 6.00  owner 1: 8.33  spread=28.0%
+landmark w_gate_west type 2: owner 0: 2.50  owner 1: 3.53  spread=29.2%
+landmark w_gate_west type 5: owner 0: 3.33  owner 1: 5.21  spread=36.0%
+landmark w_gate_east type 0: owner 0: 7.33  owner 1: 7.00  spread=4.5%
+landmark w_gate_east type 2: owner 0: 3.09  owner 1: 2.94  spread=4.8%
+landmark w_gate_east type 5: owner 0: 4.17  owner 1: 4.38  spread=4.8%
+landmark e_gate_west type 0: owner 0: 10.00  owner 1: 4.33  spread=56.7%
+landmark e_gate_west type 2: owner 0: 4.26  owner 1: 1.76  spread=58.6%
+landmark e_gate_west type 5: owner 0: 5.83  owner 1: 2.71  spread=53.6%
+landmark e_gate_east type 0: owner 0: 11.67  owner 1: 2.67  spread=77.1%
+landmark e_gate_east type 2: owner 0: 5.00  owner 1: 1.03  spread=79.4%
+landmark e_gate_east type 5: owner 0: 6.88  owner 1: 1.67  spread=75.8%
+spawn safety: ok
+reachability: ok
+bridges: 2 group(s), all ok
+territory owner 0: tiles=367 forest+hill=70 water+marsh+building=13 road=71 building=13 bridge=4
+territory owner 1: tiles=418 forest+hill=66 water+marsh+building=12 road=78 building=12 bridge=0
+territory contested: 0
+WARN landmark w_gate_west spread type 0: 28.0% > 10%
+WARN landmark w_gate_west spread type 2: 29.2% > 10%
+WARN landmark w_gate_west spread type 5: 36.0% > 10%
+WARN landmark e_gate_west spread type 0: 56.7% > 10%
+WARN landmark e_gate_west spread type 2: 58.6% > 10%
+WARN landmark e_gate_west spread type 5: 53.6% > 10%
+WARN landmark e_gate_east spread type 0: 77.1% > 10%
+WARN landmark e_gate_east spread type 2: 79.4% > 10%
+WARN landmark e_gate_east spread type 5: 75.8% > 10%
+hard failures: 0
+
