@@ -118,7 +118,12 @@ def build_fire(g_cls, tex):
     pc = g.node(unreal.MaterialExpressionParticleColor, -1200)
     rgb = g.mul(g.mask(s, r=True, g=True, b=True), g.mask(pc, r=True, g=True, b=True))
     g.out(g.mul(rgb, g.scalar("Emissive", 900.0, "Fire")), "MP_EMISSIVE_COLOR")
-    g.out(g.mul(g.mask(s, alpha=True, src_output="A"), g.mask(pc, alpha=True, src_output="A")), "MP_OPACITY")
+    # Soft particles: the flame cards stood on the hull with straight horizontal cut lines
+    # where they went into it.
+    df = g.node(unreal.MaterialExpressionDepthFade, -600)
+    uu.set_props(df, {"fade_distance_default": 35.0}, log, "DepthFade")
+    g.link(g.mul(g.mask(s, alpha=True, src_output="A"), g.mask(pc, alpha=True, src_output="A")), df, ["InOpacity", "Opacity"])
+    g.out(df, "MP_OPACITY")
     _compile(mat)
     return mat
 
@@ -193,7 +198,7 @@ def build_smoke(g_cls, tile):
     # The tile's own shading is the billow relief: spread it (shade^3) or the overlap of many
     # rotated puffs averages it into a soft grey blur.
     lit = g.mul(g.add(g.mul(g.pow(shade, 3.0), 1.5), 0.12), g.mask(pc, g=True))
-    g.out(g.mul(g.vector("Tint", (0.3, 0.29, 0.28), "Smoke"), lit), "MP_BASE_COLOR")
+    g.out(g.mul(g.vector("Tint", (0.25, 0.245, 0.24), "Smoke"), lit), "MP_BASE_COLOR")
     g.out(g.const(1.0), "MP_ROUGHNESS")
     g.out(g.const(0.0), "MP_SPECULAR")
     # Fire glow from below on the youngest puffs (the plume is born in the flames).
@@ -223,8 +228,9 @@ def build_spark(g_cls):
     g.link(g.node(unreal.MaterialExpressionConstant2Vector, -1400, r=0.5, g=0.5), d, "B")
     dot = g.sat(g.sub(1.0, g.mul(d, 2.0)))
     dot = g.mul(dot, dot)
+    # 300 bloomed every ember into a 0.35 m cream blob; 70 keeps them small and orange.
     g.out(g.mul(g.mul(g.mask(pc, r=True, g=True, b=True), g.mul(dot, g.mask(pc, alpha=True, src_output="A"))),
-                g.scalar("Emissive", 300.0, "Spark")), "MP_EMISSIVE_COLOR")
+                g.scalar("Emissive", 70.0, "Spark")), "MP_EMISSIVE_COLOR")
     _compile(mat)
     return mat
 

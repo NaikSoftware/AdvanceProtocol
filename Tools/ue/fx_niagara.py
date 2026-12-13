@@ -295,7 +295,7 @@ def build_wreck():
     s.set_params(g, "ParticleUpdateScript", {
         "SpriteSize": "float2(1.0f, 2.0f) * %s * (1.0f - 0.55f * %s)" % (gw, t),
         "SubImageIndex": gframe,
-        "Color": "float4(1.0f, 1.0f, 1.0f, saturate(Particles.Age / 0.12f) * pow(saturate(1.0f - %s), 1.5f))" % t,
+        "Color": "float4(1.0f, 1.0f, 1.0f, 0.8f * saturate(Particles.Age / 0.25f) * pow(saturate(1.0f - %s), 1.5f))" % t,
     })
     s.renderer(g, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, SubImageSize={"x": 16, "y": 4},
                bCastShadows=False, SortMode="ViewDepth")
@@ -309,11 +309,13 @@ def build_wreck():
         "Position": pos + " + float3((rand(1.0f)-0.5f)*90.0f, (rand(1.0f)-0.5f)*90.0f, 60.0f + rand(100.0f))",
         "Velocity": "float3(%.1ff, %.1ff, 0.0f) * 0.35f + float3((rand(1.0f)-0.5f)*160.0f, (rand(1.0f)-0.5f)*160.0f,"
                     " 260.0f + rand(220.0f))" % (wx, wy),
-        "SpriteSize": "float2(4.0f, 14.0f) * (0.7f + 0.6f * rand(1.0f))",
+        # 2-3 cm embers; the velocity-aligned sprite streaks them to ~8-12 cm.
+        "SpriteSize": "float2(2.5f, 10.0f) * (0.7f + 0.6f * rand(1.0f))",
     })
     s.forces(k, curl=(450.0, 0.9), drag=0.8, force=(0.0, 0.0, -60.0))
     s.set_params(k, "ParticleUpdateScript", {
-        "Color": "float4(1.0f, 0.42f, 0.12f, pow(saturate(1.0f - %s), 1.3f))" % t,
+        # Blackbody cooling: yellow-white -> orange -> dull red as the ember flies.
+        "Color": "float4(1.0f, lerp(0.55f, 0.12f, %s), lerp(0.18f, 0.02f, %s), pow(saturate(1.0f - %s), 1.3f))" % (t, t, t),
     })
     s.renderer(k, Material={"refPath": "/Game/FX/M_WreckSpark.M_WreckSpark"}, Alignment="VelocityAligned",
                bCastShadows=False)
@@ -325,7 +327,7 @@ def build_wreck():
     # puffs fray (erosion) and fade over the upper part of their life so the top thins to wisps.
     m = s.emitter("Smoke")
     s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=8.0)
-    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=9.0, Lifetime_Max=13.0)
+    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=7.5, Lifetime_Max=10.5)
     pos, _ = _anchor_expr(anchors, SD)
     s.set_params(m, "ParticleSpawnScript", {
         "Position": pos + " + float3((rand(1.0f)-0.5f)*100.0f, (rand(1.0f)-0.5f)*100.0f, 120.0f + rand(80.0f))",
@@ -342,9 +344,13 @@ def build_wreck():
         "SpriteSize": "float2(1.0f, 1.0f) * %s" % w,
         "SpriteRotation": "%s * 360.0f + (%s - 0.5f) * 30.0f * Particles.Age" % (SD, SD2),
         # R seed, G brightness, B erosion, A opacity (M_WreckSmoke reads them as such).
-        "Color": "float4(%s, 0.22f + 0.33f * %s, 0.1f + 0.55f * pow(%s, 1.1f),"
-                 " 0.55f * (0.8f + 0.4f * %s) * %s * (1.0f - %s))"
-                 % (SD, _ss(0.0, 0.5, t), t, SD2, _ss(0.0, 0.012, t), _ss(0.25, 1.0, t)),
+        # Burning fuel and rubber: a near-black column (target L* 10-25) that only greys a
+        # little where it thins aloft. At 0.22-0.55 it read as white steam from z12, brighter
+        # than the meadow; the tail now fades out over the middle of the life instead of the
+        # last three quarters, so no detached pale puffs drift off over the yards.
+        "Color": "float4(%s, 0.07f + 0.23f * %s, 0.1f + 0.55f * pow(%s, 1.1f),"
+                 " 0.6f * (0.8f + 0.4f * %s) * %s * (1.0f - %s))"
+                 % (SD, _ss(0.1, 0.8, t), t, SD2, _ss(0.0, 0.012, t), _ss(0.2, 0.85, t)),
     })
     s.renderer(m, Material={"refPath": "/Game/FX/M_WreckSmoke.M_WreckSmoke"},
                bCastShadows=False, SortMode="ViewDepth")
