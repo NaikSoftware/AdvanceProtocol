@@ -9,7 +9,7 @@ a soft muddy transition over the shallows and a faint wet line at the shore.
 
 Depth comes from SceneDepthWithoutWater - PixelDepth (thickness along the view ray), not from
 the WaterInfo texture, so it follows the terrain exactly.
-Normal is in world XY only (two scrolling normal maps plus rain rings), so the ripples read the
+Normal is in world XY only (two flow-mapped normal maps plus rain rings), so the ripples read the
 same along the whole river; the ribbon's spline-mesh UVs made them fade downstream.
 """
 
@@ -19,6 +19,26 @@ import ue_util as uu
 import river_common as rc
 
 NAME = "M_RiverWaterBody"
+
+FLOW_HLSL = r"""
+// WP world XY cm, T s, V river velocity (cm/s, WaterInfo), K share of it the swell moves at.
+const float P = 6.0;
+float ph0 = frac(T / P);
+float ph1 = frac(T / P + 0.5);
+float w1 = abs(2.0 * ph0 - 1.0);          // layer 0 resets at ph0 = 0 where its weight is 0
+float2 v = V * K;
+float2 o0 = v * ph0 * P, o1 = v * ph1 * P + float2(173.0, 91.0);
+float2 a0 = Texture2DSample(NA, NASampler, (WP - o0) / 700.0).xy * 2.0 - 1.0;
+float2 a1 = Texture2DSample(NA, NASampler, (WP - o1) / 700.0).xy * 2.0 - 1.0;
+float2 b0 = Texture2DSample(NB, NBSampler, (WP - o0 * 1.15) / 470.0 + 0.37).xy * 2.0 - 1.0;
+float2 b1 = Texture2DSample(NB, NBSampler, (WP - o1 * 1.15) / 470.0 + 0.37).xy * 2.0 - 1.0;
+float2 n = lerp(a0 + b0, a1 + b1, w1) * S;
+return float3(n, 1.0);
+"""
+
+
+def wp_xy(g):
+    return g.mask(g.node(unreal.MaterialExpressionWorldPosition, -1800), r=True, g=True)
 MEL = unreal.MaterialEditingLibrary
 
 
@@ -32,58 +52,79 @@ def build(Graph, materials_mod, log):
                        "used_with_water": True}, log, NAME)
     g = Graph(mat)
 
+    # ---- height: lift every vertex onto the river's real surface
+    # The water zone draws a river as flat quadtree tiles, each at the highest water Z inside it
+    # (WaterQuadTree.cpp: BaseHeight = Bounds.Max.Z for rivers). The river falls ~0.9 m over
+    # 420 m, so neighbouring 24 m tiles stood at different heights and every tile border was a
+    # step: a 1-2 px dark line across the water, bank to bank. The plugin's own materials move
+    # the vertices onto the WaterInfo height (WaterHeightMappingVS); this does the same with
+    # WaterBodyData's "Water Z Height", clamped so a bad WaterInfo sample cannot fling a vertex.
+    wpos = g.node(unreal.MaterialExpressionWorldPosition, -2400)
+    wbd = g.node(unreal.MaterialExpressionMaterialFunctionCall, -2200)
+    wbd.set_material_function(unreal.load_asset("/Water/Materials/Functions/WaterBodyData"))
+    g.link(wpos, wbd, "Position")
+    dz = g.sub(g.mask(wbd, r=True, src_output="Water Z Height"), g.mask(wpos, b=True))
+    cl = g.node(unreal.MaterialExpressionClamp, -1900, min_default=-150.0, max_default=150.0)
+    g.link(dz, cl, "")
+    wpo = g.node(unreal.MaterialExpressionAppendVector, -1800)
+    g.link(g.node(unreal.MaterialExpressionConstant2Vector, -1900, r=0.0, g=0.0), wpo, "A")
+    g.link(cl, wpo, "B")
+    g.out(wpo, "MP_WORLD_POSITION_OFFSET")
+
     # ---- thickness of water under this pixel, and a 0..1 "shallow" weight
     sd = g.node(unreal.MaterialExpressionSceneDepthWithoutWater, -2000)
     pd = g.node(unreal.MaterialExpressionPixelDepth, -2000)
     depth = g.sat(g.div(g.sub(sd, pd), g.scalar("ShoreDepthCm", 110.0, "Shore")))   # 0 at shore, 1 deep
     shallow = g.sub(1.0, depth)
 
-    # ---- normal: world-space swell + rain rings (uniform along the river)
-    wp = g.mask(g.node(unreal.MaterialExpressionWorldPosition, -1800), r=True, g=True)
-    t = g.node(unreal.MaterialExpressionTime, -1800)
-    uva = g.add(g.div(wp, 700.0), g.mul(t, g.node(unreal.MaterialExpressionConstant2Vector, -1600, r=0.021, g=-0.013)))
-    uvb = g.add(g.div(wp, 470.0), g.mul(t, g.node(unreal.MaterialExpressionConstant2Vector, -1600, r=-0.017, g=0.024)))
-    na = g.tex("SwellA", "/Game/FX/Textures/T_water_normal_a", "normal", uv=uva)
-    nb = g.tex("SwellB", "/Game/FX/Textures/T_water_normal_b", "normal", uv=uvb)
+    # ---- normal: the swell drifts downstream with the river's own velocity (WaterInfo), plus rain
+    # Two-phase flow mapping: each normal map is sampled twice, displaced along the flow by a
+    # phase that wraps every FlowPeriod s, the copies crossfaded so the wrap is never seen.
+    # A fixed scroll left the river looking frozen at real speed (mean frame diff 0.07 vs the
+    # meadow's 0.74); the velocity follows every bend, so the water visibly runs downstream.
+    flow = materials_mod.custom(g, "FlowSwell", FLOW_HLSL, "CMOT_FLOAT3", [
+        ("WP", wp_xy(g)), ("T", g.node(unreal.MaterialExpressionTime, -1800)),
+        ("V", (wbd, "Velocity")),
+        ("NA", materials_mod.tex_object(g, "SwellA", "/Game/FX/Textures/T_water_normal_a")),
+        ("NB", materials_mod.tex_object(g, "SwellB", "/Game/FX/Textures/T_water_normal_b")),
+        ("K", g.scalar("FlowScale", 0.35, "Water")), ("S", g.scalar("SwellStrength", 0.11, "Water"))], x=-600)
     comb = g.node(unreal.MaterialExpressionCustom, -200, description="SwellPlusRings",
                   output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3,
-                  code="return normalize(float3((A.xy + B.xy) * S + R.xy, 1.0));")
+                  code="return normalize(float3(F.xy + R.xy, 1.0));")
     ins = []
-    for n in ("A", "B", "R", "S"):
+    for n in ("F", "R"):
         ci = unreal.CustomInput()
         ci.set_editor_property("input_name", n)
         ins.append(ci)
     comb.set_editor_property("inputs", ins)
-    g.link(na, comb, "A")
-    g.link(nb, comb, "B")
-    g.link(materials_mod.ripple_normal(g, broad=0.0, rings=0.45), comb, "R")
-    g.link(g.scalar("SwellStrength", 0.09, "Water"), comb, "S")
+    g.link(flow, comb, "F")
+    g.link(materials_mod.ripple_normal(g, broad=0.0, rings=0.6), comb, "R")
     g.out(comb, "MP_NORMAL")
 
-    # ---- surface: the sky reflection is what makes Godot's river silver
+    # ---- surface
+    # Godot's water is a grey-green (z6: 78,80,73), never blue: the diffuse part carries an olive
+    # body, the sky reflection the silver. Over the shallows (the last ShoreDepthCm) the body
+    # turns to muddy olive and the reflection fades, so thin water shows a brown-olive band
+    # 1-3 m wide (Godot's near-bank 75,72,60) instead of a paper-cut edge.
     fade = g.mul(shallow, shallow)
-    # A faint wet line right at the waterline (3-15 cm of water): rougher and paler, broken up
-    # by noise so it is not a drawn outline.
     noise = g.node(unreal.MaterialExpressionNoise, -1200, scale=0.02, levels=2, output_min=0.0, output_max=1.0)
     # Noise samples absolute world position when its Position pin is left open.
     line = g.mul(g.sat(g.div(g.sub(shallow, 0.80), 0.12)), g.add(0.35, g.mul(noise, 0.65)))
-    g.out(g.lerp(g.vector("SurfaceColor", (0.05, 0.05, 0.048), "Water"),
-                 g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore"))),
+    body = g.lerp(g.vector("SurfaceColor", (0.052, 0.055, 0.045), "Water"),
+                  g.vector("ShallowColor", (0.085, 0.074, 0.050), "Shore"), g.mul(shallow, g.add(0.75, g.mul(noise, 0.25))))
+    g.out(g.lerp(body, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore"))),
           "MP_BASE_COLOR")
     g.out(g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line),
           "MP_ROUGHNESS")
-    # The sky reflection is what drew the hard paper-cut edge: full-strength silver right up to
-    # the waterline over a darker bank. Over the last ShoreDepthCm of water the reflection fades
-    # out (specular down, rougher), so thin water shows its muddy bed and melts into the bank.
-    g.out(g.lerp(g.scalar("Specular", 0.32, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade),
+    g.out(g.lerp(g.scalar("Specular", 0.2, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade),
           "MP_SPECULAR")
 
-    # ---- volume: grey-silver turbid water, browner (muddy) over the shallows
+    # ---- volume: grey-green turbid water, browner (muddy) over the shallows
     so = g.node(unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0)
-    scat = g.lerp(g.vector("Scattering", (0.18, 0.22, 0.19), "Water"),
+    scat = g.lerp(g.vector("Scattering", (0.20, 0.22, 0.16), "Water"),
                   g.vector("ShallowScattering", (0.13, 0.11, 0.07), "Shore"), g.mul(shallow, shallow))
     g.link(scat, so, "ScatteringCoefficients")
-    g.link(g.vector("Absorption", (0.30, 0.34, 0.42), "Water"), so, "AbsorptionCoefficients")
+    g.link(g.vector("Absorption", (0.30, 0.32, 0.46), "Water"), so, "AbsorptionCoefficients")
     g.link(g.scalar("PhaseG", 0.2, "Water"), so, "PhaseG")
     materials_mod.compile_or_raise(mat)
     return mat
@@ -94,3 +135,15 @@ def ensure(Graph, materials_mod, log, force=False):
     if not force and uu.eal().does_asset_exist(path):
         return unreal.load_asset(path)
     return build(Graph, materials_mod, log)
+
+
+if __name__ == "__main__":
+    # Standalone rebuild: python3 Tools/ue/run_in_editor.py river_water.py
+    import materials
+    log = uu.make_log("river_water")
+    materials.log = log
+    mat = build(materials.Graph, materials, log)
+    for a in uu.actor_sub().get_all_level_actors():
+        if isinstance(a, unreal.WaterBodyRiver):
+            a.get_water_body_component().set_water_material(mat)
+            log.info("water material set on %s" % a.get_actor_label())
