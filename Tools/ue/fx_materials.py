@@ -159,16 +159,19 @@ def import_smoke_tile():
 
 
 def build_smoke(g_cls, tile):
-    """Wreck smoke puff (brief 3a: L* 12-27, a* ~ 0). Lit translucent, volumetric non-directional:
+    """Wreck smoke puff (brief 3a: L* 12-27, a* ~ 0). Lit translucent, per-pixel forward lighting:
     the overcast sky shades the plume, the tile's own billows give each puff its relief.
 
     Particle colour is a parameter block, not a colour (NS_WreckFire, fx_niagara.build_wreck):
     R per-puff seed, G brightness (dark oily base -> grey aloft), B erosion (the puff frays into
     wisps as it ages), A opacity."""
+    # Per-pixel forward lighting, not the translucency lighting volume: the volume's cascades are
+    # placed by camera distance, and from the z12 camera the plume fell in a coarse cascade and lit
+    # up almost white while the same plume was dark grey at z6.
     mat = _mat("M_WreckSmoke", {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
                                 "shading_model": unreal.MaterialShadingModel.MSM_DEFAULT_LIT,
                                 "translucency_lighting_mode":
-                                    unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL,
+                                    unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
                                 "used_with_niagara_sprites": True, "two_sided": True})
     g = g_cls(mat)
     pc = g.node(unreal.MaterialExpressionParticleColor, -1600)
