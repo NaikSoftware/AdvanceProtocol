@@ -26,7 +26,7 @@ SOURCE_ASSETS_DIR = os.path.join(PROTO_DIR, "SourceAssets")
 GODOT_REPO = os.environ.get("RIVER_GODOT_REPO", "/home/naik/Dev/AdvanceProtocol")  # read-only
 COMPARE_DIR = os.environ.get("RIVER_COMPARE_DIR", "/home/naik/Dev/UE/compare")
 GODOT_FRAMES_JSON = os.path.join(COMPARE_DIR, "godot", "frames.json")
-UNREAL_SHOTS_DIR = os.path.join(COMPARE_DIR, "unreal")
+UNREAL_SHOTS_DIR = os.environ.get("RIVER_SHOTS_DIR") or os.path.join(COMPARE_DIR, "unreal")
 STATE_DIR = os.path.join(UE_TOOLS_DIR, "state")       # asset_map.json etc. (ours, not gen_river's)
 LOG_DIR = os.path.join(UE_TOOLS_DIR, "logs")
 
@@ -286,10 +286,10 @@ def texture_asset_name(entry_name, role):
 # tint: albedo multiplier, matched by eye against the Godot frames (the CC0 sets differ a lot in
 # brightness: withered_grass 172, Ground050 158, asphalt_04 134 mean sRGB vs sparse_grass 79).
 LAYER_TEXTURES = {
-    "Meadow":      {"tex": "withered_grass",    "porosity": 0.6, "puddle": 0.25, "tint": 0.28, "tile_m": 5.3},  # sparse_grass read orange next to Godot's muted olive,
-    "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.6,  "tint": 0.9, "tile_m": 4.0},
+    "Meadow":      {"tex": "withered_grass",    "porosity": 0.6, "puddle": 0.25, "tint": (0.27, 0.28, 0.18), "tile_m": 5.3},  # olive-ochre (Godot meadow b* ~+12, a* ~0)  # sparse_grass read orange next to Godot's muted olive,
+    "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.6,  "tint": (0.74, 0.8, 0.78), "tile_m": 4.0},  # farm_soil is red-brown: desaturated
     "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0,  "tint": 0.6},
-    "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0,  "tint": 0.3, "tile_m": 6.1},
+    "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0,  "tint": (0.29, 0.30, 0.2), "tile_m": 6.1},
     "Marsh":       {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 0.5,  "tint": 0.8, "tile_m": 3.7},   # Ground050 (2 m default tile) read as a pale checkerboard
     "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.3, "puddle": 0.4,  "tint": 0.4},
     "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 1.0,  "tint": 1.0, "tile_m": 3.3},
@@ -396,9 +396,120 @@ def group_items(placements):
 INSTANCED_KINDS = ("tree", "orchard", "meadow", "reed", "bush", "garden")
 
 
+# Godot models at the board's house cells (tile x, y) -> asset, read off the Godot frames
+# (compare/godot/*_z12.png with the placements projected on them). gen_river.py picks h5-h8 at
+# random; Godot's PropLayer._house_model walks HOUSE_FORMS [h5, h7, h8, h6] with a cell hash and
+# keeps equal forms HOUSE_APART cells apart, which is stateful, so the visible result is copied.
+HOUSE_MODEL_OVERRIDE = {
+    (5, 7): "house_h5", (8, 4): "house_h7", (12, 4): "house_h6", (12, 6): "house_h5",
+    (15, 6): "house_h8", (10, 15): "house_h7", (12, 17): "house_h8", (15, 15): "house_h5",
+}
+
+# Godot vegetation_layer.gd meadow groups: one group per 4x4-tile patch with probability 30 %,
+# 35 % of groups a tree (one, or rarely two), the rest 1-3 bushes 0.35-0.7 tile from the anchor.
+MEADOW_PATCH, MEADOW_ON, MEADOW_TREE = 4, 0.30, 0.35
+MEADOW_BUSH_NAMES = ("meadow_dogrose", "meadow_hawthorn")
+MEADOW_TREE_NAMES = ("meadow_oak", "meadow_pear", "meadow_willow")
+# Godot yards: plants in 68 % of homesteads, 1-2 each, mostly small (lilac, elder, berry, thuja).
+GARDEN_KEEP = 0.34
+GARDEN_SMALL = ("yard_lilac", "yard_elder", "yard_berry_row", "yard_thuja")
+REED_MAX_DEPTH_CM = 35.0      # reeds deeper than this stood in open water off the 1.0 ribbon
+
+
+def _rng(*parts):
+    import random
+    return random.Random(hashlib.md5("|".join(str(p) for p in parts).encode()).hexdigest())
+
+
+def comparison_items(placements, river_points=None, units=False):
+    """Placements as the comparison build places them (see the constants above).
+
+    Returns a new list of items; each keeps its original fields, plus "variant_names" where the
+    meadow/garden thinning fixed the plant family.
+    """
+    items = placements["items"]
+    out = []
+    meadow = [it for it in items if it["kind"] == "meadow"]
+    for it in items:
+        k = it["kind"]
+        if k == "unit" and not units:
+            continue
+        if k in ("meadow",):
+            continue
+        if k == "garden":
+            r = _rng("garden", round(it["x_cm"]), round(it["y_cm"]))
+            if r.random() > GARDEN_KEEP:
+                continue
+            it = dict(it, variant_names=GARDEN_SMALL if r.random() < 0.8 else ("yard_apple", "yard_cherry"))
+        if k == "reed" and river_points:
+            q = min(river_points, key=lambda p: (p["x_cm"] - it["x_cm"]) ** 2 + (p["y_cm"] - it["y_cm"]) ** 2)
+            if it["z_cm"] < q["z_cm"] - REED_MAX_DEPTH_CM:
+                continue
+        if k == "house":
+            key = (int(round(it["x_cm"] / TILE_CM)), int(round(it["y_cm"] / TILE_CM)))
+            if key in HOUSE_MODEL_OVERRIDE:
+                it = dict(it, asset=HOUSE_MODEL_OVERRIDE[key])
+        out.append(it)
+    # Meadow groups, one draw per 4x4 patch over the whole world (board and ring alike).
+    patches = {}
+    for it in meadow:
+        key = (math.floor(it["x_cm"] / TILE_CM / MEADOW_PATCH), math.floor(it["y_cm"] / TILE_CM / MEADOW_PATCH))
+        patches.setdefault(key, []).append(it)
+    for key in sorted(patches):
+        r = _rng("meadow", *key)
+        if r.random() >= MEADOW_ON:
+            continue
+        anchor = r.choice(patches[key])
+        tree = r.random() < MEADOW_TREE
+        n = 1 if tree and r.random() < 0.67 else r.randint(1, 3 if not tree else 2)
+        for j in range(n):
+            if j == 0:
+                dx = dy = 0.0
+            else:
+                t, d = r.uniform(0, 2 * math.pi), r.uniform(0.35, 0.7) * TILE_CM
+                dx, dy = d * math.cos(t), d * math.sin(t)
+            out.append(dict(anchor, x_cm=anchor["x_cm"] + dx, y_cm=anchor["y_cm"] + dy,
+                            z_cm=anchor["z_cm"] - 5.0, yaw_deg=r.uniform(-180, 180),
+                            scale=r.uniform(0.9, 1.1),
+                            variant_names=MEADOW_TREE_NAMES if tree else MEADOW_BUSH_NAMES))
+    return out
+
+
 # --------------------------------------------------------------------------- roads
 
 ROAD_Z_OFFSET_CM = 4.0
+
+
+def rut_decals(road, step_cm=1000.0):
+    """Decal boxes (x, y, z, yaw_deg, length_cm) every step_cm along a road, skipping bridge decks;
+    each box overlaps the next by 15 % so the ruts run on through every corner (brief 5)."""
+    pts = road["points"]
+    spans = road.get("on_bridge_spans") or []
+    arc = [0.0]
+    for i in range(1, len(pts)):
+        arc.append(arc[-1] + math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    out = []
+    s = step_cm / 2
+    j = 0
+    while s < arc[-1]:
+        while j < len(pts) - 2 and arc[j + 1] < s:
+            j += 1
+        if not any(a - step_cm / 2 <= s <= b + step_cm / 2 for a, b in spans):
+            t = (s - arc[j]) / max(1e-6, arc[j + 1] - arc[j])
+            a, b = pts[j], pts[j + 1]
+            x, y, z = (a[k] + t * (b[k] - a[k]) for k in range(3))
+            out.append((x, y, z, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), step_cm * 1.15))
+        s += step_cm
+    return out
+
+
+# One burning wreck for the atmosphere frames (brief 7 shot 2: zoom 12 on the centre bridge).
+# Site: meadow south-west of the centre bridge, 3.9 m off the asphalt (fire pools on the wet road),
+# 14.8 m from the water so the 14 m scorch never reaches the river or the deck; z from
+# out/height_cm.npy at that point. Tank ruts lead to it across the meadow from the south-west.
+WRECK = {"x_cm": 10000.0, "y_cm": 10400.0, "z_cm": -107.0, "yaw_deg": 28.0,
+         "asset": "units_set2_medium_tank", "scorch_d_cm": 1300.0,
+         "ruts": [(8100.0, 12300.0), (8900.0, 11700.0), (9500.0, 11000.0), (10000.0, 10400.0)]}
 
 
 def road_segments(road, stride=2):

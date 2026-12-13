@@ -189,6 +189,54 @@ class Graph:
         return e
 
 
+RIPPLE_HLSL = r"""
+// Rain on open water and puddles (brief 4 #9): broad soft swell plus cm-scale rings that grow to
+// ~13 cm radius in ~0.5 s. WP: world XY in cm, T: time in s. Returns a tangent-space normal.
+float2 p = WP / 100.0;
+float2 n = Broad * (0.05 * float2(cos(p.x*1.3 + p.y*0.7 + T*1.1), cos(p.y*1.7 - p.x*0.4 + T*0.9))
+                  + 0.03 * float2(cos(p.x*2.9 - p.y*2.1 + T*1.7), cos(p.y*3.3 + p.x*1.9 - T*1.3)));
+for (int L = 0; L < 3; L++)
+{
+    float2 q = p / 0.45 + float2(L * 0.37, L * 0.71);
+    float2 c = floor(q);
+    float2 f = frac(q);
+    float h1 = frac(sin(dot(c, float2(127.1, 311.7)) + L * 17.0) * 43758.5453);
+    float h2 = frac(sin(dot(c, float2(269.5, 183.3)) + L * 7.0) * 43758.5453);
+    float ph = frac(T * 1.9 + h1 * 5.3 + L * 0.33);
+    float2 d = f - (0.2 + 0.6 * float2(h1, h2));
+    float r = length(d);
+    float w = r - ph * 0.3;
+    float ring = sin(clamp(w * 45.0, -3.14159, 3.14159)) * step(abs(w), 0.0698) * (1.0 - ph) * (1.0 - ph);
+    n += Rings * ring * d / max(r, 0.001);
+}
+return normalize(float3(n, 1.0));
+"""
+
+
+def ripple_normal(g, broad=1.0, rings=0.35, x=-600):
+    """Rain-ripple tangent normal; rings fade out between 100 and 160 m from the camera (above
+    zoom ~12 they are sub-pixel and only shimmer)."""
+    e = g.node(unreal.MaterialExpressionCustom, x, code=RIPPLE_HLSL,
+               output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3, description="RainRipples")
+    ins = []
+    for n in ("WP", "T", "Broad", "Rings"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    e.set_editor_property("inputs", ins)
+    wp = g.node(unreal.MaterialExpressionWorldPosition, x - 400)
+    cam = g.node(unreal.MaterialExpressionCameraPositionWS, x - 400)
+    dist = g.node(unreal.MaterialExpressionDistance, x - 200)
+    g.link(wp, dist, "A")
+    g.link(cam, dist, "B")
+    fade = g.sat(g.div(g.sub(16000.0, dist), 6000.0))
+    g.link(g.mask(wp, r=True, g=True), e, "WP")
+    g.link(g.node(unreal.MaterialExpressionTime, x - 400), e, "T")
+    g.link(g.scalar("RippleBroad", broad, "Rain"), e, "Broad")
+    g.link(g.mul(g.scalar("RippleRings", rings, "Rain"), fade), e, "Rings")
+    return e
+
+
 def compile_or_raise(material):
     errors = MEL.recompile_material(material)
     if errors:
@@ -249,8 +297,10 @@ def build_landscape_material(tmap):
         # "tile_m" in LAYER_TEXTURES overrides the set's real size: 2 m sets repeat four times per
         # 8 m board tile and read as a grid from the game camera.
         uv = world_uv(g, xy, float(cfg.get("tile_m", tset["tile_m"])))
+        tint = cfg.get("tint", 1.0)
+        tint = tint if isinstance(tint, (tuple, list)) else (tint, tint, tint)
         alb = g.mul(g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv),
-                    g.scalar(layer + "_Tint", cfg.get("tint", 1.0), "Tints"))
+                    g.vector(layer + "_Tint", tuple(tint), "Tints"))
         nrm = g.tex(layer + "_Normal", roles["normal"], "normal", uv)
         if "arm" in roles:
             arm = g.tex(layer + "_ARM", roles["arm"], "arm", uv)
@@ -306,7 +356,7 @@ def build_landscape_material(tmap):
     puddle = g.mul(g.mul(g.mul(flat, low), puddle_w), g.mul(puddle_amt, wetness), x=1000)
     color = g.lerp(color, g.mul(color, 0.35), puddle, x=1200)
     rough = g.lerp(rough, 0.03, puddle, x=1200)
-    normal = g.lerp(normal, (0.0, 0.0, 1.0), puddle, x=1200)
+    normal = g.lerp(normal, ripple_normal(g, broad=0.4, rings=0.45, x=800), puddle, x=1200)
 
     g.out(color, "MP_BASE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
@@ -320,6 +370,12 @@ def build_landscape_material(tmap):
     if got != want:
         raise RuntimeError("landscape material layers %s != landscape.json layers %s" % (got, want))
     log.info("landscape material samples layers %s" % got)
+    # The landscape uses an instance so tints and wetness can be tuned live without a recompile.
+    mi, _ = uu.create_asset("MI_RiverLandscape", MAT_DIR, unreal.MaterialInstanceConstant,
+                            unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, mat)
+    MEL.update_material_instance(mi)
+    uu.save(mi)
     return mat
 
 
@@ -422,14 +478,35 @@ def build_road_material(tmap, mf):
     # preview values (flat 0.5 grey), so every road rendered as one uniform light-grey ribbon.
     wet = g.scalar("Wetness", 0.55)
     wp_ = g.mul(wet, g.scalar("Porosity", 0.4))
-    g.out(g.mul(g.mul(bc, g.scalar("AlbedoScale", 1.0)), g.lerp(1.0, 0.6, wp_)), "MP_BASE_COLOR")
-    g.out(g.lerp(g.mask(arm, g=True), 0.6, wet), "MP_ROUGHNESS")   # 0.3 mirrored the sky: roads read white
-    g.out(nm, "MP_NORMAL")
+    base = g.mul(g.mul(bc, g.scalar("AlbedoScale", 1.0)), g.lerp(1.0, 0.6, wp_))
+    rough = g.lerp(g.mask(arm, g=True), 0.6, wet)              # 0.3 mirrored the sky: roads read white
+    # Wheel paths in road-local V (brief 5, ground-texture B4): two tracks at RutV from the centre,
+    # RutWidth wide, darker (RutDark) and glossier; a grass strip on the crown of dirt tracks
+    # (CentreGrass); puddles in the ruts where a 7 m world noise is high (30-50 % of the length).
+    av = _abs(g, g.sub(v, 0.5))
+    rut = g.sat(g.sub(1.0, g.div(_abs(g, g.sub(av, g.scalar("RutV", 0.25))), g.scalar("RutWidth", 0.08))))
+    rut = g.mul(rut, rut)
+    base = g.mul(base, g.lerp(1.0, g.scalar("RutDark", 0.8), rut))
+    rough = g.lerp(rough, g.scalar("RutRough", 0.25), rut)
+    grass = g.mul(g.sat(g.div(g.sub(0.09, av), 0.04)), g.scalar("CentreGrass", 0.0))
+    base = g.lerp(base, g.mul(g.mask(bc, g=True), g.const3((0.36, 0.33, 0.2))), grass)
+    noise = g.tex("PuddleNoise", tmap_role(tmap, "dirt_aerial_03", "albedo"), "albedo", g.div(xy, 700.0))
+    puddle = g.mul(g.mul(rut, g.sat(g.mul(g.sub(g.mask(noise, g=True), 0.5), 10.0))), g.scalar("RutPuddles", 0.0))
+    base = g.lerp(base, g.mul(base, 0.35), puddle)
+    rough = g.lerp(rough, 0.03, puddle)
+    g.out(base, "MP_BASE_COLOR")
+    g.out(rough, "MP_ROUGHNESS")
+    g.out(g.lerp(nm, ripple_normal(g, broad=0.3, rings=0.45), puddle), "MP_NORMAL")
     compile_or_raise(mat)
 
     # AlbedoScale: asphalt_04 is a light grey (mean sRGB 134); Godot's road reads dark.
+    # Asphalt: wet wheel paths x0.80 at roughness 0.10, no grass (brief 3b). Dirt: twin ruts
+    # dL* -8..-12, a grass crown and puddles in the ruts, base darkened to L* 30-35 (brief 3a).
+    road_params = {"MI_Road_Asphalt": {"RutV": 0.27, "RutWidth": 0.1, "RutDark": 0.8, "RutRough": 0.1},
+                   # Dirt ruts and their puddles come from the M_TankRuts decals (build_level.build_ruts).
+                   "MI_Road_Dirt": {"RutDark": 1.0, "RutPuddles": 0.0, "CentreGrass": 0.85, "TileM": 5.0}}
     for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.1, 0.3),
-                                   ("MI_Road_Dirt", "brown_mud_02", 1.0, 1.0)):
+                                   ("MI_Road_Dirt", "brown_mud_02", 0.8, 1.0)):
         mi, _ = uu.create_asset(inst, MAT_DIR, unreal.MaterialInstanceConstant,
                                 unreal.MaterialInstanceConstantFactoryNew())
         MEL.set_material_instance_parent(mi, mat)
@@ -440,6 +517,8 @@ def build_road_material(tmap, mf):
         MEL.set_material_instance_scalar_parameter_value(mi, "TileM", float(tmap[tset]["tile_m"]))
         MEL.set_material_instance_scalar_parameter_value(mi, "Porosity", por)
         MEL.set_material_instance_scalar_parameter_value(mi, "AlbedoScale", scale)
+        for pname, pval in road_params[inst].items():
+            MEL.set_material_instance_scalar_parameter_value(mi, pname, float(pval))
         MEL.update_material_instance(mi)
         uu.save(mi)
         log.info("built %s (%s)" % (inst, tset))
@@ -519,7 +598,7 @@ def build_foliage_card():
     """
     mat = new_material("M_FoliageCard")
     uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_MASKED, "two_sided": True,
-                       "used_with_instanced_static_meshes": True, "opacity_mask_clip_value": 0.5,
+                       "used_with_instanced_static_meshes": True, "opacity_mask_clip_value": 0.33,
                        "tangent_space_normal": False},
                  log, "M_FoliageCard")
     g = Graph(mat)
@@ -557,7 +636,22 @@ def build_foliage_card():
                    transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
                    transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     g.link(g.mul(u0v, unit), baked, "")
-    g.out(g.sub(billboard, baked), "MP_WORLD_POSITION_OFFSET")
+    # Wind sway (one wind with the rain and smoke, fx_niagara.WIND_CM_S, toward the north-east):
+    # crowns and reed tufts lean and return gently, each instance in its own phase; trunks stay.
+    vcw = g.node(unreal.MaterialExpressionVertexColor, -1400)
+    crown_w = g.sat(g.mul(g.sub(g.mask(vcw, r=True), 0.55), 1.0 / 0.45))
+    dw = g.node(unreal.MaterialExpressionDotProduct, -1000)
+    g.link(uv1, dw, "A")
+    g.link(uv1, dw, "B")
+    card_w = g.sat(g.mul(dw, 1e8))
+    rnd = g.node(unreal.MaterialExpressionPerInstanceRandom, -1400)
+    tm = g.node(unreal.MaterialExpressionTime, -1400)
+    sine = g.node(unreal.MaterialExpressionSine, -1000, period=1.0)
+    g.link(g.add(g.mul(tm, 0.27), g.mul(rnd, 3.0)), sine, "")
+    gust = g.add(g.mul(sine, 0.5), 0.5)
+    sway = g.mul(g.mul(g.mul(gust, g.scalar("SwayCm", 14.0, "Foliage")), g.mul(scale, 1.0)), g.mul(card_w, g.lerp(0.4, 1.0, crown_w)))
+    wpo = g.add(g.sub(billboard, baked), g.mul(g.const3((0.7071, -0.7071, 0.0)), sway))
+    g.out(wpo, "MP_WORLD_POSITION_OFFSET")
     # Shading: tufts darker low in the crown (vertex colour R 0.55 bottom .. 1 top), bark darker.
     vc = g.node(unreal.MaterialExpressionVertexColor, -1400)
     crown = g.sat(g.mul(g.sub(g.mask(vc, r=True), 0.55), 1.0 / 0.45))
@@ -567,7 +661,16 @@ def build_foliage_card():
     is_card = g.sat(g.mul(d, 1e8))
     occ = g.lerp(g.scalar("BarkDark", 0.45, "Foliage"), g.lerp(0.85, 1.0, crown), is_card)
     rgb = g.mask(tex, r=True, g=True, b=True)
-    g.out(g.mul(g.mul(rgb, occ), g.vector("FoliageTint", (1.0, 1.0, 1.0), "Foliage")), "MP_BASE_COLOR")
+    # Per-instance crown tone like Godot's instance data: part of the broadleaf crowns warm rust,
+    # part olive-grey, each a little brighter or darker (WarmVariation 0 on conifers).
+    rnd_c = g.node(unreal.MaterialExpressionPerInstanceRandom, -1400)
+    warm = g.mul(g.sat(g.mul(g.sub(rnd_c, 0.45), 20.0)), g.scalar("WarmVariation", 1.0, "Foliage"))
+    hue = g.lerp(g.const3((1.0, 1.0, 1.0)), g.const3((1.35, 1.0, 0.62)), warm)
+    frac = g.node(unreal.MaterialExpressionFrac, -1000)
+    g.link(g.mul(rnd_c, 7.31), frac, "")
+    gain = g.lerp(0.88, 1.14, frac)
+    tone = g.lerp(g.const3((1.0, 1.0, 1.0)), g.mul(hue, gain), is_card)
+    g.out(g.mul(g.mul(g.mul(rgb, occ), g.vector("FoliageTint", (1.0, 1.0, 1.0), "Foliage")), tone), "MP_BASE_COLOR")
     g.out(g.scalar("Roughness", 0.85, "Foliage"), "MP_ROUGHNESS")
     g.out(g.mask(tex, r=True, src_output="A"), "MP_OPACITY_MASK")
     # Card normal as in the Godot shader: facing the camera, rounded outward by the corner
@@ -644,6 +747,10 @@ def assign_foliage_materials(card, shade):
                                             unreal.MaterialInstanceConstantFactoryNew())
                     MEL.set_material_instance_parent(mi, parent)
                     MEL.set_material_instance_texture_parameter_value(mi, "Albedo", tex)
+                    if parent == card and "conifer" in key:
+                        MEL.set_material_instance_scalar_parameter_value(mi, "WarmVariation", 0.0)
+                    if parent == card and key.startswith("vegetation_"):
+                        MEL.set_material_instance_scalar_parameter_value(mi, "SwayCm", 20.0)
                     MEL.update_material_instance(mi)
                     uu.save(mi)
                     made[mi_name] = mi
@@ -672,8 +779,9 @@ def build_unit_material():
     bc = tp("BaseColorTex", "SAMPLERTYPE_COLOR")
     orm = tp("ORMTex", "SAMPLERTYPE_LINEAR_COLOR")
     nm = tp("NormalTex", "SAMPLERTYPE_NORMAL")
-    g.out(bc, "MP_BASE_COLOR")
-    g.out(g.mask(orm, g=True), "MP_ROUGHNESS")
+    # Tint / RoughnessScale: the burnt wreck instance (build_level.build_wreck) chars the hull.
+    g.out(g.mul(bc, g.vector("Tint", (1.0, 1.0, 1.0), "Unit")), "MP_BASE_COLOR")
+    g.out(g.mul(g.mask(orm, g=True), g.scalar("RoughnessScale", 1.0, "Unit")), "MP_ROUGHNESS")
     g.out(g.mask(orm, b=True), "MP_METALLIC")
     g.out(nm, "MP_NORMAL")
     compile_or_raise(mat)
@@ -738,8 +846,10 @@ def build_river_surface():
     uu.set_props(mat, {"used_with_spline_meshes": True}, log, "M_RiverSurface")
     g = Graph(mat)
     g.out(g.vector("WaterColor", (0.045, 0.05, 0.05), "Water"), "MP_BASE_COLOR")
-    g.out(g.scalar("Roughness", 0.12, "Water"), "MP_ROUGHNESS")
+    g.out(g.scalar("Roughness", 0.08, "Water"), "MP_ROUGHNESS")
     g.out(g.scalar("Specular", 0.5, "Water"), "MP_SPECULAR")
+    # River's open water takes the full ripple (brief 4 #9): soft swell plus rain rings.
+    g.out(ripple_normal(g, broad=1.0, rings=0.4), "MP_NORMAL")
     compile_or_raise(mat)
     return mat
 
@@ -775,6 +885,8 @@ def ensure_all(log_=None, force=False):
         assign_foliage_materials(build_foliage_card(), build_foliage_shade())
         assign_unit_materials(build_unit_material())
         build_river_surface()
+        import fx_materials
+        fx_materials.build_all(log, Graph, tmap)
     finally:
         if own_log:
             log.close()

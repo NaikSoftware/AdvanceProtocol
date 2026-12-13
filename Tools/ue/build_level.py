@@ -14,6 +14,7 @@ Writes Tools/ue/state/cameras.json (for capture.py) and state/build_report.json.
 """
 
 import json
+import math
 import os
 import sys
 
@@ -33,6 +34,7 @@ EDIT_LAYER = "Layer"      # CreateLandscape makes one edit layer named "Layer" (
 PLANE_MESH = "/Engine/BasicShapes/Plane"
 RAIN_SYSTEM = "/Game/FX/NS_Rain"
 CLOUD_MATERIAL = "/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"
+SKY_CUBEMAP = "/Engine/EngineResources/GrayLightTextureCube"
 
 log = uu.make_log("build_level")
 report = {}
@@ -89,7 +91,7 @@ def load_or_create_layer_info(name):
 def build_landscape():
     spec = rc.load_landscape_spec()
     sub = uu.landscape_sub()
-    mat = unreal.load_asset(rc.CONTENT_MATERIALS + "/M_RiverLandscape")
+    mat = uu.load(rc.CONTENT_MATERIALS + "/MI_RiverLandscape") or unreal.load_asset(rc.CONTENT_MATERIALS + "/M_RiverLandscape")
     centre = rc.landscape_centre_cm(spec)
     sx, sy, sz = spec["scale_cm"]
     comps = spec["components"]
@@ -205,7 +207,7 @@ def sync_water_spline(spline):
     log.warn("WaterSplineComponent sync function not found")
 
 
-RIVER_SURFACE_WIDEN = 1.3     # the banks rise above the surface and clip the ribbon edge
+RIVER_SURFACE_WIDEN = 1.0     # 1.3 made the river read ~1.6x Godot's width and left the bank reeds in open water
 
 
 def build_river_surface():
@@ -234,6 +236,8 @@ def build_river_surface():
         sm.set_start_scale(unreal.Vector2D(pts[i]["width_cm"] * RIVER_SURFACE_WIDEN / 100.0, 1.0), False)
         sm.set_end_scale(unreal.Vector2D(pts[i + 1]["width_cm"] * RIVER_SURFACE_WIDEN / 100.0, 1.0), True)
         sm.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        sm.set_editor_property("receives_decals", False)
+        sm.set_editor_property("cast_shadow", False)
     log.info("river surface ribbon: %d segments" % (n - 1))
     report["river_surface_segments"] = n - 1
 
@@ -279,6 +283,11 @@ def pick_mesh(amap, item, idx):
     if rec is None:
         return None
     names = list(rec["meshes"].keys())
+    fixed = item.get("variant_names")
+    if fixed:
+        cands = sorted(n for n in names if rc.usable_variant(n) and any(f in n.lower() for f in fixed))
+        if cands:
+            return rec["meshes"][rc.stable_pick(cands, item["asset"], idx, round(item["x_cm"]), round(item["y_cm"]))]
     if rec.get("library"):
         cands = rc.variant_candidates(item["asset"], item["kind"], item.get("extra"), names)
         name = rc.stable_pick(cands, item["asset"], idx)
@@ -295,10 +304,52 @@ def item_transform(item, amap):
     return loc, r, sc, unreal.Transform(loc, r, sc)
 
 
+SHADOW_KINDS = ("unit", "bridge", "wreck")
+WET_KINDS = ("house", "shed", "fence", "bridge", "rubble", "hay", "pole")
+WET_DIR = "/Game/Materials/Wet"
+WET_ALBEDO = 0.75         # walls x0.75 when wet (brief 4 #17)
+WET_ROUGH = (0.5, 0.25)   # roughness x0.5, not below 0.25: roofs 0.25-0.35, sheen on decks
+_wet_cache = {}
+
+
+def wet_overrides(comp):
+    """Rain-wet copy of every glTF material slot (child instance: BaseColorFactor and RoughnessFactor),
+    set on the component only, so the imported assets stay untouched."""
+    mel = unreal.MaterialEditingLibrary
+    for i, src in enumerate(comp.get_materials()):
+        if src is None or not isinstance(src, unreal.MaterialInstance):
+            continue
+        path = src.get_path_name()
+        mi = _wet_cache.get(path)
+        if mi is None:
+            name = "MIW_" + path.split("/")[-3] + "_" + src.get_name()
+            mi, _ = uu.create_asset(name, WET_DIR, unreal.MaterialInstanceConstant,
+                                    unreal.MaterialInstanceConstantFactoryNew())
+            mel.set_material_instance_parent(mi, src)
+            try:
+                r = mel.get_material_instance_scalar_parameter_value(src, "RoughnessFactor")
+            except Exception:  # noqa: BLE001
+                r = 1.0
+            try:
+                c = mel.get_material_instance_vector_parameter_value(src, "BaseColorFactor")
+            except Exception:  # noqa: BLE001
+                c = unreal.LinearColor(1, 1, 1, 1)
+            mel.set_material_instance_vector_parameter_value(
+                mi, "BaseColorFactor", unreal.LinearColor(c.r * WET_ALBEDO, c.g * WET_ALBEDO, c.b * WET_ALBEDO, c.a))
+            mel.set_material_instance_scalar_parameter_value(mi, "RoughnessFactor", max(WET_ROUGH[1], r * WET_ROUGH[0]))
+            mel.update_material_instance(mi)
+            uu.save(mi)
+            _wet_cache[path] = mi
+        comp.set_material(i, mi)
+
+
 def build_props():
     amap = load_asset_map()
     pl = rc.load_placements()
-    groups = rc.group_items(pl)
+    # Comparison build: Godot's meadow/yard density, Godot's house models, no live units (the Godot
+    # frames are taken with units hidden; RIVER_UNITS=1 puts them back), reeds off the deep water.
+    items = rc.comparison_items(pl, rc.load_river_points()["points"], units=os.environ.get("RIVER_UNITS") == "1")
+    groups = rc.group_items({"items": items})
     counts, missing = {}, {}
     instanced = {}
     for kind, items in groups.items():
@@ -314,6 +365,12 @@ def build_props():
             mesh = unreal.load_asset(mesh_path)
             a = uu.actor_sub().spawn_actor_from_object(mesh, loc, r)
             a.set_actor_scale3d(sc)
+            # Overcast River: only units and bridge decks keep a (faint) sun shadow; Godot draws no
+            # building, fence or pole shadows on this map, and Lumen sky occlusion grounds them.
+            if kind not in SHADOW_KINDS:
+                a.static_mesh_component.set_editor_property("cast_shadow", False)
+            if kind in WET_KINDS:
+                wet_overrides(a.static_mesh_component)
             uu.tag_actor(a, "%s_%04d_%s" % (kind, idx, item["asset"]), "River/" + kind.capitalize(),
                          extra_tags=("kind:" + kind,))
             counts[kind] = counts.get(kind, 0) + 1
@@ -324,6 +381,10 @@ def build_props():
         hism = uu.add_component(actor, unreal.HierarchicalInstancedStaticMeshComponent, log)
         hism.set_static_mesh(mesh)
         hism.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        # Trees never cast through the light (brief 3c); the border and rut decals must not
+        # print onto crowns.
+        hism.set_editor_property("cast_shadow", False)
+        hism.set_editor_property("receives_decals", False)
         hism.add_instances(xfs, False, True)          # world-space transforms
         counts[kind] = counts.get(kind, 0) + len(xfs)
     if missing:
@@ -347,10 +408,12 @@ def build_lights():
     # ADirectionalLight defaults to Stationary; nothing is baked here, so make it Movable.
     lc.set_mobility(unreal.ComponentMobility.MOVABLE)
     uu.set_props(lc, {
-        "intensity": 1500.0,                       # lux; with the 6x sky below, shadows stay soft and faint as in Godot
+        # Overcast: the sky light below is the key light. A 1500 lux warm sun gave hard tree shadows
+        # (dL* -20) and a sunny-afternoon read; at 250 lux a unit shadow is a faint smudge.
+        "intensity": 250.0,
         "specular_scale": 0.0,                     # no sun glint on the glossy river (overcast)
-        "light_color": unreal.Color(r=255, g=249, b=239, a=255),   # neutral-warm (bytes read back from the tuned live light): the cool tint turned the board blue
-        "light_source_angle": 30.0,                # brief: 10-20 deg; 30 so shadows stay faint smudges as in Godot
+        "light_color": unreal.Color(r=225, g=233, b=245, a=255),   # river.tres light (0.86, 0.89, 0.93)
+        "light_source_angle": 40.0,                # wide penumbra (brief 3c: > 1 m)
         "shadow_amount": 0.35,                     # river.tres shadow_opacity
         "atmosphere_sun_light": True,
         "cast_cloud_shadows": True,
@@ -363,14 +426,19 @@ def build_lights():
     sky = uu.spawn(unreal.SkyLight, (0, 0, 2000), label="SkyLight", folder="River/Light")
     sc = sky.get_component_by_class(unreal.SkyLightComponent)
     sc.set_mobility(unreal.ComponentMobility.MOVABLE)   # USkyLightComponent defaults to Stationary
+    # A uniform grey cubemap, not the real-time capture: the captured SkyAtmosphere is lit only by
+    # the sun (sun 0 -> black frame), so an overcast key light has to come from a fixed sky.
+    # Intensity is in cubemap units against the manual EV7 exposure (f/8, 1/32 s, ISO 100, +4).
     uu.set_props(sc, {
-        "real_time_capture": True,
-        "source_type": unreal.SkyLightSourceType.SLS_CAPTURED_SCENE,  # UNVERIFIED (enum spelling)
-        "intensity": 6.0,                          # river.tres ambient 1.4, raised so the sky, not the sun, lights the board
-        "light_color": unreal.Color(r=255, g=237, b=206, a=255),   # warm (bytes read back from the tuned live light): the captured blue sky alone made the board blue-grey
+        "real_time_capture": False,
+        "source_type": unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP,
+        "cubemap": unreal.load_asset(SKY_CUBEMAP),
+        "intensity": 420.0,
+        "light_color": unreal.Color(r=235, g=240, b=250, a=255),   # neutral-cool overcast sky
         "lower_hemisphere_is_black": False,
         "lower_hemisphere_color": uu.lin(0.10, 0.11, 0.12),
     }, log, "SkyLight")
+    sc.recapture_sky()
 
     cloud = uu.spawn(unreal.VolumetricCloud, (0, 0, 0), label="VolumetricCloud", folder="River/Light")
     cc = cloud.get_component_by_class(unreal.VolumetricCloudComponent)
@@ -522,7 +590,7 @@ def build_cameras():
 def build_rain_hook():
     """Placeholder: a Niagara rain system is not authored here (needs an emitter graph)."""
     x0, y0, x1, y1 = rc.board_extent_cm()
-    loc = ((x0 + x1) / 2, (y0 + y1) / 2, 4000)
+    loc = ((x0 + x1) / 2, (y0 + y1) / 2, 0)          # NS_Rain spawns 3-30 m above its actor
     system = uu.load(RAIN_SYSTEM)
     if system is None:
         hook = uu.spawn(unreal.Actor, loc, label="RainHook", folder="River/FX", extra_tags=("RainHook",))
@@ -532,11 +600,90 @@ def build_rain_hook():
     na = uu.spawn(unreal.NiagaraActor, loc, label="Rain", folder="River/FX", extra_tags=("RainHook",))
     nc = na.get_editor_property('niagara_component')
     nc.set_asset(system)
-    # User parameter names are defined by the system asset.  # UNVERIFIED
-    nc.set_variable_float("RainAmount", 6272.0)
-    nc.set_variable_float("WindStrength", 0.25)
-    log.info("rain system %s attached" % RAIN_SYSTEM)
+    nc.activate(True)
+    log.info("rain system %s attached (fx_niagara.py authors it)" % RAIN_SYSTEM)
     return na
+
+
+# --------------------------------------------------------------------------- wreck & ruts
+
+WRECK_FX = "/Game/FX/NS_WreckFire"
+
+
+def _ground_decal(material, x, y, z, yaw, length, width, label, folder, depth=300.0):
+    # Pitch -90 projects down; local Z then runs along yaw (length), local Y across (width).
+    d = uu.spawn(unreal.DecalActor, (x, y, z), (-90.0, yaw, 0.0), label=label, folder=folder)
+    comp = d.get_editor_property("decal")
+    comp.set_decal_material(material)
+    comp.set_editor_property("decal_size", uu.vec(depth, width / 2.0, length / 2.0))
+    return d
+
+
+def build_wreck():
+    """Burning tank wreck (damage-fx research; brief 3a, 4 #15, 5): charred hull, Flame02 fire and a
+    leaning smoke column (NS_WreckFire), one warm light, scorch decal, tank ruts leading in."""
+    w = rc.WRECK
+    amap = load_asset_map()
+    rec = amap["assets"][w["asset"]]
+    mesh = unreal.load_asset(sorted(rec["meshes"].values())[0])
+    yaw = w["yaw_deg"] + amap.get("yaw_offsets", {}).get(w["asset"], amap.get("yaw_offsets", {}).get("_default", 90.0))
+    a = uu.actor_sub().spawn_actor_from_object(mesh, uu.vec(w["x_cm"], w["y_cm"], w["z_cm"] - 12.0), uu.rot(1.5, yaw, -2.0))
+    a.set_actor_scale3d(uu.vec(amap.get("extra_scale", 1.0), amap.get("extra_scale", 1.0), amap.get("extra_scale", 1.0)))
+    uu.tag_actor(a, "Wreck_Tank", "River/Wreck", extra_tags=("kind:wreck",))
+    parent = a.static_mesh_component.get_material(0)
+    mi, _ = uu.create_asset("MI_WreckCharred", rc.CONTENT_MATERIALS, unreal.MaterialInstanceConstant,
+                            unreal.MaterialInstanceConstantFactoryNew())
+    mel = unreal.MaterialEditingLibrary
+    mel.set_material_instance_parent(mi, parent)          # the mesh's own M_Unit instance
+    mel.set_material_instance_vector_parameter_value(mi, "Tint", uu.lin(0.11, 0.1, 0.095))
+    mel.set_material_instance_scalar_parameter_value(mi, "RoughnessScale", 0.75)
+    mel.update_material_instance(mi)
+    uu.save(mi)
+    for i in range(a.static_mesh_component.get_num_materials()):
+        a.static_mesh_component.set_material(i, mi)
+
+    fx = uu.load(WRECK_FX)
+    if fx is None:
+        log.warn("%s missing: run Tools/ue/fx_niagara.py" % WRECK_FX)
+    else:
+        na = uu.spawn(unreal.NiagaraActor, (w["x_cm"], w["y_cm"], w["z_cm"]), label="Wreck_Fire", folder="River/Wreck")
+        nc = na.get_editor_property("niagara_component")
+        nc.set_asset(fx)
+        nc.activate(True)
+    # One warm light per fire (at most 4 on the board): pools ~6-10 m on the wet asphalt.
+    pl = uu.spawn(unreal.PointLight, (w["x_cm"], w["y_cm"], w["z_cm"] + 320.0), label="Wreck_FireLight",
+                  folder="River/Wreck")
+    lc = pl.get_component_by_class(unreal.PointLightComponent)
+    lc.set_mobility(unreal.ComponentMobility.MOVABLE)
+    uu.set_props(lc, {"intensity": 9.0e4, "intensity_units": unreal.LightUnits.LUMENS,
+                      "light_color": unreal.Color(r=255, g=150, b=70, a=255),
+                      "attenuation_radius": 1400.0, "source_radius": 60.0, "cast_shadows": False}, log, "FireLight")
+    scorch = uu.load("/Game/FX/M_Scorch")
+    _ground_decal(scorch, w["x_cm"], w["y_cm"], w["z_cm"], 0.0, w["scorch_d_cm"], w["scorch_d_cm"],
+                  "Wreck_Scorch", "River/Wreck", depth=400.0)
+    ruts = uu.load("/Game/FX/M_TankRuts")
+    pts = w["ruts"]
+    for i, (p, q) in enumerate(zip(pts, pts[1:])):
+        L = math.hypot(q[0] - p[0], q[1] - p[1])
+        _ground_decal(ruts, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, w["z_cm"], math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])),
+                      L * 1.12, 400.0, "Wreck_Ruts_%d" % i, "River/Wreck")
+    report["wreck"] = {"at": [w["x_cm"], w["y_cm"]], "fx": fx is not None}
+
+
+def build_ruts():
+    """Wheel ruts on every dirt track (brief 5: gauge 1.5-1.8 m, 0.3-0.6 m wide, wet, puddled,
+    running on through corners): the M_TankRuts decal at 2.4 m width puts its two tracks at
+    0.66-1.05 m from the centre line."""
+    mat = uu.load("/Game/FX/M_TankRuts")
+    n = 0
+    for road in rc.load_roads()["roads"]:
+        if road["surface"] != "dirt":
+            continue
+        for (x, y, z, yaw, L) in rc.rut_decals(road):
+            _ground_decal(mat, x, y, z, yaw, L, 240.0, "Ruts_%02d_%03d" % (road["id"], n), "River/Roads/Ruts")
+            n += 1
+    log.info("dirt-track rut decals: %d" % n)
+    report["rut_decals"] = n
 
 
 # --------------------------------------------------------------------------- main
@@ -544,12 +691,12 @@ def build_rain_hook():
 STEPS = [("landscape", build_landscape), ("water", build_water), ("river_surface", build_river_surface),
          ("roads", build_roads),
          ("props", build_props), ("lights", build_lights), ("haze", build_haze),
-         ("cameras", build_cameras), ("rain", build_rain_hook)]
+         ("cameras", build_cameras), ("rain", build_rain_hook), ("wreck", build_wreck), ("ruts", build_ruts)]
 
 
 def main():
     rc.check_generator_outputs()
-    materials.ensure_all(log_=log, force=False)
+    materials.ensure_all(log_=log, force=os.environ.get("RIVER_FORCE_MATERIALS") == "1")
     open_or_create_level()
     for name, fn in STEPS:
         if name in SKIP:

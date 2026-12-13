@@ -16,7 +16,7 @@ code = (
     "_old = {k: os.environ.get(k) for k in _env}\n"
     "os.environ.update(_env)\n"
     "sys.path.insert(0, %r) if %r not in sys.path else None\n"
-    "for _m in ('river_common', 'ue_util', 'materials', 'unfold_cards'):\n"
+    "for _m in ('river_common', 'ue_util', 'materials', 'unfold_cards', 'fx_materials'):\n"
     "    sys.modules.pop(_m, None)\n"
     "_g = {'__file__': %r, '__name__': '__main__'}\n"
     "try:\n"
