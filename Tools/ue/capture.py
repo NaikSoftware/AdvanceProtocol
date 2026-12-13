@@ -19,6 +19,8 @@ Env:
                                                synchronous, lower fidelity: a fallback only)
     RIVER_CAPTURE_WARMUP=120                  frames before each shot
     RIVER_CAPTURE_ONLY=name1,name2            subset of cameras
+    RIVER_CAPTURE_CAMS=/abs/cams.json         camera list other than state/cameras.json (test views)
+    RIVER_CAPTURE_DIR=/abs/dir                output directory other than compare/unreal
     RIVER_QUIT=1                              quit the editor when finished
 Confirmed in 5.9 source: AutomationBlueprintFunctionLibrary::TakeHighResScreenshot (argument order
 ResX, ResY, Filename, Camera, bMaskEnabled, bCaptureHDR, ComparisonTolerance, ComparisonNotes, Delay,
@@ -56,7 +58,7 @@ log = uu.make_log("capture")
 
 
 def load_cameras():
-    path = os.path.join(rc.STATE_DIR, "cameras.json")
+    path = os.environ.get("RIVER_CAPTURE_CAMS") or os.path.join(rc.STATE_DIR, "cameras.json")
     if os.path.isfile(path):
         cams = rc.load_json(path)
     else:
@@ -214,6 +216,8 @@ def write_report(results):
 
 
 def main():
+    if os.environ.get("RIVER_CAPTURE_DIR"):
+        rc.UNREAL_SHOTS_DIR = os.environ["RIVER_CAPTURE_DIR"]
     os.makedirs(rc.UNREAL_SHOTS_DIR, exist_ok=True)
     ensure_level()
     cams = load_cameras()

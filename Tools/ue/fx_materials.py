@@ -126,23 +126,37 @@ def build_fire(g_cls, tex):
 
 
 def build_smoke(g_cls, tex):
-    """Dense wreck smoke (brief 3a: column L* 12-27, a* ~ 0): unlit, sky-level brightness, one
-    flipbook frame per puff (the frame index is set per particle at spawn)."""
+    """Wreck smoke column (brief 3a: L* 12-27, a* ~ 0; gate F1: soft billowy lit volume).
+
+    Lit translucent (volumetric non-directional lighting): the overcast sky light shades the
+    column as a whole, and the flipbook's own baked roll (full RGB range, frame chosen by age)
+    gives each puff its billows. The old unlit version squeezed the flipbook into 0.6-1 of its
+    range and read as one flat grey stroke."""
     mat = _mat("M_WreckSmoke", {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
-                                "shading_model": unreal.MaterialShadingModel.MSM_UNLIT,
+                                "shading_model": unreal.MaterialShadingModel.MSM_DEFAULT_LIT,
+                                "translucency_lighting_mode":
+                                    unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL,
                                 "used_with_niagara_sprites": True, "two_sided": True})
     g = g_cls(mat)
     s = _sub_uv(g, tex)
     pc = g.node(unreal.MaterialExpressionParticleColor, -1200)
-    lum = g.mask(s, g=True)
-    g.out(g.mul(g.mul(g.lerp(0.6, 1.0, lum), g.mask(pc, r=True, g=True, b=True)),
-                g.scalar("Brightness", 22.0, "Smoke")), "MP_EMISSIVE_COLOR")
+    rgb = g.mask(s, r=True, g=True, b=True)
+    g.out(g.mul(g.mul(rgb, g.mask(pc, r=True, g=True, b=True)), g.scalar("Albedo", 2.2, "Smoke")), "MP_BASE_COLOR")
+    g.out(g.const(1.0), "MP_ROUGHNESS")
+    g.out(g.const(0.0), "MP_SPECULAR")
     # Soft-particle depth fade so puffs do not cut lines into the ground.
     df = g.node(unreal.MaterialExpressionDepthFade, -600)
-    uu.set_props(df, {"fade_distance_default": 150.0}, log, "DepthFade")
+    uu.set_props(df, {"fade_distance_default": 200.0}, log, "DepthFade")
     op = g.mul(g.mask(s, alpha=True, src_output="A"), g.mask(pc, alpha=True, src_output="A"))
     g.link(op, df, ["InOpacity", "Opacity"])
     g.out(df, "MP_OPACITY")
+    # Widening with age (gate F1: 3 -> 8 m): scale each sprite about its particle centre by
+    # lerp(1, GrowTo, age). NS_WreckFire spawns 4.6 m sprites (~3 m of visible puff).
+    age = g.node(unreal.MaterialExpressionParticleRelativeTime, -1400)
+    wp = g.node(unreal.MaterialExpressionWorldPosition, -1400)
+    pp = g.node(unreal.MaterialExpressionParticlePositionWS, -1400)
+    grow = g.sub(g.lerp(1.0, g.scalar("GrowTo", 2.67, "Smoke"), age), 1.0)
+    g.out(g.mul(g.sub(wp, pp), grow), "MP_WORLD_POSITION_OFFSET")
     _compile(mat)
     return mat
 
@@ -164,8 +178,9 @@ def build_scorch(g_cls, tmap):
     # radius in UV: 0.5 = decal edge (decal 14 m across): core to r 0.25 (7 m), out to 0.5.
     r = g.add(d, g.mul(g.sub(g.mask(noise, g=True), 0.45), 0.25))
     edge = g.sat(g.div(g.sub(0.5, r), 0.22))
-    alpha = g.mul(g.mul(edge, edge), g.scalar("Opacity", 0.92, "Scorch"))
-    g.out(g.mul(detail, g.scalar("DetailDark", 0.12, "Scorch")), "MP_BASE_COLOR")
+    alpha = g.mul(g.mul(edge, edge), g.scalar("Opacity", 0.97, "Scorch"))
+    # DetailDark 0.12 left the scorch at L* ~25 (gate F9): core must be L* 10-15.
+    g.out(g.mul(detail, g.scalar("DetailDark", 0.035, "Scorch")), "MP_BASE_COLOR")
     g.out(g.scalar("Roughness", 0.55, "Scorch"), "MP_ROUGHNESS")
     g.out(alpha, "MP_OPACITY")
     _compile(mat)

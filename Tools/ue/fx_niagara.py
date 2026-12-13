@@ -8,9 +8,10 @@ NS_Rain       light-moderate rain (brief 3c): streaks ~3 m long, 5 cm wide, alph
               9.5 m/s and drifting 3.4 m/s downwind, i.e. ~20 deg slant; a 260 x 230 m box over the
               board. Density: the owner found ~850 visible streaks at the default zoom a bit dense
               (Memroot preference), so the spawn rate aims at ~600-700 on screen at z12.
-NS_WreckFire  burning wreck: Flame02 flipbook tongues (16 x 4) plus a dark smoke column of
-              smoke_column puffs rising ~2.6 m/s and drifting on the same wind, 3 -> 8 m wide,
-              ~25 m tall (brief 4 #15). Warm-up 14 s so a still never shows a young column.
+NS_WreckFire  burning wreck: Flame02 flipbook tongues (16 x 4) plus a lit smoke column of
+              smoke_column puffs rising ~4.5 -> 2 m/s (buoyancy) and drifting on the same wind,
+              3 -> 8 m wide, ~24 m tall, ~20 deg lean (brief 4 #15, gate F1). Warm-up 14 s so a
+              still never shows a young column.
 WIND_CM_S is the one wind vector (rain, smoke; the foliage sway in materials.py uses its direction).
 Every system is rebuilt from a template on each run (the old asset is deleted first).
 """
@@ -101,7 +102,21 @@ class System:
     def system_data(self, **props):
         tool(NS + "SetSystemData", {"system": self.ref, "systemData": {"propertyValues": json.dumps(props)}})
 
+    def recompile_update_parameters(self):
+        """Toggle the particle-update SetParameters modules off and on. Observed: the expressions
+        set last on an update module did not run (the smoke sat unmoving at the hull while
+        GetSystemCompileState said UpToDate) until a later edit of that module. Spawn modules
+        are left alone: toggling them too lost both emitters."""
+        for em in tool(NS + "GetSystemSummary", {"system": self.ref})["emitters"]:
+            topo = tool(NS + "GetEmitterTopology", {"emitterRef": {"system": self.ref, "emitterName": em["emitterName"]}})
+            for m in (topo.get("particleUpdateScript") or {}).get("modules", []):
+                if m["bIsSetParametersModule"]:
+                    ref = self._ref(em["emitterName"], "ParticleUpdateScript", m["moduleName"])
+                    tool(NS + "SetModuleEnabled", {"moduleRef": ref, "bEnabled": False})
+                    tool(NS + "SetModuleEnabled", {"moduleRef": ref, "bEnabled": True})
+
     def finish(self):
+        self.recompile_update_parameters()
         st = tool(NS + "GetSystemCompileState", {"system": self.ref})
         bad = [(s["emitterName"], s["scriptName"], s["errorSummary"]) for s in st["scripts"] if s["errorSummary"]]
         if st.get("bHasErrors") or bad:
@@ -150,22 +165,31 @@ def build_wreck():
     })
     s.renderer(f, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, SubImageSize={"x": 16, "y": 4},
                bCastShadows=False, SortMode="ViewDepth")
-    # Dense smoke column: 25 m tall, 3 -> 8 m wide, leaning with the wind; L* 12-27, top thinning.
+    # Smoke column (gate F1): rises from the flames at ~4.5 m/s, buoyancy dying off with age, so
+    # it tops out ~24 m up; widens 3 -> 8 m; drifts downwind on the rain's wind vector (WIND_CM_S),
+    # the drift growing with height, so the column leans ~20 deg off vertical, never toward a camera.
+    # Visible puff ~0.65 of a flipbook cell, so sprite = visible / 0.65. Per-puff alpha falls with
+    # age as overlap grows (spacing shrinks while sprites widen): ~0.75 accumulated at the base,
+    # <= 0.35 at the top. A lean/sideways drift of 0.3 x wind and a 7 s life give ~7 m of lean.
     k = s.emitter("Smoke")
-    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=6.0)
-    s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=9.0, Lifetime_Max=11.0)
+    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=4.0)
+    s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=6.5, Lifetime_Max=7.5)
     s.set_params(k, "ParticleSpawnScript", {
-        "Position": "Engine.Owner.Position + float3((rand(1.0f)-0.5f)*120.0f, (rand(1.0f)-0.5f)*120.0f, 300.0f)",
-        # Rise ~4.5 m/s and drift with the wind: the column leans ~35 deg off vertical and stands
-        # ~40 m tall, so it reads as a column from the high zoom-12 camera, not a ground streak.
-        "Velocity": "float3(%.1ff, %.1ff, 450.0f) * (0.85f + 0.3f*rand(1.0f))" % (wx * 0.9, wy * 0.9),
-        "SpriteSize": "float2(1.0f, 1.0f) * (480.0f + rand(200.0f))",
-        "SubImageIndex": "floor(rand(63.99f))",
+        "Position": "Engine.Owner.Position + float3((rand(1.0f)-0.5f)*120.0f, (rand(1.0f)-0.5f)*120.0f, 260.0f)",
+        "Velocity": "float3(0.0f, 0.0f, 450.0f)",
+        "SpriteSize": "float2(460.0f, 460.0f)",
+        "SubImageIndex": "2.0f",
         "SpriteRotation": "rand(360.0f)",
     })
     s.set_params(k, "ParticleUpdateScript", {
-        "Color": "float4(0.42f + 0.4f*Particles.NormalizedAge, 0.41f + 0.4f*Particles.NormalizedAge, 0.40f + 0.42f*Particles.NormalizedAge,"
-                 " saturate(Particles.NormalizedAge*6.0f) * saturate((1.0f-Particles.NormalizedAge)*1.6f) * 0.38f)",
+        # Buoyancy: the rise slows from 4.5 to ~2 m/s; the wind takes the puff as it climbs.
+        "Velocity": "float3(%.1ff, %.1ff, 0.0f) * (0.6f * Particles.NormalizedAge)"
+                    " + float3(0.0f, 0.0f, 450.0f * (1.0f - 0.55f * Particles.NormalizedAge))" % (wx, wy),
+        # Size grows 3 -> 8 m in M_WreckSmoke (world position offset by age).
+        # The flipbook thins with age by itself (dense roll -> wisps).
+        "SubImageIndex": "2.0f + Particles.NormalizedAge * 58.0f",
+        "Color": "float4(0.5f, 0.5f, 0.51f, saturate(Particles.NormalizedAge * 10.0f)"
+                 " * 0.5f * pow(saturate(1.0f - Particles.NormalizedAge), 3.5f))",
     })
     s.renderer(k, Material={"refPath": "/Game/FX/M_WreckSmoke.M_WreckSmoke"}, SubImageSize={"x": 8, "y": 8},
                bCastShadows=False, SortMode="ViewDepth")
