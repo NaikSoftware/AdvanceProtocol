@@ -13,6 +13,8 @@ import json
 import math
 import os
 
+import sys
+
 import unreal
 
 SRC = "/Game/Maps/River"
@@ -21,10 +23,46 @@ VFOV_DEG = 42.0
 PHONE_ASPECT = float(os.environ.get("PHONE_ASPECT", str(2992.0 / 1344.0)))   # Pixel 10 Pro XL
 CAM_NAME = os.environ.get("PHONE_CAM", "centre_bridge_z12")
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 
 
 def log(msg):
     unreal.log("[phone_map] " + msg)
+
+
+def phone_swaps(sub):
+    """Phone-only replacements (phone_assets.py); PHONE_SWAPS=0 keeps the plain copy of River."""
+    if os.environ.get("PHONE_SWAPS", "1") != "1":
+        return
+    import phone_assets as pa
+    res = pa.build_all()
+    actors = sub.get_all_level_actors()
+    if res["ground"]:
+        for a in actors:
+            if a.get_class().get_name() == "Landscape":
+                a.set_editor_property("landscape_material", res["ground"])
+                log("landscape material -> %s" % res["ground"].get_name())
+    # The water body's single-layer-water material draws nothing on mobile: replace the body and
+    # its zone by one opaque ribbon mesh.
+    for a in actors:
+        if a.get_class().get_name() in ("WaterBodyRiver", "WaterZone"):
+            log("removed %s" % a.get_actor_label())
+            sub.destroy_actor(a)
+    river = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+    river.set_actor_label("PhoneRiver")
+    rc_ = river.get_editor_property("static_mesh_component")
+    rc_.set_static_mesh(res["river"])
+    rc_.set_material(0, res["water_mat"])
+    rc_.set_editor_property("cast_shadow", False)
+    sky = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(10000, 10000, 0), unreal.Rotator(0, 0, 0))
+    sky.set_actor_label("PhoneSkyDome")
+    sc = sky.get_editor_property("static_mesh_component")
+    sc.set_static_mesh(unreal.load_asset("/Engine/EngineSky/SM_SkySphere"))
+    sc.set_material(0, res["sky"])
+    sc.set_editor_property("cast_shadow", False)
+    sky.set_actor_scale3d(unreal.Vector(400.0, 400.0, 400.0))
+    log("river ribbon and sky dome placed")
 
 
 def main():
@@ -60,6 +98,8 @@ def main():
     comp.set_editor_property("aspect_ratio_axis_constraint", unreal.AspectRatioAxisConstraint.ASPECT_RATIO_MAINTAIN_XFOV)
     log("camera %s pos %s rot %s hfov %.2f (vfov %.1f at aspect %.3f)"
         % (CAM_NAME, cam["pos"], cam["rot"], hfov, VFOV_DEG, PHONE_ASPECT))
+
+    phone_swaps(sub)
 
     if not unreal.EditorLoadingAndSavingUtils.save_map(world, DST):
         raise RuntimeError("save %s failed" % DST)
