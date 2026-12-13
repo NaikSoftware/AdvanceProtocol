@@ -36,6 +36,8 @@ import river_common as rc  # noqa: E402
 import ue_util as uu       # noqa: E402
 
 FORCE = os.environ.get("RIVER_FORCE_REIMPORT") == "1"
+# Reimport only the GLB meshes (textures kept): the first run left the meshes' materials unsaved.
+FORCE_MESHES = FORCE or os.environ.get("RIVER_FORCE_MESHES") == "1"
 PIPE_DIR = rc.CONTENT_IMPORTED + "/Pipelines"
 SRC_GLTF_ASSETS_PIPE = "/Interchange/Pipelines/DefaultGLTFAssetsPipeline"   # from BaseEngine.ini stack
 SRC_GLTF_PIPE = "/Interchange/Pipelines/DefaultGLTFPipeline.DefaultGLTFPipeline"
@@ -145,7 +147,7 @@ def import_meshes(placements, pipes, state):
         src = os.path.join(rc.GODOT_REPO, entry["path"])
         dest = "%s/%s/%s" % (rc.CONTENT_IMPORTED, rc.asset_category(key), key)
         prev = state["assets"].get(key)
-        if prev and not FORCE and all(uu.eal().does_asset_exist(p) for p in prev["meshes"].values()):
+        if prev and not FORCE_MESHES and all(uu.eal().does_asset_exist(p) for p in prev["meshes"].values()):
             log.info("skip %s (already imported, %d meshes)" % (key, len(prev["meshes"])))
             continue
         if not os.path.isfile(src):
@@ -160,6 +162,10 @@ def import_meshes(placements, pipes, state):
         if not ok:
             log.error("Interchange import failed for %s" % key)
             continue
+        # Interchange leaves the materials and textures it creates unsaved (dirty packages); only
+        # saving the meshes below lost them on the next editor start and every mesh came back
+        # with empty material slots. Save the whole destination folder.
+        uu.eal().save_directory(dest, only_if_is_dirty=False, recursive=True)
         meshes = static_meshes_in(dest)
         if not meshes:
             log.error("no StaticMesh produced for %s (objects=%s)" % (key, [o.get_name() for o in objs]))
