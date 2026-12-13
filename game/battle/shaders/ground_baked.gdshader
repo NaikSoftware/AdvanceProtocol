@@ -318,7 +318,10 @@ void fragment() {
 			vec2 sb = texture(bake_detail_lin, buv).ba;
 			float flat_k = 1.0 - 0.8 * max(sb.x, sb.y);
 			nxy /= max(flat_k, 0.2);
-			near_layer(int(dt.r * 255.0 + 0.5), dt.g, detail_fade, p, dpx, dpy, alb, nxy);
+			// Частка шару 0 (немає чого відновлювати): відношення в near_layer множиться на неї, а деталь — на keep ∝ їй, тож виклик нічого б не змінив.
+			if (dt.g > 0.0) {
+				near_layer(int(dt.r * 255.0 + 0.5), dt.g, detail_fade, p, dpx, dpy, alb, nxy);
+			}
 			if (sb.x > 0.01) {
 				rock_k = slope_stones(p, dpx, dpy, sb.x, alb, nxy);
 			}
@@ -341,19 +344,38 @@ void fragment() {
 					}
 					rt = asphalt_cut(rt, asphalt_edge(rt, 0.0, 0.0), 0.0);
 				}
-				float de = road_edge_distance(p, rf, rt);
 				float soft = road_edge_soft(rt);
 				float blur = 0.5 * length(bake_blur(dpx, dpy) * (METRES_PER_TILE / bake_px));
 				float sb = sqrt(soft * soft + blur * blur);
-				float c_s = 1.0 - smoothstep(-soft, soft, de);
-				float c_b = 1.0 - smoothstep(-sb, sb, de);
-				// Під водою (міст, брід) дороги не видно — як у повному шейдері.
-				float dry = use_height ? smoothstep(-0.05, 0.25, (world_pos.y - water_level) / 0.125) : 1.0;
-				if (!near_end) {
-					alb = max(alb + dry * road_edge_fix(p, rf, rt, de, blur, c_s, c_b, bdx, bdy), vec3(0.0));
-				}
-				if (rt.g > 0.01 && dry > 0.0) {
-					rut_fix(rt, rf, drf, dpx, dpy, blur, c_s * dry, c_b * dry, alb, puddle);
+				// Межі, у яких лежить de = rf.x + шум·amp + виступ (road_edge_distance: обидва шуми в [-1, 1], виступ в [0, 1]).
+				// Глибоко на дорозі (de ≤ -sb) покриття рівно 1 і край нічого не додає, далеко за краєм (de ≥ ext) — рівно 0 і так само:
+				// шум країв (сім vnoise) і весь край-фікс там дають нуль, тож їх не рахуємо.
+				float amp = 0.08 * rt.r + 0.3 * rt.g + 0.15 * rt.b;
+				float bite = 0.6 * rt.g + 0.12 * rt.b;
+				float sw = sqrt(0.015 * 0.015 + blur * blur);
+				bool deep = rf.x + amp + bite + 0.002 <= -sb;
+				bool far_out = rf.x - amp - 0.002 >= max(max(sb, 0.14), 0.125 + sw);
+				if (!far_out) {
+					float de = -1000.0;
+					float c_s = 1.0;
+					float c_b = 1.0;
+					if (!deep) {
+						de = road_edge_distance(p, rf, rt);
+						c_s = 1.0 - smoothstep(-soft, soft, de);
+						c_b = 1.0 - smoothstep(-sb, sb, de);
+					}
+					// Під водою (міст, брід) дороги не видно — як у повному шейдері.
+					float dry = use_height ? smoothstep(-0.05, 0.25, (world_pos.y - water_level) / 0.125) : 1.0;
+					if (!near_end) {
+						vec3 edge = vec3(0.0);
+						if (!deep) {
+							edge = road_edge_fix(p, rf, rt, de, blur, c_s, c_b, bdx, bdy);
+						}
+						alb = max(alb + dry * edge, vec3(0.0));
+					}
+					if (rt.g > 0.01 && dry > 0.0) {
+						rut_fix(rt, rf, drf, dpx, dpy, blur, c_s * dry, c_b * dry, alb, puddle);
+					}
 				}
 			}
 		}
