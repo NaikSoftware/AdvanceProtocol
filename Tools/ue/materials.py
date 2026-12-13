@@ -228,7 +228,7 @@ def build_landscape_material(tmap):
     puddle_lvl = g.scalar("PuddleLevel", 0.32)
     puddle_sharp = g.scalar("PuddleSharpness", 10.0)
     hcontrast = g.scalar("HeightContrast", 4.0)
-    macro_str = g.scalar("MacroStrength", 0.35)
+    macro_str = g.scalar("MacroStrength", 0.6)
 
     wp = g.node(unreal.MaterialExpressionWorldPosition, -1800)
     xy = g.mask(wp, r=True, g=True, x=-1600)
@@ -246,7 +246,9 @@ def build_landscape_material(tmap):
         if tset is None:
             raise RuntimeError("texture set %s for layer %s not imported" % (cfg["tex"], layer))
         roles = tset["roles"]
-        uv = world_uv(g, xy, float(tset["tile_m"]))
+        # "tile_m" in LAYER_TEXTURES overrides the set's real size: 2 m sets repeat four times per
+        # 8 m board tile and read as a grid from the game camera.
+        uv = world_uv(g, xy, float(cfg.get("tile_m", tset["tile_m"])))
         alb = g.mul(g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv),
                     g.scalar(layer + "_Tint", cfg.get("tint", 1.0), "Tints"))
         nrm = g.tex(layer + "_Normal", roles["normal"], "normal", uv)
