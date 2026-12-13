@@ -32,6 +32,7 @@ import materials           # noqa: E402
 SKIP = set(filter(None, os.environ.get("RIVER_SKIP", "").split(",")))
 EDIT_LAYER = "Layer"      # CreateLandscape makes one edit layer named "Layer" (LandscapeEditorSubsystem.h)
 PLANE_MESH = "/Engine/BasicShapes/Plane"
+RIVER_PLANE_MESH = "/Engine/EditorMeshes/Dataflow/SM_Dataflow_Plane"     # 100 x 100 uu, 10 x 10 quads
 RAIN_SYSTEM = "/Game/FX/NS_Rain"
 CLOUD_MATERIAL = "/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"
 SKY_CUBEMAP = "/Engine/EngineResources/GrayLightTextureCube"
@@ -207,7 +208,7 @@ def sync_water_spline(spline):
     log.warn("WaterSplineComponent sync function not found")
 
 
-RIVER_SURFACE_WIDEN = 1.0     # 1.3 made the river read ~1.6x Godot's width and left the bank reeds in open water
+RIVER_SURFACE_WIDEN = 0.8     # 1.3 read ~1.6x Godot's width; 1.0 still ~1.25x at z12 (gate F8: 104-126 px vs 81-90)
 
 
 def build_river_surface():
@@ -218,7 +219,9 @@ def build_river_surface():
     shoreline.
     """
     pts = rc.load_river_points()["points"]
-    plane = unreal.load_asset(PLANE_MESH)
+    # A 10 x 10 grid plane, not BasicShapes/Plane (2 triangles): with the ribbon edge now the
+    # shoreline (RIVER_SURFACE_WIDEN 0.8), 2.7 m straight chords showed as corners on every bend.
+    plane = unreal.load_asset(RIVER_PLANE_MESH) or unreal.load_asset(PLANE_MESH)
     mat = uu.load(rc.CONTENT_MATERIALS + "/M_RiverSurface")
     actor = uu.spawn(unreal.StaticMeshActor, (0, 0, 0), label="River_Surface", folder="River/Water")
     P = [(p["x_cm"], p["y_cm"], p["z_cm"]) for p in pts]
@@ -244,18 +247,50 @@ def build_river_surface():
 
 # --------------------------------------------------------------------------- roads
 
+# Asphalt as wide as Godot draws it (gate F2): roads.json's 4.6 m read ~0.35x of the Godot road
+# at z6; Godot's asphalt is ~0.75 tile, the width of the centre bridge deck it joins.
+ASPHALT_WIDTH_CM = 600.0
+# Every bridge gets a dark wet asphalt deck (gate F4): the bare concrete deck was the brightest
+# surface on the board (L* 44); narrower than the road so it stays inside the parapets.
+DECK_WIDTH_CM = 540.0
+DECK_LIFT_CM = 3.0
+DECK_LIFT_FLOATING_CM = 16.0   # the pontoon deck stands above deck_top_z_cm; at 3 cm the overlay hid under it
+
+
 def build_roads():
     plane = unreal.load_asset(PLANE_MESH)
     mats = {"asphalt": uu.load(rc.CONTENT_MATERIALS + "/MI_Road_Asphalt"),
             "dirt": uu.load(rc.CONTENT_MATERIALS + "/MI_Road_Dirt")}
-    total = 0
+    total = decks = 0
+    bridges = [it for it in rc.load_placements()["items"] if it["kind"] == "bridge"]
     for road in rc.load_roads()["roads"]:
+        deck = rc.road_segments(road, stride=2, bridges=True)
+        if deck:
+            mx, my = deck[len(deck) // 2][0][:2]
+            near = min(bridges, key=lambda b: (b["x_cm"] - mx) ** 2 + (b["y_cm"] - my) ** 2)
+            lift = DECK_LIFT_FLOATING_CM if (near.get("extra") or {}).get("floats") else DECK_LIFT_CM
+            deck = [(tuple(p0[:2]) + (p0[2] + lift,), t0, tuple(p1[:2]) + (p1[2] + lift,), t1)
+                    for (p0, t0, p1, t1) in deck]
+        if deck:
+            actor = uu.spawn(unreal.StaticMeshActor, (0, 0, 0), label="BridgeDeck_%02d" % road["id"],
+                             folder="River/Roads")
+            for (p0, t0, p1, t1) in deck:
+                sm = uu.add_component(actor, unreal.SplineMeshComponent, log)
+                sm.set_static_mesh(plane)
+                sm.set_material(0, mats["asphalt"])
+                sm.set_start_and_end(uu.vec(*p0), uu.vec(*t0), uu.vec(*p1), uu.vec(*t1), False)
+                sm.set_start_scale(unreal.Vector2D(DECK_WIDTH_CM / 100.0, 1.0), False)
+                sm.set_end_scale(unreal.Vector2D(DECK_WIDTH_CM / 100.0, 1.0), True)
+                sm.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+                sm.set_editor_property("cast_shadow", False)
+                decks += 1
         segs = rc.road_segments(road, stride=2)
         if not segs:
             continue
         actor = uu.spawn(unreal.StaticMeshActor, (0, 0, 0), label="Road_%02d_%s" % (road["id"], road["surface"]),
                          folder="River/Roads")
-        width_scale = float(road["width_cm"]) / 100.0     # Plane is 100 uu wide
+        width = ASPHALT_WIDTH_CM if road["surface"] == "asphalt" else float(road["width_cm"])
+        width_scale = width / 100.0     # Plane is 100 uu wide
         for (p0, t0, p1, t1) in segs:
             sm = uu.add_component(actor, unreal.SplineMeshComponent, log)
             sm.set_static_mesh(plane)
@@ -265,8 +300,9 @@ def build_roads():
             sm.set_end_scale(unreal.Vector2D(width_scale, 1.0), True)
             sm.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             total += 1
-    log.info("roads: %d spline-mesh segments" % total)
+    log.info("roads: %d spline-mesh segments, %d bridge-deck segments" % (total, decks))
     report["road_segments"] = total
+    report["deck_segments"] = decks
 
 
 # --------------------------------------------------------------------------- props
@@ -300,7 +336,8 @@ def item_transform(item, amap):
     """(location, rotator, scale, transform) for one placement."""
     yaw = rc.yaw_for_item(item, None, amap.get("yaw_offsets", {}))
     s = float(item.get("scale", 1.0)) * float(amap.get("extra_scale", 1.0))
-    loc, r, sc = uu.vec(item["x_cm"], item["y_cm"], item["z_cm"]), uu.rot(0, yaw, 0), uu.vec(s, s, s)
+    w = s * float(item.get("crown_wide", 1.0))       # Godot's WIDE crowns: wider than tall
+    loc, r, sc = uu.vec(item["x_cm"], item["y_cm"], item["z_cm"]), uu.rot(0, yaw, 0), uu.vec(w, w, s)
     return loc, r, sc, unreal.Transform(loc, r, sc)
 
 
@@ -312,17 +349,18 @@ WET_ROUGH = (0.5, 0.25)   # roughness x0.5, not below 0.25: roofs 0.25-0.35, she
 _wet_cache = {}
 
 
-def wet_overrides(comp):
+def wet_overrides(comp, albedo=(WET_ALBEDO,) * 3, rough=None, tag=""):
     """Rain-wet copy of every glTF material slot (child instance: BaseColorFactor and RoughnessFactor),
-    set on the component only, so the imported assets stay untouched."""
+    set on the component only, so the imported assets stay untouched. rough: a fixed roughness
+    floor instead of the WET_ROUGH rule (hay stays matte)."""
     mel = unreal.MaterialEditingLibrary
     for i, src in enumerate(comp.get_materials()):
         if src is None or not isinstance(src, unreal.MaterialInstance):
             continue
         path = src.get_path_name()
-        mi = _wet_cache.get(path)
+        mi = _wet_cache.get(path + tag)
         if mi is None:
-            name = "MIW_" + path.split("/")[-3] + "_" + src.get_name()
+            name = "MIW_" + path.split("/")[-3] + "_" + src.get_name() + tag
             mi, _ = uu.create_asset(name, WET_DIR, unreal.MaterialInstanceConstant,
                                     unreal.MaterialInstanceConstantFactoryNew())
             mel.set_material_instance_parent(mi, src)
@@ -335,11 +373,12 @@ def wet_overrides(comp):
             except Exception:  # noqa: BLE001
                 c = unreal.LinearColor(1, 1, 1, 1)
             mel.set_material_instance_vector_parameter_value(
-                mi, "BaseColorFactor", unreal.LinearColor(c.r * WET_ALBEDO, c.g * WET_ALBEDO, c.b * WET_ALBEDO, c.a))
-            mel.set_material_instance_scalar_parameter_value(mi, "RoughnessFactor", max(WET_ROUGH[1], r * WET_ROUGH[0]))
+                mi, "BaseColorFactor", unreal.LinearColor(c.r * albedo[0], c.g * albedo[1], c.b * albedo[2], c.a))
+            mel.set_material_instance_scalar_parameter_value(
+                mi, "RoughnessFactor", max(rough, r) if rough is not None else max(WET_ROUGH[1], r * WET_ROUGH[0]))
             mel.update_material_instance(mi)
             uu.save(mi)
-            _wet_cache[path] = mi
+            _wet_cache[path + tag] = mi
         comp.set_material(i, mi)
 
 
@@ -369,7 +408,12 @@ def build_props():
             # building, fence or pole shadows on this map, and Lumen sky occlusion grounds them.
             if kind not in SHADOW_KINDS:
                 a.static_mesh_component.set_editor_property("cast_shadow", False)
-            if kind in WET_KINDS:
+            if kind == "hay":
+                # Wet straw, not three identical saturated yellow bales (gate F7).
+                k = rc.stable_pick(range(len(rc.HAY_SHADES)), "hay", round(item["x_cm"]), round(item["y_cm"]))
+                f = rc.HAY_SHADES[k]
+                wet_overrides(a.static_mesh_component, tuple(c * f for c in rc.HAY_WET), rc.HAY_ROUGH, "_hay%d" % k)
+            elif kind in WET_KINDS:
                 wet_overrides(a.static_mesh_component)
             uu.tag_actor(a, "%s_%04d_%s" % (kind, idx, item["asset"]), "River/" + kind.capitalize(),
                          extra_tags=("kind:" + kind,))
@@ -635,8 +679,9 @@ def build_wreck():
                             unreal.MaterialInstanceConstantFactoryNew())
     mel = unreal.MaterialEditingLibrary
     mel.set_material_instance_parent(mi, parent)          # the mesh's own M_Unit instance
-    mel.set_material_instance_vector_parameter_value(mi, "Tint", uu.lin(0.11, 0.1, 0.095))
-    mel.set_material_instance_scalar_parameter_value(mi, "RoughnessScale", 0.75)
+    # 0.11 still read as an intact tan tank under the fire light (gate F9): soot black.
+    mel.set_material_instance_vector_parameter_value(mi, "Tint", uu.lin(0.045, 0.04, 0.037))
+    mel.set_material_instance_scalar_parameter_value(mi, "RoughnessScale", 1.0)
     mel.update_material_instance(mi)
     uu.save(mi)
     for i in range(a.static_mesh_component.get_num_materials()):
@@ -655,7 +700,7 @@ def build_wreck():
                   folder="River/Wreck")
     lc = pl.get_component_by_class(unreal.PointLightComponent)
     lc.set_mobility(unreal.ComponentMobility.MOVABLE)
-    uu.set_props(lc, {"intensity": 9.0e4, "intensity_units": unreal.LightUnits.LUMENS,
+    uu.set_props(lc, {"intensity": 6.0e4, "intensity_units": unreal.LightUnits.LUMENS,
                       "light_color": unreal.Color(r=255, g=150, b=70, a=255),
                       "attenuation_radius": 1400.0, "source_radius": 60.0, "cast_shadows": False}, log, "FireLight")
     scorch = uu.load("/Game/FX/M_Scorch")

@@ -286,15 +286,18 @@ def texture_asset_name(entry_name, role):
 # tint: albedo multiplier, matched by eye against the Godot frames (the CC0 sets differ a lot in
 # brightness: withered_grass 172, Ground050 158, asphalt_04 134 mean sRGB vs sparse_grass 79).
 LAYER_TEXTURES = {
-    "Meadow":      {"tex": "withered_grass",    "porosity": 0.6, "puddle": 0.25, "tint": (0.27, 0.28, 0.18), "tile_m": 5.3},  # olive-ochre (Godot meadow b* ~+12, a* ~0)  # sparse_grass read orange next to Godot's muted olive,
+    "Meadow":      {"tex": "withered_grass",    "porosity": 0.6, "puddle": 0.0, "tint": (0.27, 0.28, 0.18), "tile_m": 5.3},  # olive-ochre (Godot meadow b* ~+12, a* ~0)  # sparse_grass read orange next to Godot's muted olive,
     "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.6,  "tint": (0.74, 0.8, 0.78), "tile_m": 4.0},  # farm_soil is red-brown: desaturated
     "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0,  "tint": 0.6},
     "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0,  "tint": (0.29, 0.30, 0.2), "tile_m": 6.1},
     "Marsh":       {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 0.5,  "tint": 0.8, "tile_m": 3.7},   # Ground050 (2 m default tile) read as a pale checkerboard
     "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.3, "puddle": 0.4,  "tint": 0.4},
     "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 1.0,  "tint": 1.0, "tile_m": 3.3},
-    "RiverBank":   {"tex": "coast_sand_05",     "porosity": 0.9, "puddle": 0.0,  "tint": 1.0},
-    "RiverBed":    {"tex": "river_small_rocks", "porosity": 1.0, "puddle": 0.0,  "tint": 0.8},
+    # Grass to the waterline like Godot (gate F8): coast_sand_05 (sRGB ~65) wet-darkened made a
+    # dark halo several metres wide along both banks.
+    "RiverBank":   {"tex": "withered_grass",    "porosity": 0.75, "puddle": 0.0, "tint": (0.22, 0.22, 0.145), "tile_m": 5.3},
+    # Dark wet mud rim where the 0.8 ribbon leaves the bed's edge dry (was a pale grey strip).
+    "RiverBed":    {"tex": "river_small_rocks", "porosity": 1.0, "puddle": 0.0,  "tint": (0.34, 0.31, 0.26)},
     "Rubble":      {"tex": "Gravel035",         "porosity": 0.4, "puddle": 0.0,  "tint": 0.45, "tile_m": 3.0},
     "Yard":        {"tex": "dirt_aerial_03",    "porosity": 0.8, "puddle": 0.8,  "tint": 0.6},
 }
@@ -415,6 +418,28 @@ GARDEN_KEEP = 0.34
 GARDEN_SMALL = ("yard_lilac", "yard_elder", "yard_berry_row", "yard_thuja")
 REED_MAX_DEPTH_CM = 35.0      # reeds deeper than this stood in open water off the 1.0 ribbon
 
+# Godot's late-autumn forest (forest_scatter.gd LATE_CANOPY): Spruce 0.2, Pine 0.1, Birch 0.4,
+# Oak 0.3. The generator's own species map left whole stands conifer (a blue-teal block where
+# Godot shows orange, ochre and green crowns), so the comparison build re-draws each forest tree.
+# Broadleaf crowns are WIDE (1.45x) as in Godot, spruce LATE_SPRUCE_W (0.85x); the "_R" forms
+# (brown leaves) and the hero trees carry full crowns, the A/B forms read as thin bare sticks.
+LATE_CANOPY = (("conifer", ("spruce_a", "spruce_b"), (), 0.2), ("conifer", ("pine_a", "pine_b", "pine_c"), (), 0.1),
+               ("broadleaf", ("birch_r", "hero_birch"), ("birch_a", "birch_b"), 0.4),
+               ("broadleaf", ("oak_r", "hero_oak", "hero_lime"), ("oak_a", "oak_b"), 0.3))
+LEAFY_SHARE = 0.75            # of broadleaf picks: leafy forms vs the bare A/B forms
+CROWN_WIDE = {"broadleaf": 1.45, "pine": 1.45, "spruce": 0.85}
+ORCHARD_MIN_SCALE = 0.75      # scattered orchard trees at 0.35-0.45 read as pale stick saplings
+# Ruins as Godot draws them (prop_layer.gd: ruin_half_* weight 6 vs ruin_h1/h3 weight 1): standing
+# dark timber house shells, read off compare/godot/*.png at these cells.
+# ruin_half_house2 (yellow plaster, green roof) read as an intact house from these cameras.
+RUIN_MODEL_OVERRIDE = {(14, 7): "ruin_half_house1_b", (11, 14): "ruin_half_house1_c",
+                       (15, 17): "ruin_half_house1"}
+EXTRA_ASSETS = {k: {"path": "assets/props/%s.glb" % k, "note": ""} for k in RUIN_MODEL_OVERRIDE.values()}
+# Hay as Godot wets it (prop_layer.gd HAY_WET, HAY_ROUGH), each bale its own shade (gate F7).
+HAY_WET = (0.62, 0.6, 0.5)
+HAY_ROUGH = 0.8
+HAY_SHADES = (0.78, 0.92, 1.0)
+
 
 def _rng(*parts):
     import random
@@ -449,7 +474,16 @@ def comparison_items(placements, river_points=None, units=False):
             key = (int(round(it["x_cm"] / TILE_CM)), int(round(it["y_cm"] / TILE_CM)))
             if key in HOUSE_MODEL_OVERRIDE:
                 it = dict(it, asset=HOUSE_MODEL_OVERRIDE[key])
+        if k == "rubble":
+            key = (int(round(it["x_cm"] / TILE_CM)), int(round(it["y_cm"] / TILE_CM)))
+            if key in RUIN_MODEL_OVERRIDE:
+                it = dict(it, asset=RUIN_MODEL_OVERRIDE[key])
+        if k == "tree":
+            it = late_canopy_tree(it)
+        if k == "orchard":
+            it = dict(it, scale=max(it.get("scale", 1.0), ORCHARD_MIN_SCALE), crown_wide=CROWN_WIDE["broadleaf"])
         out.append(it)
+    houses = [(it["x_cm"], it["y_cm"]) for it in out if it["kind"] == "house"]
     # Meadow groups, one draw per 4x4 patch over the whole world (board and ring alike).
     patches = {}
     for it in meadow:
@@ -468,11 +502,42 @@ def comparison_items(placements, river_points=None, units=False):
             else:
                 t, d = r.uniform(0, 2 * math.pi), r.uniform(0.35, 0.7) * TILE_CM
                 dx, dy = d * math.cos(t), d * math.sin(t)
+            if in_front_of_house(anchor["x_cm"] + dx, anchor["y_cm"] + dy, houses):
+                continue
             out.append(dict(anchor, x_cm=anchor["x_cm"] + dx, y_cm=anchor["y_cm"] + dy,
                             z_cm=anchor["z_cm"] - 5.0, yaw_deg=r.uniform(-180, 180),
                             scale=r.uniform(0.9, 1.1),
                             variant_names=MEADOW_TREE_NAMES if tree else MEADOW_BUSH_NAMES))
     return out
+
+
+def late_canopy_tree(it):
+    """Forest tree re-drawn to Godot's late-autumn species mix (LATE_CANOPY), crown widened."""
+    r = _rng("canopy", round(it["x_cm"]), round(it["y_cm"]))
+    u, acc = r.random(), 0.0
+    for kind, leafy, bare, w in LATE_CANOPY:
+        acc += w
+        if u < acc:
+            break
+    names = leafy
+    if kind == "broadleaf":
+        names = leafy if r.random() < LEAFY_SHARE else bare
+        wide = CROWN_WIDE["broadleaf"]
+        asset = "forest_forest_broadleaf_late"
+    else:
+        wide = CROWN_WIDE["spruce" if "spruce_a" in names else "pine"]
+        asset = "forest_forest_conifer"
+    return dict(it, asset=asset, variant_names=names, crown_wide=wide)
+
+
+def in_front_of_house(x, y, houses, radius_cm=1.05 * TILE_CM):
+    """Camera side (+x, +y: the comparison cameras look along -x, -y) of a house, close enough that
+    a crown would cover its front wall (gate F3: the yellow house at (12, 4))."""
+    for hx, hy in houses:
+        dx, dy = x - hx, y - hy
+        if dx + dy > -0.2 * TILE_CM and dx * dx + dy * dy < radius_cm * radius_cm:
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------- roads
@@ -513,7 +578,7 @@ WRECK = {"x_cm": 10000.0, "y_cm": 10400.0, "z_cm": -107.0, "yaw_deg": 28.0,
          "ruts": [(10290.0, 11400.0), (10200.0, 10900.0), (10000.0, 10400.0)]}
 
 
-def road_segments(road, stride=2):
+def road_segments(road, stride=2, bridges=False):
     """Spline-mesh segments (p0, t0, p1, t1) for one road, skipping bridge decks.
 
     roads.json: points are XYZ cm at finished grade; on_bridge_spans are horizontal arc-length
@@ -538,7 +603,8 @@ def road_segments(road, stride=2):
     segs = []
     for k in range(len(idx) - 1):
         i0, i1 = idx[k], idx[k + 1]
-        if on_bridge(0.5 * (arc[i0] + arc[i1])):
+        # bridges=True: only the deck spans (an asphalt deck laid over the bridge mesh).
+        if on_bridge(0.5 * (arc[i0] + arc[i1])) != bridges:
             continue
         ip = idx[k - 1] if k > 0 else i0
         inx = idx[k + 2] if k + 2 < len(idx) else i1

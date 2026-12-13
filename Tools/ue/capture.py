@@ -21,6 +21,9 @@ Env:
     RIVER_CAPTURE_ONLY=name1,name2            subset of cameras
     RIVER_CAPTURE_CAMS=/abs/cams.json         camera list other than state/cameras.json (test views)
     RIVER_CAPTURE_DIR=/abs/dir                output directory other than compare/unreal
+    RIVER_CAPTURE_ADVANCE_S=0.25              advance every Niagara component this much sim time
+                                              before each shot (motion sequences: the editor does
+                                              not tick Niagara between high-res shots)
     RIVER_QUIT=1                              quit the editor when finished
 Confirmed in 5.9 source: AutomationBlueprintFunctionLibrary::TakeHighResScreenshot (argument order
 ResX, ResY, Filename, Camera, bMaskEnabled, bCaptureHDR, ComparisonTolerance, ComparisonNotes, Delay,
@@ -51,6 +54,7 @@ import ue_util as uu       # noqa: E402
 MODE = os.environ.get("RIVER_CAPTURE_MODE", "highres")
 WARMUP = int(os.environ.get("RIVER_CAPTURE_WARMUP", "120"))
 ONLY = set(filter(None, os.environ.get("RIVER_CAPTURE_ONLY", "").split(",")))
+ADVANCE_S = float(os.environ.get("RIVER_CAPTURE_ADVANCE_S", "0"))
 STARTUP_TICKS = 60            # let the editor finish opening its viewports
 TIMEOUT_TICKS = 3000
 
@@ -179,6 +183,11 @@ class Shooter:
                 return
             uu.level_sub().pilot_level_actor(self.actor)
             uu.level_sub().editor_set_game_view(True)
+            if ADVANCE_S > 0:
+                for a in uu.actor_sub().get_all_level_actors():
+                    if isinstance(a, unreal.NiagaraActor):
+                        a.get_editor_property("niagara_component").advance_simulation(
+                            max(1, int(round(ADVANCE_S * 30))), 1.0 / 30.0)
             self.state, self.ticks, self.dts = "warmup", 0, []
             log.info("camera %s: warming up %d frames" % (c["name"], WARMUP))
         elif self.state == "warmup":

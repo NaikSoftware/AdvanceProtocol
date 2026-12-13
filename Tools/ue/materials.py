@@ -273,8 +273,8 @@ def build_landscape_material(tmap):
 
     wetness = g.scalar("Wetness", 0.55)            # river.tres wetness
     puddle_amt = g.scalar("PuddleAmount", 1.0)
-    puddle_lvl = g.scalar("PuddleLevel", 0.32)
-    puddle_sharp = g.scalar("PuddleSharpness", 10.0)
+    puddle_lvl = g.scalar("PuddleLevel", 0.17)       # macro displacement under this = puddle
+    puddle_sharp = g.scalar("PuddleSharpness", 25.0)
     hcontrast = g.scalar("HeightContrast", 4.0)
     macro_str = g.scalar("MacroStrength", 0.6)
 
@@ -349,14 +349,26 @@ def build_landscape_material(tmap):
     color = g.mul(color, g.lerp(1.0, 0.6, wp_), x=900)
     rough = g.lerp(rough, 0.35, g.mul(wp_, 0.8), x=900)
 
-    # Puddles: flat (vertex normal z), low (blended height under PuddleLevel), puddle-prone layers.
+    # Puddles (gate F5: visible at zoom 12): flat ground (vertex normal z), puddle-prone layers,
+    # in the low spots of a metre-scale displacement map, the rim roughened by the layer height.
+    # Layer height alone made centimetre pits nobody could see from the game camera.
     vn = g.node(unreal.MaterialExpressionVertexNormalWS, 600)
-    flat = g.sat(g.mul(g.sub(g.mask(vn, b=True), 0.985), 60.0), x=800)
-    low = g.sat(g.mul(g.sub(puddle_lvl, height), puddle_sharp), x=800)
-    puddle = g.mul(g.mul(g.mul(flat, low), puddle_w), g.mul(puddle_amt, wetness), x=1000)
-    color = g.lerp(color, g.mul(color, 0.35), puddle, x=1200)
-    rough = g.lerp(rough, 0.03, puddle, x=1200)
-    normal = g.lerp(normal, ripple_normal(g, broad=0.4, rings=0.45, x=800), puddle, x=1200)
+    flat = g.sat(g.mul(g.sub(g.mask(vn, b=True), 0.97), 40.0), x=800)
+    # Low spots: the dirt_aerial_03 displacement map's pits and gully (dark = low) at 40 m and
+    # 23 m repeats -> 1.5-4 m puddles and a few longer runs, a few % of puddle-prone ground
+    # (0.24, ~10 %, read as snow patches over every field).
+    hroles = tmap[rc.MACRO_TEXTURE]["roles"]
+    pa = g.tex("PuddleLowA", hroles["height"], "height", world_uv(g, xy, 40.0))
+    pb = g.tex("PuddleLowB", hroles["height"], "height", g.add(world_uv(g, xy, 23.0), g.node(
+        unreal.MaterialExpressionConstant2Vector, -1400, r=0.37, g=0.61)))
+    low_h = g.node(unreal.MaterialExpressionMin, 600)
+    g.link(g.mask(pa, r=True, src_output="R"), low_h, "A")
+    g.link(g.mask(pb, r=True, src_output="R"), low_h, "B")
+    patch = g.sat(g.mul(g.sub(puddle_lvl, g.add(low_h, g.mul(g.sub(height, 0.5), 0.08))), puddle_sharp), x=800)
+    puddle = g.mul(g.mul(g.mul(flat, patch), g.sat(g.mul(puddle_w, 2.0))), g.mul(puddle_amt, 1.0), x=1000)
+    color = g.lerp(color, g.mul(color, 0.45), puddle, x=1200)
+    rough = g.lerp(rough, 0.05, puddle, x=1200)
+    normal = g.lerp(normal, ripple_normal(g, broad=0.15, rings=0.3, x=800), puddle, x=1200)
 
     g.out(color, "MP_BASE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
@@ -502,7 +514,7 @@ def build_road_material(tmap, mf):
     # AlbedoScale: asphalt_04 is a light grey (mean sRGB 134); Godot's road reads dark.
     # Asphalt: wet wheel paths x0.80 at roughness 0.10, no grass (brief 3b). Dirt: twin ruts
     # dL* -8..-12, a grass crown and puddles in the ruts, base darkened to L* 30-35 (brief 3a).
-    road_params = {"MI_Road_Asphalt": {"RutV": 0.27, "RutWidth": 0.1, "RutDark": 0.8, "RutRough": 0.1},
+    road_params = {"MI_Road_Asphalt": {"RutV": 0.25, "RutWidth": 0.13, "RutDark": 0.8, "RutRough": 0.12},
                    # Dirt ruts and their puddles come from the M_TankRuts decals (build_level.build_ruts).
                    "MI_Road_Dirt": {"RutDark": 1.0, "RutPuddles": 0.0, "CentreGrass": 0.85, "TileM": 5.0}}
     for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.1, 0.3),
@@ -663,9 +675,15 @@ def build_foliage_card():
     rgb = g.mask(tex, r=True, g=True, b=True)
     # Per-instance crown tone like Godot's instance data: part of the broadleaf crowns warm rust,
     # part olive-grey, each a little brighter or darker (WarmVariation 0 on conifers).
+    # Gate F3: one rust-only tone left the broadleaf forest a uniform dark mass; Godot's late
+    # forest mixes orange, ochre and still-green crowns. Per instance: 40 % orange, 30 % ochre,
+    # 30 % olive-green; WarmVariation 0 (conifers, reeds) keeps the atlas colour.
     rnd_c = g.node(unreal.MaterialExpressionPerInstanceRandom, -1400)
-    warm = g.mul(g.sat(g.mul(g.sub(rnd_c, 0.45), 20.0)), g.scalar("WarmVariation", 1.0, "Foliage"))
-    hue = g.lerp(g.const3((1.0, 1.0, 1.0)), g.const3((1.35, 1.0, 0.62)), warm)
+    to_ochre = g.sat(g.mul(g.sub(rnd_c, 0.4), 50.0))
+    to_green = g.sat(g.mul(g.sub(rnd_c, 0.7), 50.0))
+    autumn = g.lerp(g.lerp(g.const3((1.45, 0.95, 0.55)), g.const3((1.3, 1.12, 0.62)), to_ochre),
+                    g.const3((0.86, 1.1, 0.78)), to_green)
+    hue = g.lerp(g.const3((1.0, 1.0, 1.0)), autumn, g.scalar("WarmVariation", 1.0, "Foliage"))
     frac = g.node(unreal.MaterialExpressionFrac, -1000)
     g.link(g.mul(rnd_c, 7.31), frac, "")
     gain = g.lerp(0.88, 1.14, frac)
@@ -751,6 +769,10 @@ def assign_foliage_materials(card, shade):
                     # turned whole clumps orange.
                     if parent == card and ("conifer" in key or key.startswith("vegetation_")):
                         MEL.set_material_instance_scalar_parameter_value(mi, "WarmVariation", 0.0)
+                    if parent == card and "conifer" in key:
+                        # The spruce atlas under the cool sky read blue-teal (gate F3).
+                        MEL.set_material_instance_vector_parameter_value(
+                            mi, "FoliageTint", unreal.LinearColor(0.95, 1.05, 0.8, 1.0))
                     if parent == card and key.startswith("vegetation_"):
                         MEL.set_material_instance_scalar_parameter_value(mi, "SwayCm", 20.0)
                     MEL.update_material_instance(mi)
@@ -873,7 +895,8 @@ def build_river_surface():
     g.link(na, comb, "A")
     g.link(nb, comb, "B")
     g.link(ripple_normal(g, broad=0.0, rings=0.4), comb, "R")
-    g.link(g.scalar("SwellStrength", 0.22, "Water"), comb, "S")
+    # 0.22 read as a choppy, wind-whipped river (gate F8): half that, calm and rain-dimpled.
+    g.link(g.scalar("SwellStrength", 0.11, "Water"), comb, "S")
     g.out(comb, "MP_NORMAL")
     compile_or_raise(mat)
     return mat

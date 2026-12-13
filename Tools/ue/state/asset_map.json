@@ -872,6 +872,98 @@
    "nanite": true,
    "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_h3.glb"
   },
+  "ruin_half_house1": {
+   "bbox": {
+    "ruin_half_house1": [
+     [
+      -396.1982421875,
+      -322.0911560058594,
+      0.0
+     ],
+     [
+      396.1982421875,
+      322.0911560058594,
+      780.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/ruin_half_house1",
+   "library": false,
+   "meshes": {
+    "ruin_half_house1": "/Game/Imported/Buildings/ruin_half_house1/ruin_half_house1/StaticMeshes/ruin_half_house1"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_half_house1.glb"
+  },
+  "ruin_half_house1_b": {
+   "bbox": {
+    "ruin_half_house1_b": [
+     [
+      -392.4178771972656,
+      -323.1332702636719,
+      0.0
+     ],
+     [
+      392.4178771972656,
+      323.1332702636719,
+      780.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/ruin_half_house1_b",
+   "library": false,
+   "meshes": {
+    "ruin_half_house1_b": "/Game/Imported/Buildings/ruin_half_house1_b/ruin_half_house1_b/StaticMeshes/ruin_half_house1_b"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_half_house1_b.glb"
+  },
+  "ruin_half_house1_c": {
+   "bbox": {
+    "ruin_half_house1_c": [
+     [
+      -393.5066833496094,
+      -325.76141357421875,
+      0.0
+     ],
+     [
+      393.5066833496094,
+      325.76141357421875,
+      780.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/ruin_half_house1_c",
+   "library": false,
+   "meshes": {
+    "ruin_half_house1_c": "/Game/Imported/Buildings/ruin_half_house1_c/ruin_half_house1_c/StaticMeshes/ruin_half_house1_c"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_half_house1_c.glb"
+  },
+  "ruin_half_house2": {
+   "bbox": {
+    "ruin_half_house2": [
+     [
+      -398.9675598144531,
+      -322.5,
+      0.0
+     ],
+     [
+      398.9675598144531,
+      322.5,
+      1050.0
+     ]
+    ]
+   },
+   "folder": "/Game/Imported/Buildings/ruin_half_house2",
+   "library": false,
+   "meshes": {
+    "ruin_half_house2": "/Game/Imported/Buildings/ruin_half_house2/ruin_half_house2/StaticMeshes/ruin_half_house2"
+   },
+   "nanite": true,
+   "source": "/home/naik/Dev/AdvanceProtocol/assets/props/ruin_half_house2.glb"
+  },
   "units_set1_armoured_car": {
    "bbox": {
     "armoured_car": [

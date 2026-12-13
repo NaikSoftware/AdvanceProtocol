@@ -141,7 +141,8 @@ def set_nanite(mesh, enabled):
 
 
 def import_meshes(placements, pipes, state):
-    assets = placements["assets"]
+    # Plus the comparison build's substitutes that the generator never places (river_common.EXTRA_ASSETS).
+    assets = dict(placements["assets"], **rc.EXTRA_ASSETS)
     used = sorted({it["asset"] for it in placements["items"]})
     missing_keys = [k for k in used if k not in assets]
     if missing_keys:
