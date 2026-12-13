@@ -1,0 +1,538 @@
+"""Build the River prototype materials from the imported CC0 textures.
+
+Run after import_assets.py (it reads Tools/ue/state/texture_map.json):
+    UnrealEditor RiverProto.uproject -ExecutePythonScript=/abs/Tools/ue/materials.py
+build_level.py also imports this module and calls ensure_all() when a material is missing.
+
+Assets (all under /Game/Materials, rebuilt in place on every run, so references survive):
+  M_RiverLandscape   landscape material: one LandscapeLayerSample per layer of landscape.json,
+                     world-aligned CC0 textures tiled at manifest real_world_size_m, height-blended
+                     (weight * (height + 0.1) ^ HeightContrast, normalised), macro variation,
+                     wetness darkening + roughness, puddles on flat low spots of puddle-prone layers.
+                     Scalar params: Wetness, PuddleAmount, PuddleLevel, PuddleSharpness,
+                     HeightContrast, MacroStrength.
+  MF_WetSurface      material function for props: BaseColor/Roughness/Normal/Wetness/Porosity in,
+                     wet BaseColor/Roughness/Normal out.
+  M_PropWet          master material for props (BaseColorTex/NormalTex/ORMTex + MF_WetSurface).
+  M_RoadRibbon       masked road ribbon for spline meshes, edge broken up by the height map;
+                     MI_Road_Asphalt / MI_Road_Dirt instances.
+  M_HazeSkirt        unlit haze-coloured skirt for the outer ring (river_spec.md section 6).
+  M_BoardBorder      dark-red board border line, deferred decal (hugs the terrain).
+  MI_RiverWater      instance of the Water plugin's river material, tea-brown (see notes).
+
+Python names: symbols were read in the 5.9 source; their Python spellings follow PyGenUtil rules
+(snake_case, "b" prefix dropped; enum values upper-cased, e.g. MP_BASE_COLOR, MD_DEFERRED_DECAL,
+FUNCTION_INPUT_SCALAR, BLEND_MASKED, MSM_UNLIT). Those spellings were not seen in a running editor;
+lines whose spelling is less certain carry "# UNVERIFIED". Note an enum lookup that is wrong raises
+AttributeError and stops the script (set_props only softens property names).
+
+Why LandscapeLayerSample and not LandscapeLayerBlend: FLayerBlendInput (the Layers array of
+LandscapeLayerBlend) is a USTRUCT without BlueprintType or BlueprintVisible fields, so the Python
+plugin does not export it (PyGenUtil::ShouldExportStruct). LayerSample only needs ParameterName.
+Why scalar params and not a Material Parameter Collection: FCollectionScalarParameter is not
+exported to Python either.
+"""
+
+import os
+import sys
+
+import unreal
+
+_HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else \
+    os.environ.get("RIVER_UE_TOOLS", "/home/naik/Dev/UE/RiverProto/Tools/ue")
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import river_common as rc  # noqa: E402
+import ue_util as uu       # noqa: E402
+
+MEL = unreal.MaterialEditingLibrary
+MAT_DIR = rc.CONTENT_MATERIALS
+WATER_RIVER_PARENT = "/Water/Materials/WaterSurface/Water_Material_River"  # file seen in plugin Content
+
+log = None
+
+# EMaterialSamplerType values read in EngineTypes.h (SAMPLERTYPE_Color, _Normal, _Masks,
+# _LinearGrayscale); their upper-cased Python spellings are derived.  # UNVERIFIED
+SAMPLER_FOR_ROLE = {
+    "albedo": "SAMPLERTYPE_COLOR",
+    "normal": "SAMPLERTYPE_NORMAL",
+    "arm": "SAMPLERTYPE_MASKS",
+    "rough": "SAMPLERTYPE_LINEAR_GRAYSCALE",
+    "height": "SAMPLERTYPE_LINEAR_GRAYSCALE",
+    "ao": "SAMPLERTYPE_LINEAR_GRAYSCALE",
+}
+
+
+# --------------------------------------------------------------------------- graph builder
+
+class Graph:
+    """Thin wrapper over MaterialEditingLibrary for a material or a material function."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.is_function = isinstance(owner, unreal.MaterialFunction)
+        self.y = 0
+        if self.is_function:
+            MEL.delete_all_material_expressions_in_function(owner)
+        else:
+            MEL.delete_all_material_expressions(owner)
+
+    def node(self, cls, x=-400, y=None, **props):
+        if y is None:
+            self.y += 140
+            y = self.y
+        if self.is_function:
+            e = MEL.create_material_expression_in_function(self.owner, cls, x, y)
+        else:
+            e = MEL.create_material_expression(self.owner, cls, x, y)
+        if e is None:
+            raise RuntimeError("could not create %s" % cls)
+        if props:
+            uu.set_props(e, props, log, cls.__name__)
+        return e
+
+    def link(self, src, dst, dst_input="", src_output=""):
+        names = dst_input if isinstance(dst_input, (list, tuple)) else [dst_input]
+        for n in names:
+            if MEL.connect_material_expressions(src, src_output, dst, n):
+                return True
+        raise RuntimeError("connect %s.%s -> %s.%s failed" % (src.get_name(), src_output, dst.get_name(), names))
+
+    def out(self, src, prop, src_output=""):
+        if not MEL.connect_material_property(src, src_output, getattr(unreal.MaterialProperty, prop)):
+            raise RuntimeError("connect %s -> %s failed" % (src.get_name(), prop))
+
+    # -- math helpers; numbers go to the expression's Const* fallback properties
+    def _bin(self, cls, a, b, x=-400):
+        e = self.node(cls, x)
+        for pin, v in (("A", a), ("B", b)):
+            if isinstance(v, (int, float)):
+                uu.set_props(e, {"const_" + pin.lower(): float(v)}, log, cls.__name__)
+            else:
+                self.link(v, e, pin)
+        return e
+
+    def mul(self, a, b, x=-400):
+        return self._bin(unreal.MaterialExpressionMultiply, a, b, x)
+
+    def add(self, a, b, x=-400):
+        return self._bin(unreal.MaterialExpressionAdd, a, b, x)
+
+    def sub(self, a, b, x=-400):
+        return self._bin(unreal.MaterialExpressionSubtract, a, b, x)
+
+    def div(self, a, b, x=-400):
+        return self._bin(unreal.MaterialExpressionDivide, a, b, x)
+
+    def max(self, a, b, x=-400):
+        return self._bin(unreal.MaterialExpressionMax, a, b, x)
+
+    def lerp(self, a, b, alpha, x=-400):
+        e = self.node(unreal.MaterialExpressionLinearInterpolate, x)
+        for pin, v in (("A", a), ("B", b), ("Alpha", alpha)):
+            if isinstance(v, (int, float)):
+                uu.set_props(e, {"const_" + pin.lower(): float(v)}, log, "Lerp")
+            elif isinstance(v, tuple):
+                c = self.const3(v, x - 200)
+                self.link(c, e, pin)
+            else:
+                self.link(v, e, pin)
+        return e
+
+    def pow(self, base, exp, x=-400):
+        e = self.node(unreal.MaterialExpressionPower, x)
+        self.link(base, e, "Base")
+        if isinstance(exp, (int, float)):
+            uu.set_props(e, {"const_exponent": float(exp)}, log, "Power")
+        else:
+            self.link(exp, e, ["Exponent", "Exp"])
+        return e
+
+    def sat(self, a, x=-400):
+        e = self.node(unreal.MaterialExpressionSaturate, x)
+        self.link(a, e, "")
+        return e
+
+    def mask(self, a, r=False, g=False, b=False, alpha=False, x=-400, src_output=""):
+        e = self.node(unreal.MaterialExpressionComponentMask, x, r=r, g=g, b=b, a=alpha)
+        self.link(a, e, "", src_output)
+        return e
+
+    def const(self, v, x=-600):
+        return self.node(unreal.MaterialExpressionConstant, x, r=float(v))
+
+    def const3(self, v, x=-600):
+        return self.node(unreal.MaterialExpressionConstant3Vector, x, constant=uu.lin(*v))
+
+    def scalar(self, name, default, group="River", x=-1400):
+        return self.node(unreal.MaterialExpressionScalarParameter, x, parameter_name=name,
+                         default_value=float(default), group=group)
+
+    def vector(self, name, rgb, group="River", x=-1400):
+        return self.node(unreal.MaterialExpressionVectorParameter, x, parameter_name=name,
+                         default_value=uu.lin(*rgb), group=group)
+
+    def tex(self, name, texture_path, role, uv=None, group="Textures", x=-1000):
+        tex = unreal.load_asset(texture_path)
+        if tex is None:
+            raise RuntimeError("missing texture %s (run import_assets.py)" % texture_path)
+        e = self.node(unreal.MaterialExpressionTextureSampleParameter2D, x, parameter_name=name,
+                      texture=tex, group=group)
+        # Shared wrap sampler: lifts the 16-sampler limit (11 layers x 4 maps here).
+        uu.set_props(e, {
+            "sampler_source": unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS,  # UNVERIFIED (Python enum spelling)
+            "sampler_type": getattr(unreal.MaterialSamplerType, SAMPLER_FOR_ROLE[role]),
+        }, log, name)
+        if uv is not None:
+            self.link(uv, e, ["UVs", "Coordinates"])
+        return e
+
+
+def compile_or_raise(material):
+    errors = MEL.recompile_material(material)
+    if errors:
+        raise RuntimeError("%s failed to compile: %s" % (material.get_name(), list(errors)))
+    MEL.layout_material_expressions(material)
+    uu.save(material)
+    log.info("compiled %s" % material.get_path_name())
+
+
+def new_material(name):
+    mat, created = uu.create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+    log.info("%s %s" % ("created" if created else "rebuilding", name))
+    return mat
+
+
+def texture_map():
+    path = os.path.join(rc.STATE_DIR, "texture_map.json")
+    if not os.path.isfile(path):
+        raise RuntimeError("%s missing: run import_assets.py first" % path)
+    return rc.load_json(path)
+
+
+def world_uv(g, xy, tile_m):
+    """World XY (cm) -> UV for a texture that covers tile_m metres."""
+    return g.mul(xy, 1.0 / (tile_m * 100.0), x=-1200)
+
+
+# --------------------------------------------------------------------------- landscape
+
+def build_landscape_material(tmap):
+    spec = rc.load_landscape_spec()
+    mat = new_material("M_RiverLandscape")
+    g = Graph(mat)
+
+    wetness = g.scalar("Wetness", 0.55)            # river.tres wetness
+    puddle_amt = g.scalar("PuddleAmount", 1.0)
+    puddle_lvl = g.scalar("PuddleLevel", 0.32)
+    puddle_sharp = g.scalar("PuddleSharpness", 10.0)
+    hcontrast = g.scalar("HeightContrast", 4.0)
+    macro_str = g.scalar("MacroStrength", 0.35)
+
+    wp = g.node(unreal.MaterialExpressionWorldPosition, -1800)
+    xy = g.mask(wp, r=True, g=True, x=-1600)
+
+    acc = {k: None for k in ("C", "N", "R", "AO", "H", "B", "P", "POR")}
+
+    def accumulate(key, value):
+        acc[key] = value if acc[key] is None else g.add(acc[key], value, x=200)
+
+    for layer in spec["layer_order"]:
+        cfg = rc.LAYER_TEXTURES.get(layer)
+        if cfg is None:
+            raise RuntimeError("no texture mapping for landscape layer %s (river_common.LAYER_TEXTURES)" % layer)
+        tset = tmap.get(cfg["tex"])
+        if tset is None:
+            raise RuntimeError("texture set %s for layer %s not imported" % (cfg["tex"], layer))
+        roles = tset["roles"]
+        uv = world_uv(g, xy, float(tset["tile_m"]))
+        alb = g.tex(layer + "_Albedo", roles["albedo"], "albedo", uv)
+        nrm = g.tex(layer + "_Normal", roles["normal"], "normal", uv)
+        if "arm" in roles:
+            arm = g.tex(layer + "_ARM", roles["arm"], "arm", uv)
+            rough, ao = (arm, "G"), (arm, "R")
+        else:
+            rt = g.tex(layer + "_Rough", roles["rough"], "rough", uv)
+            rough = (rt, "R")
+            ao = (g.tex(layer + "_AO", roles["ao"], "ao", uv), "R") if "ao" in roles else (g.const(1.0), "")
+        hgt = g.tex(layer + "_Height", roles["height"], "height", uv) if "height" in roles else None
+
+        w = g.node(unreal.MaterialExpressionLandscapeLayerSample, -800, parameter_name=layer,
+                   preview_weight=0.0)
+        h = g.mask(hgt, r=True, src_output="R") if hgt else g.const(0.5)
+        b = g.mul(w, g.pow(g.add(h, 0.1), hcontrast))
+
+        accumulate("C", g.mul(b, alb))                    # RGB output (first) of the sample
+        accumulate("N", g.mul(b, nrm))
+        accumulate("R", g.mul(b, g.mask(rough[0], r=True, src_output=rough[1]) if rough[1] else rough[0]))
+        accumulate("AO", g.mul(b, g.mask(ao[0], r=True, src_output=ao[1]) if ao[1] else ao[0]))
+        accumulate("H", g.mul(b, h))
+        accumulate("B", b)
+        if cfg["puddle"] > 0:
+            accumulate("P", g.mul(b, cfg["puddle"]))
+        accumulate("POR", g.mul(b, cfg["porosity"]))
+
+    inv = g.div(1.0, g.max(acc["B"], 1e-4))
+    color = g.mul(acc["C"], inv, x=600)
+    normal = g.mul(acc["N"], inv, x=600)
+    rough = g.mul(acc["R"], inv, x=600)
+    ao = g.mul(acc["AO"], inv, x=600)
+    height = g.mul(acc["H"], inv, x=600)
+    puddle_w = g.mul(acc["P"], inv, x=600) if acc["P"] is not None else g.const(0.0)
+    porosity = g.mul(acc["POR"], inv, x=600)
+
+    # Macro variation: 60 m aerial dirt luminance breaks up the CC0 repeat (brief: "albedo
+    # comes from 20-30 m aerials or repo macros").
+    mset = tmap.get(rc.MACRO_TEXTURE)
+    if mset:
+        muv = world_uv(g, xy, rc.MACRO_TILE_M)
+        macro = g.tex("Macro_Albedo", mset["roles"]["albedo"], "albedo", muv)
+        mlum = g.mul(g.mask(macro, g=True), 2.2)
+        color = g.mul(color, g.lerp(1.0, mlum, macro_str), x=800)
+
+    # Wetness (river.tres 0.55): darker, glossier; porous layers darken more.
+    wp_ = g.mul(wetness, porosity, x=800)
+    color = g.mul(color, g.lerp(1.0, 0.6, wp_), x=900)
+    rough = g.lerp(rough, 0.35, g.mul(wp_, 0.8), x=900)
+
+    # Puddles: flat (vertex normal z), low (blended height under PuddleLevel), puddle-prone layers.
+    vn = g.node(unreal.MaterialExpressionVertexNormalWS, 600)
+    flat = g.sat(g.mul(g.sub(g.mask(vn, b=True), 0.985), 60.0), x=800)
+    low = g.sat(g.mul(g.sub(puddle_lvl, height), puddle_sharp), x=800)
+    puddle = g.mul(g.mul(g.mul(flat, low), puddle_w), g.mul(puddle_amt, wetness), x=1000)
+    color = g.lerp(color, g.mul(color, 0.35), puddle, x=1200)
+    rough = g.lerp(rough, 0.03, puddle, x=1200)
+    normal = g.lerp(normal, (0.0, 0.0, 1.0), puddle, x=1200)
+
+    g.out(color, "MP_BASE_COLOR")
+    g.out(rough, "MP_ROUGHNESS")
+    g.out(normal, "MP_NORMAL")
+    g.out(ao, "MP_AMBIENT_OCCLUSION")
+    compile_or_raise(mat)
+
+    layers = unreal.LandscapeEditorSubsystem.retrieve_target_layer_names_from_material(mat)
+    got = sorted(str(n) for n in layers)
+    want = sorted(spec["layer_order"])
+    if got != want:
+        raise RuntimeError("landscape material layers %s != landscape.json layers %s" % (got, want))
+    log.info("landscape material samples layers %s" % got)
+    return mat
+
+
+# --------------------------------------------------------------------------- props
+
+def build_wet_function():
+    mf, created = uu.create_asset("MF_WetSurface", MAT_DIR, unreal.MaterialFunction,
+                                  unreal.MaterialFunctionFactoryNew())
+    g = Graph(mf)
+    T = unreal.FunctionInputType
+
+    def fin(name, itype, preview, prio):
+        e = g.node(unreal.MaterialExpressionFunctionInput, -900, input_name=name, input_type=itype,
+                   sort_priority=prio, use_preview_value_as_default=True)
+        # FVector4f preview value; Python type name for FVector4f is not confirmed.  # UNVERIFIED
+        uu.set_props(e, {"preview_value": unreal.Vector4f(*preview)}, log, "MF input " + name)
+        return e
+
+    bc = fin("BaseColor", T.FUNCTION_INPUT_VECTOR3, (0.5, 0.5, 0.5, 0), 0)
+    ro = fin("Roughness", T.FUNCTION_INPUT_SCALAR, (0.6, 0, 0, 0), 1)
+    nm = fin("Normal", T.FUNCTION_INPUT_VECTOR3, (0, 0, 1, 0), 2)
+    we = fin("Wetness", T.FUNCTION_INPUT_SCALAR, (0.55, 0, 0, 0), 3)
+    po = fin("Porosity", T.FUNCTION_INPUT_SCALAR, (0.5, 0, 0, 0), 4)
+
+    wp = g.mul(we, po)
+    bc_w = g.mul(bc, g.lerp(1.0, 0.6, wp))                 # wet ground x0.6-0.7 (brief 3b)
+    ro_w = g.lerp(ro, 0.3, we)                             # roofs 0.25-0.35 (brief #17)
+    nm_w = g.lerp(nm, (0.0, 0.0, 1.0), g.mul(we, 0.4))
+
+    for name, src, prio in (("BaseColor", bc_w, 0), ("Roughness", ro_w, 1), ("Normal", nm_w, 2)):
+        o = g.node(unreal.MaterialExpressionFunctionOutput, 400, output_name=name, sort_priority=prio)
+        g.link(src, o, "")
+    MEL.layout_material_function_expressions(mf)
+    MEL.update_material_function(mf, None)
+    uu.save(mf)
+    log.info("built MF_WetSurface")
+    return mf
+
+
+def call_function(g, mf, x=200):
+    # MaterialEditingLibrary.CreateMaterialFunctionCall (5.9) creates the node and its pins.
+    # Its inputs are then matched by input name without the type suffix
+    # (GetInputNameWithType(i, false) in MaterialEditingLibrary.cpp), so "BaseColor" works.
+    g.y += 140
+    call = MEL.create_material_function_call(g.owner, mf, x, g.y)
+    if call is None:
+        raise RuntimeError("create_material_function_call(%s) failed" % mf.get_name())
+    return call
+
+
+def tmap_role(tmap, set_name, role):
+    try:
+        return tmap[set_name]["roles"][role]
+    except KeyError:
+        raise RuntimeError("texture %s/%s missing (run import_assets.py)" % (set_name, role))
+
+
+def build_prop_material(tmap, mf):
+    mat = new_material("M_PropWet")
+    g = Graph(mat)
+    uu.set_props(mat, {"used_with_instanced_static_meshes": True}, log, "M_PropWet")
+    bc = g.tex("BaseColorTex", tmap_role(tmap, "concrete", "albedo"), "albedo")
+    nm = g.tex("NormalTex", tmap_role(tmap, "concrete", "normal"), "normal")
+    orm = g.tex("ORMTex", tmap_role(tmap, "concrete", "arm"), "arm")
+    call = call_function(g, mf)
+    g.link(bc, call, "BaseColor")
+    g.link(g.mask(orm, g=True), call, "Roughness")
+    g.link(nm, call, "Normal")
+    g.link(g.scalar("Wetness", 0.55), call, "Wetness")
+    g.link(g.scalar("Porosity", 0.5), call, "Porosity")
+    g.out(call, "MP_BASE_COLOR", "BaseColor")
+    g.out(call, "MP_ROUGHNESS", "Roughness")
+    g.out(call, "MP_NORMAL", "Normal")
+    g.out(g.mask(orm, r=True, src_output="R"), "MP_AMBIENT_OCCLUSION")
+    compile_or_raise(mat)
+    return mat
+
+
+def build_road_material(tmap, mf):
+    mat = new_material("M_RoadRibbon")
+    uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_MASKED,
+                       "used_with_spline_meshes": True}, log, "M_RoadRibbon")
+    g = Graph(mat)
+    tile = g.scalar("TileM", 4.0)
+    wp = g.node(unreal.MaterialExpressionWorldPosition, -1800)
+    xy = g.mask(wp, r=True, g=True)
+    uv = g.div(xy, g.mul(tile, 100.0))
+    bc = g.tex("AlbedoTex", tmap_role(tmap, "asphalt_04", "albedo"), "albedo", uv)
+    nm = g.tex("NormalTex", tmap_role(tmap, "asphalt_04", "normal"), "normal", uv)
+    arm = g.tex("ARMTex", tmap_role(tmap, "asphalt_04", "arm"), "arm", uv)
+    ht = g.tex("HeightTex", tmap_role(tmap, "asphalt_04", "height"), "height", uv)
+    # Opacity: distance from the ribbon centre (UV V) eroded by the height map, so edges are
+    # irregular rather than a ruler line.
+    tc = g.node(unreal.MaterialExpressionTextureCoordinate, -1200)
+    v = g.mask(tc, g=True)
+    centre = g.sub(1.0, _abs(g, g.sub(g.mul(v, 2.0), 1.0)))    # 1 on the centre line, 0 at the edges
+    edge = g.sub(g.mul(centre, g.scalar("EdgeSharpness", 6.0)), g.mul(g.sub(1.0, g.mask(ht, r=True, src_output="R")), 0.8))
+    g.out(g.sat(edge), "MP_OPACITY_MASK")
+    call = call_function(g, mf)
+    g.link(bc, call, "BaseColor")
+    g.link(g.mask(arm, g=True), call, "Roughness")
+    g.link(nm, call, "Normal")
+    g.link(g.scalar("Wetness", 0.55), call, "Wetness")
+    g.link(g.scalar("Porosity", 0.4), call, "Porosity")
+    g.out(call, "MP_BASE_COLOR", "BaseColor")
+    g.out(call, "MP_ROUGHNESS", "Roughness")
+    g.out(call, "MP_NORMAL", "Normal")
+    compile_or_raise(mat)
+
+    for inst, tset, tile_m, por in (("MI_Road_Asphalt", "asphalt_04", None, 0.3),
+                                    ("MI_Road_Dirt", "brown_mud_02", None, 1.0)):
+        mi, _ = uu.create_asset(inst, MAT_DIR, unreal.MaterialInstanceConstant,
+                                unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, mat)
+        for pname, role in (("AlbedoTex", "albedo"), ("NormalTex", "normal"), ("ARMTex", "arm"),
+                            ("HeightTex", "height")):
+            MEL.set_material_instance_texture_parameter_value(
+                mi, pname, unreal.load_asset(tmap_role(tmap, tset, role)))
+        MEL.set_material_instance_scalar_parameter_value(mi, "TileM", float(tmap[tset]["tile_m"]))
+        MEL.set_material_instance_scalar_parameter_value(mi, "Porosity", por)
+        MEL.update_material_instance(mi)
+        uu.save(mi)
+        log.info("built %s (%s)" % (inst, tset))
+    return mat
+
+
+def _abs(g, a):
+    e = g.node(unreal.MaterialExpressionAbs)
+    g.link(a, e, "")
+    return e
+
+
+def build_unlit(name, param, rgb):
+    mat = new_material(name)
+    uu.set_props(mat, {"shading_model": unreal.MaterialShadingModel.MSM_UNLIT,
+                       "used_with_instanced_static_meshes": True}, log, name)
+    g = Graph(mat)
+    c = g.vector(param, rgb)
+    g.out(g.mul(c, g.scalar("Brightness", 1.0)), "MP_EMISSIVE_COLOR")
+    compile_or_raise(mat)
+    return mat
+
+
+def build_border_decal():
+    """Dark-red board border (river_spec.md section 6), as a deferred decal so it hugs the terrain."""
+    mat = new_material("M_BoardBorder")
+    uu.set_props(mat, {"material_domain": unreal.MaterialDomain.MD_DEFERRED_DECAL,
+                       "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT}, log, "M_BoardBorder")
+    g = Graph(mat)
+    c = g.vector("BorderColor", rc.BORDER_COLOR_LINEAR)
+    g.out(c, "MP_BASE_COLOR")
+    g.out(g.mul(c, g.scalar("Brightness", 0.5)), "MP_EMISSIVE_COLOR")
+    g.out(g.scalar("Opacity", 0.9), "MP_OPACITY")
+    compile_or_raise(mat)
+    return mat
+
+
+def build_water_instance():
+    parent = unreal.load_asset(WATER_RIVER_PARENT)
+    if parent is None:
+        log.warn("Water plugin river material %s not found; MI_RiverWater skipped" % WATER_RIVER_PARENT)
+        return None
+    mi, _ = uu.create_asset("MI_RiverWater", MAT_DIR, unreal.MaterialInstanceConstant,
+                            unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, parent)
+    vnames = [str(n) for n in MEL.get_vector_parameter_names(parent)]
+    snames = [str(n) for n in MEL.get_scalar_parameter_names(parent)]
+    log.info("Water_Material_River vector params: %s" % vnames)
+    log.info("Water_Material_River scalar params: %s" % snames)
+    # Parameter names of the Water material are not in C++; matched by keyword at run time.
+    # Tea-brown, L* 14-26 overcast (river_spec.md section 5) [starting value]: blue absorbed
+    # fastest, little scattering.  # UNVERIFIED (parameter names)
+    targets = {"absorption": uu.lin(0.35, 0.55, 1.1), "scattering": uu.lin(0.020, 0.017, 0.010)}
+    for n in vnames:
+        for key, val in targets.items():
+            if key in n.lower():
+                MEL.set_material_instance_vector_parameter_value(mi, n, val)
+                log.info("MI_RiverWater %s = %s" % (n, val))
+    MEL.update_material_instance(mi)
+    uu.save(mi)
+    return mi
+
+
+# --------------------------------------------------------------------------- entry points
+
+REQUIRED = ["M_RiverLandscape", "MF_WetSurface", "M_PropWet", "M_RoadRibbon", "MI_Road_Asphalt",
+            "MI_Road_Dirt", "M_HazeSkirt", "M_BoardBorder"]
+
+
+def all_present():
+    return all(uu.eal().does_asset_exist(MAT_DIR + "/" + n) for n in REQUIRED)
+
+
+def ensure_all(log_=None, force=False):
+    global log
+    own_log = log_ is None
+    log = log_ or uu.make_log("materials")
+    try:
+        if all_present() and not force:
+            log.info("materials present; skipping (force=True or RIVER_FORCE_MATERIALS=1 rebuilds)")
+            return
+        uu.ensure_dir(MAT_DIR)
+        tmap = texture_map()
+        build_landscape_material(tmap)
+        mf = build_wet_function()
+        build_prop_material(tmap, mf)
+        build_road_material(tmap, mf)
+        build_unlit("M_HazeSkirt", "HazeColor", rc.HAZE_COLOR_LINEAR)
+        build_border_decal()
+        build_water_instance()
+    finally:
+        if own_log:
+            log.close()
+
+
+if __name__ == "__main__" or os.environ.get("RIVER_RUN_MATERIALS") == "1":
+    ensure_all(force=os.environ.get("RIVER_FORCE_MATERIALS", "1") == "1")
+    if os.environ.get("RIVER_QUIT") == "1":
+        unreal.SystemLibrary.quit_editor()

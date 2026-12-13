@@ -1,0 +1,535 @@
+"""Pure-Python helpers shared by the River UE scripts.
+
+No `import unreal` here on purpose: everything in this module can be run and
+checked with plain `python3 river_common.py` outside the editor (see the
+self-test at the bottom). The editor scripts import it from the same folder.
+
+Coordinate contract (from Tools/out/*.json `_doc` and spec/river_spec.md):
+  * Unreal cm, +X east, +Y south, Z up. Board tile (x, y) centre = (800x, 800y).
+  * Godot world (x, y, z), y up, 1 unit = 1 tile -> UE (x*800, z*800, y*800).
+    Swapping Godot y/z also flips handedness (Godot RH -> UE LH).
+"""
+
+import hashlib
+import json
+import math
+import os
+import time
+
+# --------------------------------------------------------------------------- paths
+
+UE_TOOLS_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else \
+    os.environ.get("RIVER_UE_TOOLS", "/home/naik/Dev/UE/RiverProto/Tools/ue")
+PROTO_DIR = os.environ.get("RIVER_PROTO_DIR", "/home/naik/Dev/UE/RiverProto")
+GEN_OUT_DIR = os.environ.get("RIVER_GEN_OUT", os.path.join(PROTO_DIR, "Tools", "out"))
+SOURCE_ASSETS_DIR = os.path.join(PROTO_DIR, "SourceAssets")
+GODOT_REPO = os.environ.get("RIVER_GODOT_REPO", "/home/naik/Dev/AdvanceProtocol")  # read-only
+COMPARE_DIR = os.environ.get("RIVER_COMPARE_DIR", "/home/naik/Dev/UE/compare")
+GODOT_FRAMES_JSON = os.path.join(COMPARE_DIR, "godot", "frames.json")
+UNREAL_SHOTS_DIR = os.path.join(COMPARE_DIR, "unreal")
+STATE_DIR = os.path.join(UE_TOOLS_DIR, "state")       # asset_map.json etc. (ours, not gen_river's)
+LOG_DIR = os.path.join(UE_TOOLS_DIR, "logs")
+
+TILE_CM = 800.0
+GLTF_UNIT_CM = 800.0          # 1 glTF unit = 1 tile = 8 m
+GODOT_VFOV_DEG = 42.0
+
+# Content paths
+CONTENT_IMPORTED = "/Game/Imported"
+CONTENT_TEXTURES = "/Game/Textures"
+CONTENT_MATERIALS = "/Game/Materials"
+CONTENT_LANDSCAPE = "/Game/Landscape"
+MAP_PATH = "/Game/Maps/River"
+ACTOR_TAG = "RiverProto"      # every actor build_level.py spawns carries this tag
+
+# --------------------------------------------------------------------------- logging
+
+
+class Log:
+    """Writes to a per-script log file and to a sink (unreal.log or print)."""
+
+    def __init__(self, name, sink=None, warn_sink=None, err_sink=None):
+        os.makedirs(LOG_DIR, exist_ok=True)
+        self.name = name
+        self.path = os.path.join(LOG_DIR, name + ".log")
+        self._fh = open(self.path, "a", encoding="utf-8")
+        self._sink = sink or print
+        self._warn = warn_sink or self._sink
+        self._err = err_sink or self._sink
+        self.warnings = 0
+        self.errors = 0
+        self.info("==== %s start %s ====" % (name, time.strftime("%Y-%m-%d %H:%M:%S")))
+
+    def _write(self, level, msg):
+        line = "[river:%s] %s %s" % (self.name, level, msg)
+        self._fh.write(line + "\n")
+        self._fh.flush()
+        return line
+
+    def info(self, msg):
+        self._sink(self._write("INFO ", msg))
+
+    def warn(self, msg):
+        self.warnings += 1
+        self._warn(self._write("WARN ", msg))
+
+    def error(self, msg):
+        self.errors += 1
+        self._err(self._write("ERROR", msg))
+
+    def close(self):
+        self.info("==== %s end: %d warnings, %d errors ====" % (self.name, self.warnings, self.errors))
+        self._fh.close()
+
+
+# --------------------------------------------------------------------------- inputs
+
+
+def load_json(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def gen_path(*parts):
+    return os.path.join(GEN_OUT_DIR, *parts)
+
+
+def check_generator_outputs():
+    """Abort early if gen_river.py reported errors. Returns checks dict."""
+    checks = load_json(gen_path("checks.json"))
+    errs = checks.get("errors") or []
+    if errs:
+        raise RuntimeError("Tools/out/checks.json reports generator errors: %r" % (errs,))
+    return checks
+
+
+def load_landscape_spec():
+    spec = load_json(gen_path("landscape.json"))
+    res = spec["resolution"]
+    qps = int(spec["quads_per_section"])
+    spc = int(spec["sections_per_component"])
+    comps = spec["components"]
+    for axis in (0, 1):
+        expect = comps[axis] * spc * qps + 1
+        if res[axis] != expect:
+            raise RuntimeError("landscape.json: resolution %d != components*sections*quads+1 = %d"
+                               % (res[axis], expect))
+    for name in spec["layer_order"]:
+        if name not in spec["layers"]:
+            raise RuntimeError("landscape.json: layer_order has %s with no mask" % name)
+    return spec
+
+
+def landscape_centre_cm(spec):
+    """CreateLandscape wants the world-space CENTRE; landscape.json stores the min corner."""
+    sx, sy, _ = spec["scale_cm"]
+    lx, ly, lz = spec["location_cm"]
+    quads_x = spec["resolution"][0] - 1
+    quads_y = spec["resolution"][1] - 1
+    return (lx + quads_x * sx * 0.5, ly + quads_y * sy * 0.5, lz)
+
+
+def landscape_extent_cm(spec):
+    sx, sy, _ = spec["scale_cm"]
+    lx, ly, _ = spec["location_cm"]
+    return (lx, ly, lx + (spec["resolution"][0] - 1) * sx, ly + (spec["resolution"][1] - 1) * sy)
+
+
+def load_river_points():
+    """Dense points only: checks.json validates nothing about points_sparse."""
+    river = load_json(gen_path("river_spline.json"))
+    pts = river["points"]
+    if len(pts) < 4:
+        raise RuntimeError("river_spline.json: too few dense points (%d)" % len(pts))
+    for p in pts:
+        for k in ("x_cm", "y_cm", "z_cm", "width_cm", "depth_cm"):
+            if k not in p:
+                raise RuntimeError("river_spline.json point missing %s" % k)
+    return river
+
+
+def load_roads():
+    return load_json(gen_path("roads.json"))
+
+
+def load_placements():
+    return load_json(gen_path("placements.json"))
+
+
+def load_manifest():
+    return load_json(os.path.join(SOURCE_ASSETS_DIR, "manifest.json"))
+
+
+# --------------------------------------------------------------------------- assets
+
+
+def asset_category(key):
+    """Folder under /Game/Imported for a placements asset key."""
+    if key.startswith("units_"):
+        return "Units"
+    if key.startswith("bridge_"):
+        return "Bridges"
+    if key.startswith("forest_"):
+        return "Trees"
+    if key.startswith("vegetation_"):
+        return "Vegetation"
+    if key.startswith(("house_", "ruin_", "f8_shed")):
+        return "Buildings"
+    return "Props"
+
+
+def is_library_asset(key):
+    """GLBs whose root nodes are variants (seasonal libraries, forest kits)."""
+    return key.startswith(("vegetation_", "forest_"))
+
+
+def wants_nanite(key):
+    """Nanite for solid geometry; off for alpha-card vegetation and thin soldier figures."""
+    if is_library_asset(key):
+        return False
+    if key.startswith("units_") and "soldier" in key:
+        return False
+    if key.startswith("infra_fence") or key.startswith("infra_pole"):
+        return False   # thin geometry, tiny tri count; Nanite buys nothing
+    return True
+
+
+def long_axis_is_gltf_x(asset_entry):
+    """placements.json notes the fence's raw long axis is glTF +X (not front -Z)."""
+    note = (asset_entry or {}).get("note", "")
+    return "long axis +X" in note
+
+
+EXCLUDED_VARIANT_TOKENS = ("_fallen", "_shadow", "litter_", "log_")
+
+
+def usable_variant(name):
+    low = name.lower()
+    return not any(tok in low for tok in EXCLUDED_VARIANT_TOKENS)
+
+
+def variant_candidates(asset_key, kind, extra, mesh_names):
+    """Filter the variant meshes of a library GLB for one placement.
+
+    mesh_names: list of imported static mesh names (any prefix like SM_ is fine).
+    """
+    names = sorted(n for n in mesh_names if usable_variant(n))
+    low = [(n, n.lower()) for n in names]
+    variant = (extra or {}).get("variant")
+    picked = []
+    if variant:
+        picked = [n for n, l in low if ("_" + variant.lower() + "_") in (l + "_")]
+    elif asset_key == "forest_forest_broadleaf_late":
+        if kind == "orchard":
+            picked = [n for n, l in low if ("oak_" in l or "lime" in l or "birch" in l) and "shrub" not in l]
+        else:
+            picked = [n for n, l in low if any(t in l for t in ("birch", "oak", "lime", "poplar"))
+                      and "hedge" not in l and "shrub" not in l]
+    elif asset_key == "forest_forest_conifer":
+        picked = [n for n, l in low if "pine" in l or ("spruce" in l and "hedge" not in l)]
+    return picked or names
+
+
+def stable_pick(candidates, *seed_parts):
+    if not candidates:
+        return None
+    h = hashlib.md5("|".join(str(s) for s in seed_parts).encode("utf-8")).hexdigest()
+    return candidates[int(h[:8], 16) % len(candidates)]
+
+
+def classify_texture_file(fname):
+    """Return the role of a CC0 texture file, or None to skip it."""
+    low = fname.lower()
+    if not low.endswith((".jpg", ".jpeg", ".png", ".exr")):
+        return None
+    base = os.path.basename(low)
+    if "/" not in fname and base.endswith(".png") and "_" not in base:
+        return None  # ambientCG preview swatch (e.g. Ground050.png)
+    if "_diffuse_" in low or "_diff_" in low or low.endswith("_color.jpg"):
+        return "albedo"
+    if "_nor_gl_" in low:
+        return "normal_gl"
+    if "normaldx" in low:
+        return "normal_dx"
+    if "normalgl" in low:
+        return None  # ambientCG ships DX too; prefer it
+    if "_arm_" in low:
+        return "arm"
+    if "_rough" in low or low.endswith("_roughness.jpg"):
+        return "rough"
+    if "displacement" in low:
+        return "height"
+    if "ambientocclusion" in low:
+        return "ao"
+    return None
+
+
+DEFAULT_TEX_SIZE_M = 2.0  # ambientCG entries with real_world_size_m == None
+
+
+def texture_tile_m(entry):
+    v = entry.get("real_world_size_m")
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        v = 0.0
+    return v if v > 0.01 else DEFAULT_TEX_SIZE_M
+
+
+def texture_asset_name(entry_name, role):
+    return "T_%s_%s" % (entry_name, role)
+
+
+# Landscape layer -> CC0 texture set (manifest name) and tiling override.
+# Repo macros (AdvanceProtocol/assets/terrain/macro) are not used here; the brief's
+# "like-for-like" option can swap them in later.
+LAYER_TEXTURES = {
+    "Meadow":      {"tex": "sparse_grass",      "porosity": 0.6, "puddle": 0.25},
+    "Ploughed":    {"tex": "farm_soil",         "porosity": 0.9, "puddle": 0.6},
+    "ForestFloor": {"tex": "forest_ground_04",  "porosity": 0.7, "puddle": 0.0},
+    "Hill":        {"tex": "withered_grass",    "porosity": 0.5, "puddle": 0.0},
+    "Marsh":       {"tex": "Ground050",         "porosity": 1.0, "puddle": 0.5},
+    "RoadAsphalt": {"tex": "asphalt_04",        "porosity": 0.3, "puddle": 0.4},
+    "RoadDirt":    {"tex": "brown_mud_02",      "porosity": 1.0, "puddle": 1.0},
+    "RiverBank":   {"tex": "coast_sand_05",     "porosity": 0.9, "puddle": 0.0},
+    "RiverBed":    {"tex": "river_small_rocks", "porosity": 1.0, "puddle": 0.0},
+    "Rubble":      {"tex": "Gravel035",         "porosity": 0.4, "puddle": 0.0},
+    "Yard":        {"tex": "dirt_aerial_03",    "porosity": 0.8, "puddle": 0.8},
+}
+MACRO_TEXTURE = "dirt_aerial_03"
+MACRO_TILE_M = 60.0
+
+# --------------------------------------------------------------------------- cameras
+
+
+def godot_to_ue(p):
+    """Godot (x, y_up, z) in tiles -> UE cm (X, Y, Z)."""
+    return (p[0] * TILE_CM, p[2] * TILE_CM, p[1] * TILE_CM)
+
+
+def look_at_rotation(pos, target):
+    """UE rotator (pitch, yaw, roll) in degrees for a camera at pos looking at target."""
+    dx, dy, dz = (target[0] - pos[0], target[1] - pos[1], target[2] - pos[2])
+    yaw = math.degrees(math.atan2(dy, dx))
+    pitch = math.degrees(math.atan2(dz, math.hypot(dx, dy)))
+    return (pitch, yaw, 0.0)
+
+
+def godot_euler_to_ue(rot_deg):
+    """Cross-check: Godot camera euler (x=pitch, y=yaw) -> UE (pitch, yaw, roll).
+
+    Godot camera looks along local -Z; yaw 0 looks north (-Z = UE -Y, i.e. UE yaw -90);
+    a positive Godot yaw turns it toward -X (west) = UE yaw decreasing. Hence
+    ue_yaw = -godot_yaw - 90.
+    """
+    return (rot_deg[0], -rot_deg[1] - 90.0, 0.0)
+
+
+def cine_lens_for_vfov(vfov_deg, aspect, sensor_h_mm=20.25):
+    sensor_w_mm = sensor_h_mm * aspect
+    focal = (sensor_h_mm * 0.5) / math.tan(math.radians(vfov_deg) * 0.5)
+    hfov = math.degrees(2.0 * math.atan((sensor_w_mm * 0.5) / focal))
+    return {"sensor_w_mm": sensor_w_mm, "sensor_h_mm": sensor_h_mm, "focal_mm": focal, "hfov_deg": hfov}
+
+
+def comparison_cameras():
+    """One dict per Godot comparison frame with the UE transform and lens."""
+    frames = load_json(GODOT_FRAMES_JSON)["frames"]
+    cams = []
+    for f in frames:
+        pos = godot_to_ue(f["cam_world_pos"])
+        focus = godot_to_ue(f["focus_world_xyz"])
+        rot = look_at_rotation(pos, focus)
+        xcheck = godot_euler_to_ue(f["cam_rot_deg"])
+        resx, resy = f.get("resolution", [1600, 900])
+        lens = cine_lens_for_vfov(f.get("fov_v_deg", GODOT_VFOV_DEG), float(resx) / float(resy))
+        name = os.path.splitext(f["file"])[0]
+        cams.append({
+            "name": name, "file": f["file"], "pos": pos, "focus": focus, "rot": rot,
+            "rot_from_euler": xcheck, "lens": lens, "res": (int(resx), int(resy)),
+            "zoom": f.get("zoom"), "pitch_deg": f.get("pitch_deg"),
+            "yaw_err": abs(_wrap(rot[1] - xcheck[1])), "pitch_err": abs(rot[0] - xcheck[0]),
+        })
+    return cams
+
+
+def _wrap(a):
+    return (a + 180.0) % 360.0 - 180.0
+
+
+# --------------------------------------------------------------------------- light
+
+# river.tres: light pitch 50 / yaw 225 -> UE travel dir (0.4545, 0.4545, -0.766):
+# DirectionalLight rotation pitch -50, yaw 45 (spec/river_spec.md section 8).
+SUN_ROTATION = (-50.0, 45.0, 0.0)
+HAZE_COLOR_LINEAR = (0.10, 0.135, 0.155)
+BORDER_COLOR_LINEAR = (0.38, 0.015, 0.012)
+BOARD_EXTENT_CM = (-400.0, -400.0, 20400.0, 17200.0)   # X min, Y min, X max, Y max
+RING_TILES = 12
+
+
+def board_extent_cm():
+    """From river_spec.md: board 26 x 22 tiles, tile centres at 800*index."""
+    return BOARD_EXTENT_CM
+
+
+# --------------------------------------------------------------------------- placements
+
+
+def yaw_for_item(item, asset_entry, yaw_offsets):
+    """placements yaw (0 east, 90 south) + per-asset import correction from asset_map."""
+    off = yaw_offsets.get(item["asset"])
+    if off is None:
+        off = yaw_offsets.get("_default", 90.0)
+    return item.get("yaw_deg", 0.0) + off
+
+
+def group_items(placements):
+    groups = {}
+    for idx, it in enumerate(placements["items"]):
+        groups.setdefault(it["kind"], []).append((idx, it))
+    return groups
+
+
+INSTANCED_KINDS = ("tree", "orchard", "meadow", "reed", "bush", "garden")
+
+
+# --------------------------------------------------------------------------- roads
+
+ROAD_Z_OFFSET_CM = 4.0
+
+
+def road_segments(road, stride=2):
+    """Spline-mesh segments (p0, t0, p1, t1) for one road, skipping bridge decks.
+
+    roads.json: points are XYZ cm at finished grade; on_bridge_spans are horizontal arc-length
+    intervals (cm from the road start). Tangents are Catmull-Rom, scaled to segment length.
+    """
+    pts = road["points"]
+    idx = list(range(0, len(pts), max(1, stride)))
+    if idx[-1] != len(pts) - 1:
+        idx.append(len(pts) - 1)
+    arc = [0.0]
+    for i in range(1, len(pts)):
+        arc.append(arc[-1] + math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    spans = road.get("on_bridge_spans") or []
+
+    def on_bridge(s):
+        return any(a <= s <= b for a, b in spans)
+
+    def p(i):
+        x, y, z = pts[i]
+        return (x, y, z + ROAD_Z_OFFSET_CM)
+
+    segs = []
+    for k in range(len(idx) - 1):
+        i0, i1 = idx[k], idx[k + 1]
+        if on_bridge(0.5 * (arc[i0] + arc[i1])):
+            continue
+        ip = idx[k - 1] if k > 0 else i0
+        inx = idx[k + 2] if k + 2 < len(idx) else i1
+        p0, p1 = p(i0), p(i1)
+        t0 = tuple(0.5 * (p(i1)[j] - p(ip)[j]) if ip != i0 else (p1[j] - p0[j]) for j in range(3))
+        t1 = tuple(0.5 * (p(inx)[j] - p(i0)[j]) if inx != i1 else (p1[j] - p0[j]) for j in range(3))
+        segs.append((p0, t0, p1, t1))
+    return segs
+
+
+# --------------------------------------------------------------------------- ring haze
+
+
+def ring_fog_volumes(offset_tiles=7.0, spacing_tiles=5.0, radius_tiles=5.5):
+    """Local fog volume centres on a rectangle around the board (haze ring, river_spec.md 6).
+
+    Board edge haze model: none to 2 tiles, puffs from 2.5, solid by 11.5. Spheres of
+    radius ~5.5 tiles centred 7 tiles out cover roughly 1.5..12.5 tiles from the edge;
+    density falls off radially, which approximates smoothstep(2.5, 11, d). [design choice]
+    """
+    x0, y0, x1, y1 = BOARD_EXTENT_CM
+    o = offset_tiles * TILE_CM
+    rx0, ry0, rx1, ry1 = x0 - o, y0 - o, x1 + o, y1 + o
+    step = spacing_tiles * TILE_CM
+    out = []
+
+    def run(a, b, fixed, horizontal):
+        n = max(1, int(round(abs(b - a) / step)))
+        for i in range(n):
+            t = a + (b - a) * i / n
+            out.append((t, fixed) if horizontal else (fixed, t))
+
+    run(rx0, rx1, ry0, True)
+    run(ry0, ry1, rx1, False)
+    run(rx1, rx0, ry1, True)
+    run(ry1, ry0, rx0, False)
+    return [(x, y, radius_tiles * TILE_CM) for x, y in out]
+
+
+def skirt_rects(inner_tiles=12.0, outer_tiles=48.0):
+    """Four rectangles (cx, cy, sx, sy) in cm covering inner..outer tiles around the board."""
+    x0, y0, x1, y1 = BOARD_EXTENT_CM
+    i, o = inner_tiles * TILE_CM, outer_tiles * TILE_CM
+    return [
+        ((x0 + x1) / 2, y0 - (i + o) / 2, (x1 - x0) + 2 * o, o - i),   # north
+        ((x0 + x1) / 2, y1 + (i + o) / 2, (x1 - x0) + 2 * o, o - i),   # south
+        (x0 - (i + o) / 2, (y0 + y1) / 2, o - i, (y1 - y0) + 2 * i),   # west
+        (x1 + (i + o) / 2, (y0 + y1) / 2, o - i, (y1 - y0) + 2 * i),   # east
+    ]
+
+
+# --------------------------------------------------------------------------- self-test
+
+
+def _selftest():
+    out = []
+    checks = check_generator_outputs()
+    spec = load_landscape_spec()
+    c = landscape_centre_cm(spec)
+    out.append("landscape centre cm = (%.1f, %.1f, %.1f); extent = %s" % (c + (landscape_extent_cm(spec),)))
+    out.append("layers = %s" % spec["layer_order"])
+    river = load_river_points()
+    pts = river["points"]
+    w = [p["width_cm"] for p in pts]
+    out.append("river dense points = %d, width cm min/max = %.0f/%.0f, flow=%s" %
+               (len(pts), min(w), max(w), river.get("flow")))
+    for cam in comparison_cameras():
+        out.append("cam %-20s pos=(%.0f,%.0f,%.0f) rot=(p%.2f,y%.2f) euler-xcheck err y%.3f p%.3f "
+                   "focal=%.2fmm hfov=%.2f" % (cam["name"], cam["pos"][0], cam["pos"][1], cam["pos"][2],
+                                                cam["rot"][0], cam["rot"][1], cam["yaw_err"],
+                                                cam["pitch_err"], cam["lens"]["focal_mm"],
+                                                cam["lens"]["hfov_deg"]))
+        assert abs(_wrap(cam["rot"][1] + 135.0)) < 0.5, "yaw must be ~-135"
+        assert abs(cam["rot"][0] + cam["pitch_deg"]) < 0.5, "pitch must be ~-pitch_deg"
+    pl = load_placements()
+    g = group_items(pl)
+    out.append("placement kinds = %s" % {k: len(v) for k, v in g.items()})
+    man = load_manifest()
+    roles = {}
+    for e in man:
+        if e.get("kind") != "texture":
+            continue
+        for f in e["files"]:
+            r = classify_texture_file(f)
+            if r:
+                roles.setdefault(e["name"], []).append(r)
+    missing = [k for k, v in LAYER_TEXTURES.items() if v["tex"] not in roles]
+    out.append("texture roles = %d sets; layer textures missing: %s" % (len(roles), missing))
+    for k, v in LAYER_TEXTURES.items():
+        r = roles.get(v["tex"], [])
+        if "albedo" not in r or not ({"normal_gl", "normal_dx"} & set(r)):
+            out.append("  WARN layer %s texture %s roles %s" % (k, v["tex"], r))
+    names = ["bank_reed_01", "bank_reed_01_fallen", "bank_cattail_02", "bank_bush_willow_01", "bank_bush_alder_03"]
+    out.append("variant(reed) -> %s" % variant_candidates("vegetation_bank_veg_late", "reed", {"variant": "reed"}, names))
+    out.append("variant(willow) -> %s" % variant_candidates("vegetation_bank_veg_late", "bush", {"variant": "willow"}, names))
+    out.append("checks.json min_clearance_cm = %s" % checks.get("min_clearance_cm"))
+    roads = load_roads()["roads"]
+    nseg = sum(len(road_segments(r)) for r in roads)
+    nraw = sum(len(r["points"]) - 1 for r in roads)
+    out.append("roads = %d, raw segments = %d, spline-mesh segments (stride 2, decks skipped) = %d"
+               % (len(roads), nraw, nseg))
+    out.append("ring fog volumes = %d; skirt rects = %s" % (len(ring_fog_volumes()), skirt_rects()))
+    return out
+
+
+if __name__ == "__main__":
+    for line in _selftest():
+        print(line)

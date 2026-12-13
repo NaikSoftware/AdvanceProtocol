@@ -1,0 +1,59 @@
+{
+  "_doc": "Unreal cm, +X east, +Y south, Z up. Board tile centres (x,y) map to (800x,800y). Row 0 north, column 0 west. Landscape Z=0. Layers in dominant index order, weights sum to 255. Last 32 m south are unpopulated.",
+  "resolution": [
+    1009,
+    1009
+  ],
+  "quads_per_section": 63,
+  "sections_per_component": 1,
+  "components": [
+    16,
+    16
+  ],
+  "scale_cm": [
+    39.682539682539684,
+    39.682539682539684,
+    4.0
+  ],
+  "location_cm": [
+    -10000,
+    -10000,
+    0
+  ],
+  "z_scale": 4.0,
+  "z_encoding": "z_cm = (uint16 - 32768) / 128 * z_scale",
+  "height_range_m": [
+    -4.175485524482187,
+    5.687671744831928
+  ],
+  "heightmap": "heightmap.png",
+  "height_field": "height_cm.npy",
+  "layers": {
+    "Meadow": "masks/Meadow.png",
+    "Ploughed": "masks/Ploughed.png",
+    "ForestFloor": "masks/ForestFloor.png",
+    "Hill": "masks/Hill.png",
+    "Marsh": "masks/Marsh.png",
+    "RoadAsphalt": "masks/RoadAsphalt.png",
+    "RoadDirt": "masks/RoadDirt.png",
+    "RiverBank": "masks/RiverBank.png",
+    "RiverBed": "masks/RiverBed.png",
+    "Rubble": "masks/Rubble.png",
+    "Yard": "masks/Yard.png"
+  },
+  "layer_order": [
+    "Meadow",
+    "Ploughed",
+    "ForestFloor",
+    "Hill",
+    "Marsh",
+    "RoadAsphalt",
+    "RoadDirt",
+    "RiverBank",
+    "RiverBed",
+    "Rubble",
+    "Yard"
+  ],
+  "dominant": "masks/dominant.png",
+  "cell_to_pixel": "(column,row) = ((x+12.5)*1008/50, (y+12.5)*1008/50)"
+}

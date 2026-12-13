@@ -1,0 +1,7 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+SourceAssets/
+Content/
+Tools/out/height_cm.npy

@@ -1,0 +1,60 @@
+{
+  "_doc": "Unreal cm, +X east, +Y south, Z up. Board tile centres (x,y) map to (800x,800y). Widths are full channel widths. Fractions are in [0,1]. Cell lists use board tiles. Length includes extensions unless marked in_world.",
+  "seed": 1337,
+  "placements": {
+    "house": 16,
+    "fence": 66,
+    "shed": 13,
+    "garden": 58,
+    "orchard": 24,
+    "rubble": 3,
+    "hay": 11,
+    "bridge": 5,
+    "unit": 24,
+    "pole": 20,
+    "tree": 922,
+    "reed": 242,
+    "bush": 65,
+    "meadow": 408
+  },
+  "river_length_m": 468.63038655068476,
+  "river_in_world_m": 444.63038655068465,
+  "width_m_min_median_max": [
+    9.704128031590322,
+    14.28270534643282,
+    20.444330938193385
+  ],
+  "height_range_m": [
+    -4.175485524482187,
+    5.687671744831928
+  ],
+  "trees_on_field": 58,
+  "max_tree_spill_cm": 49.20634920634939,
+  "sparse_points": 155,
+  "sparse_max_deviation_bound_cm": 18.637040926646797,
+  "sparse_min_clearance_cm": 245.96614233506446,
+  "sparse_min_wet_margin_cm": 20.569836001360777,
+  "sparse_dry_cells": [],
+  "max_deck_end_error_cm": 0.013211550930236626,
+  "min_clearance_cm": 260.90513597657736,
+  "land_centres": 2180,
+  "edges_wet": true,
+  "min_bridge_end_gap_cm": 128.06215798352108,
+  "bridges_checked": 5,
+  "uncovered_water_cells": [],
+  "water_kind_exceptions": [],
+  "water_cells": 109,
+  "cobble_road_cells": [],
+  "boundary_grid_fraction": 0.1834613367878844,
+  "random_grid_fraction": 0.19017838462754927,
+  "reed_coverage_estimate": 0.47731755424063116,
+  "mask_sum_range": [
+    255,
+    255
+  ],
+  "encoded_range": [
+    19406,
+    50969
+  ],
+  "errors": []
+}

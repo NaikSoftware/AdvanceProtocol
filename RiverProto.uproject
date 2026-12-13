@@ -1,0 +1,28 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "",
+	"Category": "",
+	"Description": "River map visual prototype (desktop ceiling for AdvanceProtocol's River board)",
+	"Plugins": [
+		{ "Name": "Water", "Enabled": true },
+		{ "Name": "WaterExtras", "Enabled": true },
+		{ "Name": "Landmass", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
+		{ "Name": "Niagara", "Enabled": true },
+		{ "Name": "Interchange", "Enabled": true },
+		{ "Name": "InterchangeEditor", "Enabled": true },
+		{ "Name": "InterchangeAssets", "Enabled": true },
+		{ "Name": "MovieRenderPipeline", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true },
+		{ "Name": "ModelContextProtocol", "Enabled": true },
+		{ "Name": "ToolsetRegistry", "Enabled": true },
+		{ "Name": "EditorToolset", "Enabled": true },
+		{ "Name": "SceneCaptureToolset", "Enabled": true },
+		{ "Name": "PCGToolset", "Enabled": true },
+		{ "Name": "NiagaraToolsets", "Enabled": true },
+		{ "Name": "PerfToolset", "Enabled": true },
+		{ "Name": "MovieRenderPipelineToolset", "Enabled": true },
+		{ "Name": "AllToolsets", "Enabled": false }
+	]
+}
