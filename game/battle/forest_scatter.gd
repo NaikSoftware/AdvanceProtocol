@@ -39,6 +39,9 @@ const HEDGE_WANDER: float = 0.25
 const STAND_FREQ: float = 1.0 / 3.0
 const TONE_FREQ: float = 1.0 / 2.5
 const TONE_VAR: float = 0.03
+## Розкид окремих дерев: яскравість ±TREE_GAIN, тепліше чи холодніше на ±TREE_WARM.
+const TREE_GAIN: float = 0.12
+const TREE_WARM: float = 0.06
 ## У скільки разів крона ширша за масштаб висоти: зімкнений ліс, ≥85 % закрито згори.
 const WIDE: float = 1.45
 ## Біля просіки: крони тоншають до неї поступово (`LANE_THIN`) і не нависають над нею; обабіч —
@@ -329,7 +332,13 @@ func _place(name: String, p: Vector2, s: float, rng: RandomNumberGenerator, fixe
 		return
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * w, s, s * w)), Vector3(p.x, 0.0, p.y))
 	var tone: float = 1.0 + TONE_VAR * _tone.get_noise_2d(p.x, p.y)
-	var rgb := Color(tone, tone, tone)
+	# Кожне дерево трохи світліше чи темніше й тепліше чи холодніше за сусіда: інакше крони зливаються в одну
+	# масу, а не читаються окремими деревами. Хеш позиції, а не rng: план розсадки від цього не міняється.
+	var h: float = fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+	var k: float = fposmod(h * 7.31, 1.0)
+	tone *= 1.0 + TREE_GAIN * (2.0 * h - 1.0)
+	var warm: float = TREE_WARM * (2.0 * k - 1.0)
+	var rgb := Color(tone * (1.0 + warm), tone, tone * (1.0 - warm))
 	if species == "Shrub" and bd < 1.2:
 		rgb *= 0.7  # темний підлісок біля просіки: світлі кущі читались мазками фарби
 	if _season == "late" and species == "Spruce":
