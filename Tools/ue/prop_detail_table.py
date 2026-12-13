@@ -13,8 +13,9 @@ slot / glTF material name.
 Every number below was measured, not guessed:
   * detail sets: albedo linear-luminance mean, roughness (ARM green) mean/std over the whole map
     (numpy over the SourceAssets JPGs); tile sizes are Poly Haven's real-world dimensions except
-    large_red_bricks (12 courses per tile -> 0.9 m gives 7.5 cm courses) and clay_roof_tiles_02
-    (23 columns per tile -> 4.0 m gives 17 cm columns, the 0.3-0.35 m rows the atlases bake);
+    large_red_bricks (12 courses per tile by FFT -> 0.9 m gives 7.5 cm courses) and
+    clay_roof_tiles_02 (23 columns per tile by FFT -> 4.0 m gives 17 cm columns; its row count was
+    not resolved, so the row length is a judgement, chosen near the atlases' 0.3-0.35 m rows);
   * eave heights: 5th percentile of the lowest vertex of up-facing pitched faces above 1.5 m, in cm,
     from the GLB geometry (assets/props/*.glb x 800 cm per tile); ruins use the wall-top height.
 """
@@ -52,7 +53,8 @@ DETAIL_IMPORTS = {
 # set: detail set; normal: detail normal strength; grain: how much the detail albedo luminance
 # modulates the baked albedo (kept small: 2-4 m blotches were rejected before); swap: rotate the
 # set 90 deg; porosity: how much rain darkens it; specular: F0 scale (mineral 0.35, metal 0.5);
-# micro_rough / macro_rough: roughness breakup amplitude at texture and >= 3 m scale.
+# micro_rough / macro_rough: roughness breakup amplitude at texture and >= 3 m scale;
+# wet_rough_up / wet_rough_wall: roughness multiplier when wet (default 0.6 / 0.85).
 SURFACE_CLASSES = {
     "plaster":     dict(set="plaster",    normal=0.45, grain=0.08, porosity=0.65, specular=0.35, micro_rough=0.05, macro_rough=0.08),
     "brick":       dict(set="brick",      normal=0.55, grain=0.10, porosity=0.70, specular=0.35, micro_rough=0.06, macro_rough=0.07),
@@ -66,7 +68,9 @@ SURFACE_CLASSES = {
     "steel":       dict(set="concrete",   normal=0.12, grain=0.03, porosity=0.05, specular=0.50, micro_rough=0.03, macro_rough=0.08),
     "asphalt":     dict(set="asphalt",    normal=0.45, grain=0.08, porosity=0.40, specular=0.35, micro_rough=0.04, macro_rough=0.06),
     "rubble":      dict(set="concrete",   tile_m=2.0, normal=0.45, grain=0.08, porosity=0.70, specular=0.35, micro_rough=0.06, macro_rough=0.08),
-    "straw":       dict(set="straw",      normal=0.50, grain=0.10, porosity=0.0,  specular=0.30, micro_rough=0.05, macro_rough=0.04),
+    # hay stays matte (Godot HAY_ROUGH 0.8, gate F7): rain does not gloss it
+    "straw":       dict(set="straw",      normal=0.50, grain=0.10, porosity=0.0,  specular=0.30, micro_rough=0.05, macro_rough=0.04,
+                        wet_rough_up=1.0, wet_rough_wall=1.0),
     # burnt hull: paint gone, dielectric soot and rust, ash on the deck
     "char":        dict(set="concrete",   tile_m=2.0, normal=0.40, grain=0.08, porosity=0.20, specular=0.30, micro_rough=0.06, macro_rough=0.10),
 }
@@ -91,8 +95,8 @@ ASSET_CLASSES = {
     "f8_shed_brick":      dict(_BUILDING, wall="brick",   roof="felt",        eave_cm=240.0, roof_min_cm=180.0),
     "f8_shed_lean":       dict(_BUILDING, wall="wood",    roof="metal_roof",  eave_cm=208.0, roof_min_cm=180.0),
     # ruins: broken brick shells, no roof left; up-facing = rubble with plaster/brick dust
-    "ruin_h1":            dict(_RUIN, wall="brick",   roof="rubble",     eave_cm=218.0, roof_min_cm=99999.0),
-    "ruin_h3":            dict(_RUIN, wall="brick",   roof="rubble",     eave_cm=232.0, roof_min_cm=99999.0),
+    "ruin_h1":            dict(_RUIN, wall="brick",   roof="rubble",     eave_cm=218.0, roof_min_cm=0.0),
+    "ruin_h3":            dict(_RUIN, wall="brick",   roof="rubble",     eave_cm=232.0, roof_min_cm=0.0),
     # half ruins: the intact houses' plaster and roofs, sooted and broken on top
     "ruin_half_house1":   dict(_RUIN, wall="plaster", roof="tile_roof",  eave_cm=300.0, roof_min_cm=200.0),
     "ruin_half_house1_b": dict(_RUIN, wall="plaster", roof="tile_roof",  eave_cm=300.0, roof_min_cm=200.0),
@@ -161,6 +165,8 @@ def class_params(cls):
     out = dict(s)
     out.update(c)
     out.setdefault("swap", 0.0)
+    out.setdefault("wet_rough_up", 0.6)
+    out.setdefault("wet_rough_wall", 0.85)
     return out
 
 

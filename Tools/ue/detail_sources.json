@@ -13,5 +13,5 @@
     {"name": "withered_grass", "use": "hay bales", "source": "polyhaven", "url": "https://polyhaven.com/a/withered_grass", "licence": "CC0", "already_in_manifest": true},
     {"name": "dirt_aerial_03", "use": ">= 3 m breakup noise", "source": "polyhaven", "url": "https://polyhaven.com/a/dirt_aerial_03", "licence": "CC0", "already_in_manifest": true}
   ],
-  "generated": {"dir": "Tools/ue/prop_detail_tex", "files": ["pd_white.png", "pd_flat_normal.png", "pd_orm_default.png"], "why": "neutral defaults for slots whose glTF material has no texture (scalar roughness only, no normal map); 4x4, made with PIL"}
+  "generated": {"dir": "Tools/ue/prop_detail_tex", "files": ["pd_white.png", "pd_flat_normal.png", "pd_orm_default.png"], "why": "neutral defaults (ORM = AO 1, roughness 1, metallic 0) for slots whose glTF material has no texture (scalar roughness only, no normal map); 4x4, made with PIL"}
 }

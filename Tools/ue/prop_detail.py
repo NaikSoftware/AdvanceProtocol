@@ -37,8 +37,9 @@ Material design (M_PropDetail), per pixel:
     set adds a detail normal (rotated from the surface frame into tangent space, faded to 35 % past
     60-160 m camera distance), roughness breakup from the set's normalised roughness and albedo
     (zero mean, so the baked roughness level is kept), and a small luminance grain on the albedo;
-  * >= 3 m breakup: the 25 m dirt_aerial_03 scan in the same frame modulates roughness +-0.07..0.10
-    and albedo +-4 %, and makes the grime edge irregular;
+  * >= 3 m breakup: the 25 m dirt_aerial_03 scan, repeated every MacroScaleM (20 m) in the same
+    frame, modulates roughness +-0.07..0.10, albedo +-4 % and wetness, and makes the grime edge
+    irregular;
   * grime: a splash band at the base (GrimeHeightCm, x0.75-1.25 by the macro noise), warm darkening
     and wetter; moss only on that band on faces turned to MossDir;
   * rain streaks: 12 cm columns hashed along u, a third of them carry a run that starts at EaveCm
@@ -73,6 +74,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() el
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+sys.modules.pop("prop_detail_table", None)   # run_in_editor.py purges only its own five modules
 import river_common as rc        # noqa: E402
 import ue_util as uu             # noqa: E402
 import materials as M            # noqa: E402
@@ -360,7 +362,7 @@ SCALARS = {
     "WallMacroRough": ("Detail", 0.08), "RoofMacroRough": ("Detail", 0.07),
     "WallPorosity": ("Wet", 0.65), "RoofPorosity": ("Wet", 0.60),
     "FadeNearM": ("Detail", 60.0), "FadeFarM": ("Detail", 160.0), "FarKeep": ("Detail", 0.35),
-    "MacroScaleM": ("Macro", 6.0), "MacroMean": ("Macro", 0.138), "MacroAlbedo": ("Macro", 0.04),
+    "MacroScaleM": ("Macro", 20.0), "MacroMean": ("Macro", 0.138), "MacroAlbedo": ("Macro", 0.04),
     "EaveCm": ("Weather", 300.0), "RoofMinCm": ("Weather", 200.0),
     "GrimeHeightCm": ("Weather", 80.0), "GrimeStrength": ("Weather", 0.45),
     "StreakWidthCm": ("Weather", 12.0), "StreakLenM": ("Weather", 1.5), "StreakDensity": ("Weather", 0.35),
@@ -401,7 +403,10 @@ def build_master(defaults, tmap, masked):
     bc_t, orm_t, n_t = base_tex("BaseColorTex"), base_tex("ORMTex"), base_tex("NormalTex")
 
     wp_lwc = g.node(unreal.MaterialExpressionWorldPosition, -1800)
-    vn = g.node(unreal.MaterialExpressionVertexNormalWS, -1800)
+    # VertexNormalWS is not flipped on back faces of a two-sided material (only WorldNormal is, in
+    # MaterialTemplate.ush), so a face seen from behind would read its roof/wall weight inverted.
+    vn = g.mul(g.node(unreal.MaterialExpressionVertexNormalWS, -1800),
+               g.node(unreal.MaterialExpressionTwoSidedSign, -1800))
     op_lwc = g.node(unreal.MaterialExpressionObjectPositionWS, -1800)
     cam = g.node(unreal.MaterialExpressionCameraPositionWS, -1800)
     dist = g.node(unreal.MaterialExpressionDistance, -1600)
@@ -480,7 +485,7 @@ def build_master(defaults, tmap, masked):
     g.out(s["Specular"], "MP_SPECULAR")
     g.out(g.mul(g.mask(orm_t, b=True), s["MetallicFactor"]), "MP_METALLIC")
     if masked:
-        g.out(g.mask(bc_t, alpha=True, src_output="RGBA"), "MP_OPACITY_MASK")
+        g.out(g.mask(bc_t, r=True, src_output="A"), "MP_OPACITY_MASK")
     M.compile_or_raise(mat)
     return mat
 
@@ -586,6 +591,7 @@ def make_instance(mi_name, parent, profile, src, factors, tag, tmap, defaults):
     sc.update(_class_scalars("Wall", wall))
     sc.update(_class_scalars("Roof", roof))
     sc.update({
+        "WetRoughMulWall": wall.get("wet_rough_wall", 0.85), "WetRoughMulUp": roof.get("wet_rough_up", 0.6),
         "Specular": wall["specular"] if profile["wall"] == profile["roof"] else 0.5 * (wall["specular"] + roof["specular"]),
         "EaveCm": profile["eave_cm"], "RoofMinCm": profile["roof_min_cm"], "GrimeHeightCm": profile["grime_cm"],
         "StreakDark": profile["streak"], "MossAmount": profile["moss"], "DepositAmount": profile["deposit"],
