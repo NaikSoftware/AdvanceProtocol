@@ -43,16 +43,56 @@ CELL0 = -12.5                       # first cell edge (tiles)
 CELLS = 50
 
 
+BEND_TRIM_CM = 1000.0
+
+
+def _cut(pts, from_start, length):
+    """Drop `length` cm of polyline from one end; returns (shortened, point at the cut)."""
+    p = pts if from_start else pts[::-1]
+    acc = 0.0
+    for i in range(len(p) - 1):
+        seg = np.hypot(*(p[i + 1] - p[i]))
+        if acc + seg >= length:
+            q = p[i] + (p[i + 1] - p[i]) * (length - acc) / max(seg, 1e-6)
+            out = np.vstack([q, p[i + 1:]])
+            return (out if from_start else out[::-1]), q
+        acc += seg
+    return p[-1:], p[-1]
+
+
+def round_bends(roads, surface):
+    """Godot draws a road course as one smooth curve; roads.json splits it at every node, and two
+    polylines meeting at a node make a sharp outer corner. Where exactly two roads of one surface
+    meet, both are cut back BEND_TRIM_CM and joined with a quadratic Bezier through the node."""
+    lines = [np.array(r["points"], float)[:, :2] for r in roads if r["surface"] == surface]
+    spans = [r.get("on_bridge_spans") or [] for r in roads if r["surface"] == surface]
+    ends = {}
+    for k, p in enumerate(lines):
+        for side, q in ((0, p[0]), (1, p[-1])):
+            ends.setdefault((round(q[0]), round(q[1])), []).append((k, side))
+    arcs = []
+    for node, users in ends.items():
+        if len(users) != 2:
+            continue
+        if any(len(lines[k]) < 3 or spans[k] for k, _ in users):
+            continue                       # bridge spans are measured from the road start
+        cut = []
+        for k, side in users:
+            lines[k], q = _cut(lines[k], side == 0, BEND_TRIM_CM)
+            cut.append(q)
+        n = np.array(node, float)
+        t = np.linspace(0, 1, 24)[:, None]
+        arcs.append((1 - t) ** 2 * cut[0] + 2 * (1 - t) * t * n + t ** 2 * cut[1])
+    return lines, spans, arcs
+
+
 def centre_distance(roads, surface, shape, px_cm):
     """Euclidean distance (m) from every pixel to the nearest centre line of the given surface."""
     img = np.full(shape, 255, np.uint8)
-    for r in roads:
-        if r["surface"] != surface:
-            continue
-        pts = np.array(r["points"], float)[:, :2]
+    lines, spans_all, arcs = round_bends(roads, surface)
+    for pts, spans in list(zip(lines, spans_all)) + [(a, []) for a in arcs]:
         arc = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]
-        spans = r.get("on_bridge_spans") or []
-        keep = ~np.array([any(a <= s <= b for a, b in spans) for s in 0.5 * (arc[1:] + arc[:-1])])
+        keep = ~np.array([any(a <= s <= b for a, b in spans) for s in 0.5 * (arc[1:] + arc[:-1])], bool)
         pix = (pts - FIELD_ORIGIN_CM) / px_cm
         for i in np.nonzero(keep)[0]:
             a = tuple(int(round(v * 16)) for v in pix[i])

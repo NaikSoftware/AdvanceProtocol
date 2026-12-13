@@ -128,6 +128,12 @@ float jn = RF.b;                   // junction proximity
 // Asphalt edge: half-width 2.3 m with WIDTH_VAR 0.1 and WIDTH_FINE 0.03, edge noise +-0.08 m.
 float ha = 2.3 * (1.0 + 0.2 * (Gn.fbm(p * 0.27 + 3.0) - 0.5) + 0.06 * (Gn.vn(p * 3.0 + 1.0) - 0.5));
 float ea = da - ha + 0.16 * (Gn.fbm(p * 9.0 + 2.0) - 0.5);
+// Worn stretches of the side edge (~1 in 4, 2-4 m long): the edge breaks into teeth 0.1-0.3 m
+// deep, the way Godot cuts a true asphalt end, only shallower. Elsewhere the edge stays clean.
+float worn = smoothstep(0.6, 0.78, Gn.vn(p * 2.6 + 91.0)) * EdgeWear;
+float tooth = lerp(0.1, 0.3, Gn.vn(p * 1.3 + 9.0));
+float jag = tooth * (2.0 * (Gn.vn(p * 7.0 + 71.0) - 0.5) + (Gn.vn(p * 17.0 + 5.0) - 0.5)) + 0.12 * (Gn.vn(p * 40.0 + 3.0) - 0.5);
+ea += jag * worn * (1.0 - smoothstep(0.3, 0.8, abs(ea)));
 // Dirt edge: +-0.3 m, grass bites 0.3-0.8 m deep every 1-3 m (world noise; Godot runs it along u).
 float bite = smoothstep(0.55, 0.85, Gn.vn(p * 4.4 + 7.0));
 float ed = dd - 1.35 + 0.6 * (Gn.fbm(p * 2.2 + 5.0) - 0.5) + bite * 0.6 * (1.0 - jn);
@@ -169,7 +175,7 @@ if (rcov > 0.0 || min(ea, ed) < 1.6) {
     // Asphalt puddles: grouped (~27 m), long dry stretches between, favouring the wheel strips.
     float pcl = smoothstep(0.45, 0.62, Gn.fbm(p * 0.3 + 17.0));
     float pf = Gn.fbm(p * 2.0 + 61.0) + 0.15 * (Gn.fbm(p * 6.0 + 3.0) - 0.5) + 0.05 * (Gn.vn(p * 14.0) - 0.5)
-             + 0.18 * wheel - 0.15 * (1.0 - pcl);
+             + 0.08 * wheel - 0.15 * (1.0 - pcl);   // Godot 0.18: thin wheel-line puddles read as lane dashes here
     float apud = smoothstep(AsphPudLo, AsphPudLo + 0.09, pf) * wetk * RoadPuddle * (1.0 - smoothstep(-0.5, -0.1, ea));
     float arim = smoothstep(AsphPudLo - 0.07, AsphPudLo, pf) * wetk;
     asph *= lerp(1.0, 0.75, arim);
@@ -206,6 +212,13 @@ if (rcov > 0.0 || min(ea, ed) < 1.6) {
     float low = smoothstep(0.7, 0.76, Gn.fbm(p * 0.96 + 21.0)) * (1.0 - smoothstep(-0.8, -0.3, ed));
     dpud = max(dpud, low) * wetk * RoadPuddle;
 
+    // Junction mouth (JunctionMud, 0 = Godot's clean edge): a short, broken smear of soil off
+    // the track onto the asphalt, at most ~1.5 m in, with the ruts carried faintly into it.
+    float mouth = smoothstep(0.3, 0.8, jn) * (1.0 - smoothstep(1.0, 1.9, dd)) * smoothstep(-1.5, -0.1, ea);
+    float smear = mouth * smoothstep(0.35, 0.6, Gn.vn(p * 6.0 + 13.0) + 0.3 * smoothstep(-1.0, 0.0, ea)) * JunctionMud;
+    float3 mud = soil * lerp(1.0, 0.7, wetk) * (1.0 - 0.35 * rut * rut_k);
+    asph = lerp(asph, mud, smear * 0.75);
+    asph_rough = lerp(asph_rough, 0.6, smear);
     road_alb = lerp(asph, dirt, dirt_k);
     road_rough = lerp(asph_rough, dirt_rough, dirt_k);
     road_water = lerp(apud, dpud, dirt_k);
