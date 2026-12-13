@@ -347,10 +347,10 @@ def build_lights():
     # ADirectionalLight defaults to Stationary; nothing is baked here, so make it Movable.
     lc.set_mobility(unreal.ComponentMobility.MOVABLE)
     uu.set_props(lc, {
-        "intensity": 2000.0,                       # lux; weak under cloud: Godot shows almost no cast shadows
+        "intensity": 500.0,                        # lux; weak under cloud: Godot shows almost no cast shadows
         "specular_scale": 0.0,                     # no sun glint on the glossy river (overcast)
         "light_color": unreal.Color(r=219, g=227, b=237, a=255),   # (0.86, 0.89, 0.93)
-        "light_source_angle": 15.0,                # brief: 10-20 deg, soft smudge shadows
+        "light_source_angle": 30.0,                # brief: 10-20 deg; 30 so shadows stay faint smudges as in Godot
         "shadow_amount": 0.35,                     # river.tres shadow_opacity
         "atmosphere_sun_light": True,
         "cast_cloud_shadows": True,
@@ -366,7 +366,7 @@ def build_lights():
     uu.set_props(sc, {
         "real_time_capture": True,
         "source_type": unreal.SkyLightSourceType.SLS_CAPTURED_SCENE,  # UNVERIFIED (enum spelling)
-        "intensity": 2.5,                          # river.tres ambient 1.4, raised so the sky, not the sun, lights the board
+        "intensity": 3.0,                          # river.tres ambient 1.4, raised so the sky, not the sun, lights the board
         "light_color": unreal.Color(r=222, g=232, b=247, a=255),   # cool ambient tint
         "lower_hemisphere_is_black": False,
         "lower_hemisphere_color": uu.lin(0.10, 0.11, 0.12),
@@ -425,8 +425,8 @@ def build_post_process():
         "override_camera_iso": True, "camera_iso": 100.0,
         "override_camera_shutter_speed": True, "camera_shutter_speed": 32.0,
         "override_depth_of_field_fstop": True, "depth_of_field_fstop": 8.0,
-        # Exposure compensation +4 brings mean frame luminance to the Godot frames' (z6: 73 vs 71 sRGB).
-        "override_auto_exposure_bias": True, "auto_exposure_bias": 4.0,
+        # Exposure compensation brings frame luminance near the Godot frames (z12 meadow, water, road).
+        "override_auto_exposure_bias": True, "auto_exposure_bias": 4.5,
         "override_color_saturation": True, "color_saturation": unreal.Vector4(0.85, 0.85, 0.85, 1.0),
         "override_bloom_intensity": True, "bloom_intensity": 0.15,
         "override_bloom_threshold": True, "bloom_threshold": 1.0,   # only fire should bloom

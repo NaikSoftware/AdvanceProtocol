@@ -421,12 +421,12 @@ def build_road_material(tmap, mf):
     wet = g.scalar("Wetness", 0.55)
     wp_ = g.mul(wet, g.scalar("Porosity", 0.4))
     g.out(g.mul(g.mul(bc, g.scalar("AlbedoScale", 1.0)), g.lerp(1.0, 0.6, wp_)), "MP_BASE_COLOR")
-    g.out(g.lerp(g.mask(arm, g=True), 0.3, wet), "MP_ROUGHNESS")
+    g.out(g.lerp(g.mask(arm, g=True), 0.5, wet), "MP_ROUGHNESS")   # 0.3 mirrored the sky: roads read white
     g.out(nm, "MP_NORMAL")
     compile_or_raise(mat)
 
     # AlbedoScale: asphalt_04 is a light grey (mean sRGB 134); Godot's road reads dark.
-    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.4, 0.3),
+    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.25, 0.3),
                                    ("MI_Road_Dirt", "brown_mud_02", 1.0, 1.0)):
         mi, _ = uu.create_asset(inst, MAT_DIR, unreal.MaterialInstanceConstant,
                                 unreal.MaterialInstanceConstantFactoryNew())
@@ -642,6 +642,74 @@ def assign_foliage_materials(card, shade):
     log.info("foliage: %d instances %s, %d meshes reassigned" % (len(made), sorted(made), meshes))
 
 
+# --------------------------------------------------------------------------- units
+
+def build_unit_material():
+    """Units: the GLBs carry COLOR_0 as a data mask (mostly black; green/blue marks), which the
+    Interchange glTF material multiplies into the base colour per the glTF spec, so every unit
+    rendered black. Godot does not use it as albedo; this material ignores vertex colour."""
+    mat = new_material("M_Unit")
+    g = Graph(mat)
+    def tp(name, sampler):
+        e = g.node(unreal.MaterialExpressionTextureSampleParameter2D, -1000, parameter_name=name,
+                   texture=unreal.load_asset(UNIT_DEFAULT_TEX[name]), group="Unit")
+        uu.set_props(e, {"sampler_type": getattr(unreal.MaterialSamplerType, sampler)}, log, name)
+        return e
+    bc = tp("BaseColorTex", "SAMPLERTYPE_COLOR")
+    orm = tp("ORMTex", "SAMPLERTYPE_LINEAR_COLOR")
+    nm = tp("NormalTex", "SAMPLERTYPE_NORMAL")
+    g.out(bc, "MP_BASE_COLOR")
+    g.out(g.mask(orm, g=True), "MP_ROUGHNESS")
+    g.out(g.mask(orm, b=True), "MP_METALLIC")
+    g.out(nm, "MP_NORMAL")
+    compile_or_raise(mat)
+    return mat
+
+
+UNIT_DEFAULT_TEX = {
+    "BaseColorTex": "/Game/Imported/Units/units_set1_medium_tank/medium_tank/Textures/albedo",
+    "ORMTex": "/Game/Imported/Units/units_set1_medium_tank/medium_tank/Textures/orm",
+    "NormalTex": "/Game/Imported/Units/units_set1_medium_tank/medium_tank/Textures/normal",
+}
+GLTF_TEX_PARAM = {"BaseColorTex": "BaseColorTexture", "ORMTex": "MetallicRoughnessTexture",
+                  "NormalTex": "NormalTexture"}
+
+
+def assign_unit_materials(parent):
+    amap = rc.load_json(os.path.join(rc.STATE_DIR, "asset_map.json"))
+    unit_dir = MAT_DIR + "/Units"
+    uu.ensure_dir(unit_dir)
+    n = 0
+    for key, rec in sorted(amap["assets"].items()):
+        if not key.startswith("units_"):
+            continue
+        for mpath in rec["meshes"].values():
+            mesh = unreal.load_asset(mpath)
+            for i, slot in enumerate(mesh.static_materials):
+                src = slot.get_editor_property("material_interface")
+                if src is None:
+                    continue
+                mi_name = "MI_" + key
+                mi, _ = uu.create_asset(mi_name, unit_dir, unreal.MaterialInstanceConstant,
+                                        unreal.MaterialInstanceConstantFactoryNew())
+                if src == mi:
+                    continue
+                MEL.set_material_instance_parent(mi, parent)
+                for mine, theirs in GLTF_TEX_PARAM.items():
+                    try:
+                        t = MEL.get_material_instance_texture_parameter_value(src, theirs)
+                    except Exception:  # noqa: BLE001
+                        t = None
+                    if t is not None and "/InterchangeAssets/" not in t.get_path_name():
+                        MEL.set_material_instance_texture_parameter_value(mi, mine, t)
+                MEL.update_material_instance(mi)
+                uu.save(mi)
+                mesh.set_material(i, mi)
+                uu.save(mesh)
+                n += 1
+    log.info("units: %d slots now use M_Unit instances" % n)
+
+
 # --------------------------------------------------------------------------- river surface
 
 def build_river_surface():
@@ -666,7 +734,7 @@ def build_river_surface():
 
 REQUIRED = ["M_RiverLandscape", "MF_WetSurface", "M_PropWet", "M_RoadRibbon", "MI_Road_Asphalt",
             "MI_Road_Dirt", "M_HazeSkirt", "M_BoardBorder", "M_FoliageCard", "M_FoliageShade",
-            "M_RiverSurface"]
+            "M_RiverSurface", "M_Unit"]
 
 
 def all_present():
@@ -691,6 +759,7 @@ def ensure_all(log_=None, force=False):
         build_border_decal()
         build_water_instance()
         assign_foliage_materials(build_foliage_card(), build_foliage_shade())
+        assign_unit_materials(build_unit_material())
         build_river_surface()
     finally:
         if own_log:
