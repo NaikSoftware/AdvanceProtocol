@@ -11,7 +11,7 @@ extends Node
 ## `--jit` — розбивка кожного кадру: wall (між двома _process), proc (від _process до frame_pre_draw: усі _process, ввід, сигнали),
 ## draw (frame_pre_draw..frame_post_draw: CPU рендера й очікування present), tail (після post_draw до наступного _process:
 ## ліміт кадрів і vsync), монітор TIME_PROCESS, CPU- і GPU-час вʼюпорта. Рядки `PCJ` — підсумок по складових і за типом довгих кадрів
-## (>20 мс), `PCJW` — найгірші кадри. `--off=bars,contacts,props,units` вимикає _process цих вузлів (вартість = різниця TIME_PROCESS).
+## (>20 мс), `PCJW` — найгірші кадри. `--off=bars,contacts,props,units` вимикає _process цих вузлів (bars — ховає 2D-шар HP) (вартість = різниця TIME_PROCESS).
 ## `--sustain=N` — лише River z12, N секунд пану; `PCW <с> ...` — вікно за 30 с тих самих метрик (нагрів).
 ## Аргументи на Android — слова з pc_args.txt у SAVE_DIR. `--only=river_z12,...`
 ## `--variants=a,b --rounds=N --pan=S` — варіанти (`_variant`, `nosel` — без вибраного юніта) по черзі на кожній мапі, N кіл,
@@ -237,7 +237,7 @@ func _apply_hide(screen: Node) -> void:
 	if "units" in what:
 		(screen.get_node("Units") as Node3D).visible = false
 		screen._contacts.visible = false
-		screen._hp_bars.visible = false
+		screen._hp_overlay.visible = false
 	if "ground" in what:
 		var flat := StandardMaterial3D.new()
 		flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -308,7 +308,8 @@ func _print_jit(tag: String) -> void:
 func _apply_off(screen: Node) -> void:
 	var what: PackedStringArray = _arg("off", "").split(",", false)
 	if "bars" in what:
-		screen._hp_bars.set_process(false)
+		# 2D-шар смуг і чисел кадру не має: вимкнути його — сховати.
+		screen._hp_overlay.visible = false
 	if "contacts" in what:
 		screen._contacts.set_process(false)
 	if "props" in what:

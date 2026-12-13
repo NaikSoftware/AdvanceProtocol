@@ -553,9 +553,9 @@ func _real(screen: BattleScreen, map: MapData, out: String, tag: String, set_id:
 		for f in SETTLE_FRAMES * 2:
 			await get_tree().process_frame
 		if no_hp:
-			# смуга — MultiMesh екрана, число — вузол кожного вигляду;
+			# смугу й число малює 2D-шар екрана; Label3D — вузол стану кожного вигляду,
 			# вигляди перестворюються, тож ховаємо щоразу
-			screen._hp_bars.visible = false
+			screen._hp_overlay.visible = false
 			for view: Node in screen.find_children("*", "UnitView", true, false):
 				(view as UnitView)._hp_label.visible = false
 		# SHOT_NOCREW — без розрахунку гармат: близнюк кадру, за різницею видно, скільки бійців стоїть
@@ -643,7 +643,7 @@ func _lod_sweep(screen: BattleScreen, map: MapData, out: String, tag: String, se
 		rig.zoom_by(z / rig.zoom_level)
 		for f in SETTLE_FRAMES * 2:
 			await get_tree().process_frame
-		screen._hp_bars.visible = false
+		screen._hp_overlay.visible = false
 		for view: Node in screen.find_children("*", "UnitView", true, false):
 			(view as UnitView)._hp_label.visible = false
 		# `_turn`: ті самі кадри на пів радіуса колеса далі — колеса й траки мусять зрушити й на грубих рівнях

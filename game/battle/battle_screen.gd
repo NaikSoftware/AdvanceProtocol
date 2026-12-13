@@ -51,8 +51,8 @@ const _FallbackMap := preload("res://maps/river.tres")
 @onready var _units: Node3D = %Units
 ## Тіні-контакт усіх юнітів — один MultiMesh; поза %Units, де лежать лише вигляди юнітів і ефекти.
 var _contacts := UnitContacts.new()
-## Смуги HP усіх юнітів — теж один MultiMesh.
-var _hp_bars := UnitHpBars.new()
+## Смуги й числа HP усіх юнітів — 2D-шар на повній роздільності (масштаб рендера їх не розмиває).
+var _hp_overlay := UnitHpOverlay.new()
 @onready var _mine_layer: MineLayer = %MineLayer
 @onready var _wreck_layer: WreckLayer = %WreckLayer
 @onready var _hud: Hud = %Hud
@@ -241,7 +241,12 @@ func _ready() -> void:
 	# Кадр потрібен лише поки тримається натиск (§8: нерухомий екран нічого не коштує).
 	set_process(false)
 	add_child(_contacts)
-	add_child(_hp_bars)
+	var hp_layer := CanvasLayer.new()
+	hp_layer.name = "HpLayer"
+	hp_layer.layer = UnitHpOverlay.CANVAS_LAYER
+	add_child(hp_layer)
+	hp_layer.add_child(_hp_overlay)
+	_hp_overlay.rig = _camera_rig
 	_prev_max_fps = Engine.max_fps
 	# Частота кадрів з налаштувань, змінена з паузи, — нова «частота поза спокоєм».
 	# Автозавантаження — під час роботи, не іменем: скрипти інструментів (-s) компілюють бій раніше, ніж
@@ -1494,7 +1499,7 @@ func _rebuild_units_for_active_player(instant: bool = false, drawn: Dictionary =
 func _add_unit_view(unit: Unit) -> void:
 	var view: UnitView = _UnitViewScene.instantiate()
 	view.contacts = _contacts
-	view.hp_bars = _hp_bars
+	view.hp_overlay = _hp_overlay
 	_units.add_child(view)
 	view.bind(unit)
 	_unit_views[unit.id] = view
