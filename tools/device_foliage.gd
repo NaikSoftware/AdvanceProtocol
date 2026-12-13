@@ -69,7 +69,8 @@ func _open(map: String, zoom: float, overlays: bool, mode: String = "") -> void:
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
-	get_tree().root.msaa_3d = Viewport.MSAA_2X
+	# --cold: дошка будується з вимкненим MSAA, як у грі після запуску; далі стан не чіпається (див. _frames).
+	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if _args().has("--cold") else Viewport.MSAA_2X
 	_screen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 	add_child(_screen)
 	_screen.setup(load("res://maps/%s.tres" % map) as MapData, 2, 1)
@@ -314,6 +315,25 @@ func _frames() -> void:
 		Engine.time_scale = 0.0
 		for r: Node in get_tree().root.find_children("Rain", "Node3D", true, false):
 			(r as Node3D).visible = false
+		if _args().has("--cold"):
+			# Свіжий запуск без перемикання MSAA: те, що гра малює одразу; потім — після явного перемикання стану.
+			get_tree().root.msaa_3d = Viewport.MSAA_DISABLED
+			var diag: PackedStringArray = []
+			for e: Array in VegetationLayer._light_shaders:
+				diag.append("%s=%d:%s" % [String(e[2]).get_file(), int(e[3]), (e[0] as Shader).code.contains("#define VEG_OPAQUE_CUT")])
+			print("FL cold shaders ", " ".join(diag))
+			await _shot()
+			var cold_img: Image = await _shot()
+			_save(cold_img, "%s_msaa0_cold" % tag)
+			_msaa = Viewport.MSAA_DISABLED
+			_bv.apply_msaa(_msaa)
+			_bv._request_probe_capture()
+			_state("a2coff")
+			await _shot()
+			var tog: Image = await _shot()
+			_save(tog, "%s_msaa0_toggled" % tag)
+			print("FLFRAME %s msaa0 cold_vs_toggled %s" % [tag, _metrics(cold_img, tog)])
+			continue
 		for m: String in msaas:
 			_msaa = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][int(m)]
 			get_tree().root.msaa_3d = _msaa

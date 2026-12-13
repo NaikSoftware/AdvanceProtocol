@@ -115,6 +115,8 @@ func _process(_delta: float) -> void:
 
 
 func _scene(map: String, zoom: float, pan_s: float) -> void:
+	if _arg("scale", "") != "":
+		get_tree().root.scaling_3d_scale = float(_arg("scale", "0.6"))
 	if _screen != null:
 		_screen.free()
 		await get_tree().process_frame
@@ -132,6 +134,10 @@ func _scene(map: String, zoom: float, pan_s: float) -> void:
 	ground.visible = true
 	_apply_hide(_screen)
 	_apply_off(_screen)
+	if _args().has("--select"):
+		# Як у партії: вибраний юніт показує зони руху (§3.13) — контури лягають поверх землі й лісу.
+		var sel: Unit = MatchService.state.units_of(0)[0]
+		_screen.input_controller().select_unit(sel)
 	_frames = PackedFloat64Array()
 	_rig = _screen.get_node("%CameraRig")
 	var unit_at: Vector2i = MatchService.state.units_of(0)[0].pos
@@ -207,6 +213,31 @@ func _apply_hide(screen: Node) -> void:
 	if "shadow" in what:
 		for l: Node in screen.find_children("*", "DirectionalLight3D", true, false):
 			(l as DirectionalLight3D).shadow_enabled = false
+	# Розбивка бази (кожен пункт окремо від решти): вода, юніти з плямами/смугами, земля плоска без світла, небо кольором,
+	# зонд відбиттів, дощ, тіні хмар, будівлі/реквізит.
+	if "water" in what:
+		(bv.get_node("Water") as Node3D).visible = false
+	if "units" in what:
+		(screen.get_node("Units") as Node3D).visible = false
+		screen._contacts.visible = false
+		screen._hp_bars.visible = false
+	if "ground" in what:
+		var flat := StandardMaterial3D.new()
+		flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flat.albedo_color = Color(0.35, 0.37, 0.25)
+		(bv.get_node("Ground") as GeometryInstance3D).material_override = flat
+	if "sky" in what:
+		var env: Environment = (screen.get_node("WeatherRig") as WorldEnvironment).environment
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.5, 0.52, 0.55)
+	if "probe" in what:
+		(bv.get_node("ReflectionProbe") as Node3D).visible = false
+	if "rain" in what:
+		((screen.get_node("WeatherRig") as WeatherRig).rain as Node3D).visible = false
+	if "cloudsh" in what:
+		RenderingServer.global_shader_parameter_set(&"cloud_shadow_strength", 0.0)
+	if "props" in what:
+		(bv.get_node("Props") as Node3D).visible = false
 
 
 func _col(rows: Array, i: int) -> PackedFloat64Array:
