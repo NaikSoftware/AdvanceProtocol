@@ -1,0 +1,17 @@
+{
+  "note": "Texture sets the prop detail materials (Tools/ue/prop_detail.py) sample. SourceAssets/ is not in git; the sets marked 'download' must be fetched to SourceAssets/<dir> (Poly Haven API: https://api.polyhaven.com/files/<name>, 1k JPG). All Poly Haven assets are CC0.",
+  "sets": [
+    {"name": "weathered_planks", "use": "wood walls, fence", "source": "polyhaven", "url": "https://polyhaven.com/a/weathered_planks", "licence": "CC0", "real_world_size_m": 2.0, "dir": "detail/weathered_planks", "download": true,
+     "files": {"weathered_planks_Diffuse_1k.jpg": "5d7c9e7088bfa54490ba03ba15b660d8", "weathered_planks_nor_gl_1k.jpg": "119541f6b143f21f0a6e9774e9208905", "weathered_planks_arm_1k.jpg": "54f44833fd158b22c3419d416debc113", "weathered_planks_Rough_1k.jpg": "4ca50b076e1fc58f6862a5b039a7d5c9", "weathered_planks_Displacement_1k.jpg": "a0d241a49a9be48574cf0375e9728c0e"}},
+    {"name": "clay_roof_tiles_02", "use": "tile roofs (normal, roughness and luminance only; its orange hue is never used)", "source": "polyhaven", "url": "https://polyhaven.com/a/clay_roof_tiles_02", "licence": "CC0", "real_world_size_m": 2.5, "dir": "detail/clay_roof_tiles_02", "download": true,
+     "files": {"clay_roof_tiles_02_Diffuse_1k.jpg": "43c45fa3ac4c68ffb28aa813cec32608", "clay_roof_tiles_02_nor_gl_1k.jpg": "9e24ddc6fbf048291f8e24bfb1f16e6d", "clay_roof_tiles_02_arm_1k.jpg": "b3ecf39f9c8eb803131f84fbfe20e865", "clay_roof_tiles_02_Rough_1k.jpg": "f26a67aa20fbdcb7b70b85ccf4153245", "clay_roof_tiles_02_Displacement_1k.jpg": "bbec827c788a4652f11e8f59122dd567"}},
+    {"name": "worn_plaster_wall", "use": "plaster walls", "source": "polyhaven", "url": "https://polyhaven.com/a/worn_plaster_wall", "licence": "CC0", "already_in_manifest": true},
+    {"name": "large_red_bricks", "use": "brick walls (scaled to 7.5 cm courses)", "source": "polyhaven", "url": "https://polyhaven.com/a/large_red_bricks", "licence": "CC0", "already_in_manifest": true},
+    {"name": "concrete", "use": "concrete, felt, steel grain, rubble, char", "source": "polyhaven", "url": "https://polyhaven.com/a/concrete", "licence": "CC0", "already_in_manifest": true},
+    {"name": "corrugated_iron_02", "use": "profiled metal roofs, fibre-cement waves", "source": "polyhaven", "url": "https://polyhaven.com/a/corrugated_iron_02", "licence": "CC0", "already_in_manifest": true},
+    {"name": "asphalt_04", "use": "bridge deck asphalt", "source": "polyhaven", "url": "https://polyhaven.com/a/asphalt_04", "licence": "CC0", "already_in_manifest": true},
+    {"name": "withered_grass", "use": "hay bales", "source": "polyhaven", "url": "https://polyhaven.com/a/withered_grass", "licence": "CC0", "already_in_manifest": true},
+    {"name": "dirt_aerial_03", "use": ">= 3 m breakup noise", "source": "polyhaven", "url": "https://polyhaven.com/a/dirt_aerial_03", "licence": "CC0", "already_in_manifest": true}
+  ],
+  "generated": {"dir": "Tools/ue/prop_detail_tex", "files": ["pd_white.png", "pd_flat_normal.png", "pd_orm_default.png"], "why": "neutral defaults for slots whose glTF material has no texture (scalar roughness only, no normal map); 4x4, made with PIL"}
+}
