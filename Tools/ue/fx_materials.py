@@ -121,7 +121,7 @@ float4 a = Texture2DSample(Tex, TexSampler, (uv + float2(n0 - floor(n0 / grid.x)
 float4 b = Texture2DSample(Tex, TexSampler, (uv + float2(n1 - floor(n1 / grid.x) * grid.x, floor(n1 / grid.x))) / grid);
 float4 tex = lerp(a, b, Frame - f0);
 float core = 1.0 - smoothstep(0.12, 0.3, abs(TexUV.x - 0.5));
-float3 col = lerp(tex.rgb, float3(1.0, 0.94, 0.80), smoothstep(BaseV - 0.35, BaseV, TexUV.y) * 0.6 * core);
+float3 col = lerp(tex.rgb, float3(1.0, 0.80, 0.50), smoothstep(BaseV - 0.35, BaseV, TexUV.y) * 0.25 * core);
 float vh = (BaseV - TexUV.y) * QH;
 return float4(col, tex.a * Fade * (1.0 - smoothstep(MaxH * 0.7, MaxH, vh)));
 """
@@ -194,7 +194,7 @@ def build_fire(g_cls, tex):
         "MaxH": g.scalar("MaxH", 480.0, "Fire"),
         "Tex": g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tex),
     }, desc="Flame02")
-    g.out(_display(g, g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 1.15, "Fire"))), "MP_EMISSIVE_COLOR")
+    g.out(_display(g, g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 0.9, "Fire"))), "MP_EMISSIVE_COLOR")
     # Soft edge where the base sinks into the hull: Godot soft_fade 0.08 tile = 64 cm.
     df = g.node(unreal.MaterialExpressionDepthFade, -600)
     uu.set_props(df, {"fade_distance_default": 64.0}, log, "DepthFade")

@@ -281,8 +281,8 @@ def wreck_roots():
 
 # Godot light #e0702a in linear RGB; intensity calibrated on the River capture (hull glow, ground pool).
 FIRE_LIGHT_RGB = (0.745, 0.162, 0.024)
-FIRE_LIGHT_INTENSITY = 1500.0
-FIRE_LIGHT_RADIUS = 700.0
+FIRE_LIGHT_INTENSITY = 650.0
+FIRE_LIGHT_RADIUS = 550.0
 FLAME_VZ = 1.0       # sign picks which end of the card is up
 
 
