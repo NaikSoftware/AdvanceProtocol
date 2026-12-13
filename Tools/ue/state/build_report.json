@@ -26,12 +26,12 @@
     "min_cm": [
      -11200,
      4662,
-     -276
+     -316
     ],
     "max_cm": [
      31200,
      12096,
-     -190
+     -230
     ],
     "span_x_cm": 42400
    },
@@ -39,19 +39,21 @@
     "min_cm": [
      -15296,
      602,
-     -276
+     -316
     ],
     "max_cm": [
      35296,
      16183,
-     -190
+     -230
     ],
     "span_x_cm": 50592
    }
   },
-  "render_data_rebuilt": true
+  "render_data_rebuilt": true,
+  "surface": "body",
+  "drop_cm": 40.0
  },
- "river_surface_segments": 173,
+ "river_surface_segments": 0,
  "road_segments": 462,
  "deck_segments": 22,
  "props": {

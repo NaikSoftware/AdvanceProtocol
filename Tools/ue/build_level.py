@@ -142,6 +142,16 @@ def build_landscape():
 
 # --------------------------------------------------------------------------- water
 
+# What draws the river: "body" = the WaterBodyRiver with M_RiverWaterBody (river_water.py),
+# "ribbon" = the opaque spline-mesh ribbon River_Surface (the fallback while the body drew
+# nothing; see rebuild_water_render_data). Only the chosen one is built.
+WATER_SURFACE = os.environ.get("RIVER_WATER_SURFACE", "body")
+# The water level sits this far below the spline's z_cm (the bank toe). Godot's river is a flat
+# plane whose shoreline is where it cuts the terrain; at z_cm the UE channel showed ~1.35x
+# Godot's width (z6, 280 px vs 205 px). The bed falls ~113 cm over ~4 m from the toe
+# (gen_river.river_fields), so 40 cm lower pulls each shore ~1.6 m in.
+WATER_DROP_CM = float(os.environ.get("RIVER_WATER_DROP_CM", "40"))
+
 def build_water():
     river = rc.load_river_points()
     pts = river["points"]
@@ -166,14 +176,21 @@ def build_water():
     zones = [a for a in uu.actor_sub().get_all_level_actors() if isinstance(a, unreal.WaterZone)]
     if len(zones) > 1:
         log.warn("%d water zones in level (expected 1)" % len(zones))
-    mi = uu.load(rc.CONTENT_MATERIALS + "/MI_RiverWater")
-    if mi:
-        comp.set_water_material(mi)
+    if WATER_SURFACE == "body":
+        import river_water
+        river_water.log = log
+        comp.set_water_material(river_water.ensure(materials.Graph, materials, log,
+                                                   force=os.environ.get("RIVER_FORCE_WATER_MATERIAL") == "1"))
+    else:
+        mi = uu.load(rc.CONTENT_MATERIALS + "/MI_RiverWater")
+        if mi:
+            comp.set_water_material(mi)
 
     spline = body.get_water_spline()
     spline.clear_spline_points(False)
+    drop = WATER_DROP_CM if WATER_SURFACE == "body" else 0.0
     for p in pts:
-        spline.add_spline_point(uu.vec(p["x_cm"], p["y_cm"], p["z_cm"]), unreal.SplineCoordinateSpace.WORLD, False)
+        spline.add_spline_point(uu.vec(p["x_cm"], p["y_cm"], p["z_cm"] - drop), unreal.SplineCoordinateSpace.WORLD, False)
     spline.update_spline()
     sync_water_spline(spline)
 
@@ -200,7 +217,7 @@ def build_water():
     if span < 0.9 * want:
         log.warn("water info mesh spans %.0f cm in X, river spline %.0f cm: stale render data" % (span, want))
     report["water"] = {"points": n, "width_mismatch": len(bad), "info_mesh": info,
-                       "render_data_rebuilt": WATER_REBUILD}
+                       "render_data_rebuilt": WATER_REBUILD, "surface": WATER_SURFACE, "drop_cm": drop}
     return body
 
 
@@ -257,6 +274,10 @@ def build_river_surface():
     ribbon is what the frames show. It is widened so the terrain, not the ribbon edge, makes the
     shoreline.
     """
+    if WATER_SURFACE != "ribbon":
+        log.info("river surface ribbon skipped (RIVER_WATER_SURFACE=%s)" % WATER_SURFACE)
+        report["river_surface_segments"] = 0
+        return
     pts = rc.load_river_points()["points"]
     # A 10 x 10 grid plane, not BasicShapes/Plane (2 triangles): with the ribbon edge now the
     # shoreline (RIVER_SURFACE_WIDEN 0.8), 2.7 m straight chords showed as corners on every bend.
