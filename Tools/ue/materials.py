@@ -462,9 +462,9 @@ def build_landscape_material(tmap):
     asph = g.tex("AsphaltMacro", GROUND_TEX + "/T_G_Road", "albedo", world_uv(g, xy, 30.0))
     dirt = g.tex("DirtMacro", GROUND_TEX + "/T_G_Dirt", "albedo", world_uv(g, xy, 20.0))
     pt = tex_object(g, "Plough", GROUND_TEX + "/T_G_Plough")
-    params = [("AsphaltScale", 0.8), ("DirtScale", 0.8), ("FieldPuddle", 1.0), ("RoadPuddle", 1.0),
-              ("CloseM", 7.0), ("PuddleRough", 0.15), ("AsphPudLo", 0.67), ("PuddleSky", 0.075),
-              ("FieldPudSky", 0.1), ("EdgeWear", 1.0), ("JunctionMud", 0.6)]
+    params = [("AsphaltScale", 0.8), ("DirtScale", 0.8), ("FieldPuddle", 0.5), ("RoadPuddle", 1.0),
+              ("CloseM", 7.0), ("PuddleRough", 0.15), ("AsphPudLo", 0.6), ("PuddleSky", 0.075),
+              ("FieldPudSky", 0.1), ("EdgeWear", 1.0), ("JunctionMud", 1.0)]
     pnodes = [(n, g.scalar(n, v, "Ground")) for n, v in params]
     pnodes.append(("AsphaltTint", g.vector("AsphaltTint", (0.86, 0.97, 1.2), "Ground")))
     camz = g.mask(g.node(unreal.MaterialExpressionCameraVectorWS, 1000), b=True, x=1100)

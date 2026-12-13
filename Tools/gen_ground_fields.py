@@ -12,7 +12,9 @@ Outputs (Tools/out):
   road_field.png   RGBA 16-bit, FIELD_PX_CM per pixel, origin FIELD_ORIGIN_CM (north-west corner):
                    R = distance to the nearest asphalt centre line / FIELD_RANGE_M
                    G = distance to the nearest dirt-track centre line / FIELD_RANGE_M
-                   B = junction proximity: 1 within NODE_INNER tiles of a road node, 0 at NODE_REACH
+                   B = 0.5 + jn / 2 - (1 - endk) / 2, where jn = junction proximity (1 within
+                       NODE_INNER tiles of a road node, 0 at NODE_REACH) and endk = dead-end fade
+                       (1 up to a track's end, 0 DEAD_END_EXT_CM past it); the two never overlap
                    A = signed distance to the straight edge of a ploughed field, (d + 4 m) / 8 m,
                        positive inside (headland and the road gap already taken off)
   plough_cells.png RGBA 8-bit, one pixel per board cell from cell -12.5: R = 255 when the field's
@@ -86,11 +88,92 @@ def round_bends(roads, surface):
     return lines, spans, arcs
 
 
-def centre_distance(roads, surface, shape, px_cm):
-    """Euclidean distance (m) from every pixel to the nearest centre line of the given surface."""
+DEAD_END_EXT_CM = 500.0     # a dead-end track runs on this far and fades out over it
+
+
+def dead_ends(roads, junctions):
+    """(end point, outward unit tangent) of every dirt-track end that is not a road node."""
+    out = []
+    nodes = np.array([j[:2] for j in junctions], float)
+    for r in roads:
+        if r["surface"] != "dirt":
+            continue
+        p = np.array(r["points"], float)[:, :2]
+        for e, prev in ((p[0], p[1]), (p[-1], p[-2])):
+            if len(nodes) and np.min(np.hypot(*(nodes - e).T)) < 50.0:
+                continue
+            t = (e - prev) / max(np.hypot(*(e - prev)), 1e-6)
+            out.append((e, t))
+    return out
+
+
+SNAP_REACH_CM = 1500.0
+
+
+def _asphalt_segments(roads):
+    al, _, aa = round_bends(roads, "asphalt")
+    segs = []
+    for p in al + aa:
+        segs += [(p[i], p[i + 1]) for i in range(len(p) - 1)]
+    a = np.array([s[0] for s in segs])
+    b = np.array([s[1] for s in segs])
+    return a, b
+
+
+def _dist_to(q, a, b):
+    ab = b - a
+    t = np.clip(((q - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-9), 0, 1)
+    return float(np.min(np.hypot(*(a + ab * t[:, None] - q).T)))
+
+
+def snap_to_asphalt(pts, roads):
+    """A track that ends at a road node ends where the asphalt is. round_bends pulls an asphalt
+    bend inside its node, so a track ending at the old node stopped on the grass outside the
+    curve, and its ruts went round the end in a loop beside the road. Each end near the asphalt
+    is moved along the track (cut back or run on straight) to the point nearest the asphalt
+    centre line, then 1 m past it: the end cap lies under the asphalt."""
+    a, b = _asphalt_segments(roads)
+    p = pts.copy()
+    for end in (0, 1):
+        q = p if end == 1 else p[::-1]
+        e, prev = q[-1], q[-2]
+        if _dist_to(e, a, b) > SNAP_REACH_CM:
+            continue
+        t = (e - prev) / max(np.hypot(*(e - prev)), 1e-6)
+        # Candidates: back along the line (arc length) and on past the end (straight).
+        arc = np.r_[0, np.cumsum(np.hypot(*np.diff(q[::-1], axis=0).T))]
+        best = (1e18, 0.0)
+        for sv in np.arange(-SNAP_REACH_CM, SNAP_REACH_CM, 20.0):
+            if sv >= 0:
+                c = e + t * sv
+            else:
+                c = np.array([np.interp(-sv, arc, q[::-1][:, k]) for k in (0, 1)])
+            best = min(best, (_dist_to(c, a, b), sv))
+        sv = best[1] + 100.0
+        if sv >= 0:
+            q = np.vstack([q, e + t * sv])
+        else:
+            q, _ = _cut(q, False, -sv)
+        p = q if end == 1 else q[::-1]
+    return p
+
+
+def centre_distance(roads, surface, shape, px_cm, cut_spans=True, extend=()):
+    """Euclidean distance (m) from every pixel to the nearest centre line of the given surface.
+
+    The distance to a polyline turns into circles around each open end, and every band drawn
+    from it (wheel ruts, the crown, rut puddles) wrapped round the end in a rounded cap. So
+    dirt tracks are not cut at bridge spans (the line runs on under the deck, where the river
+    bank masks the road), and dead ends are extended along their last segment (`extend`) and
+    faded out over that extension by the material."""
     img = np.full(shape, 255, np.uint8)
     lines, spans_all, arcs = round_bends(roads, surface)
-    for pts, spans in list(zip(lines, spans_all)) + [(a, []) for a in arcs]:
+    if not cut_spans:
+        spans_all = [[] for _ in spans_all]
+    if surface == "dirt":
+        lines = [snap_to_asphalt(p, roads) for p in lines]
+    extra = [(np.array([e, e + t * DEAD_END_EXT_CM]), []) for e, t in extend]
+    for pts, spans in list(zip(lines, spans_all)) + [(a, []) for a in arcs] + extra:
         arc = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]
         keep = ~np.array([any(a <= s <= b for a, b in spans) for s in 0.5 * (arc[1:] + arc[:-1])], bool)
         pix = (pts - FIELD_ORIGIN_CM) / px_cm
@@ -139,7 +222,8 @@ def main():
     data = json.loads((OUT / "roads.json").read_text())
     roads = data["roads"]
     da = centre_distance(roads, "asphalt", (h, w), px)
-    dd = centre_distance(roads, "dirt", (h, w), px)
+    ends = dead_ends(roads, data["junctions"])
+    dd = centre_distance(roads, "dirt", (h, w), px, cut_spans=False, extend=ends)
 
     xs = FIELD_ORIGIN_CM[0] + (np.arange(w) + 0.5) * px
     ys = FIELD_ORIGIN_CM[1] + (np.arange(h) + 0.5) * px
@@ -150,6 +234,15 @@ def main():
     for x, y, _z in data["junctions"]:
         d = np.hypot(X - x, Y - y) / TILE_CM
         jn = np.maximum(jn, 1.0 - np.clip((d - NODE_INNER) / (NODE_REACH - NODE_INNER), 0, 1))
+
+    # Dead-end fade: 1 up to the track's real end, 0 at the end of its extension.
+    endk = np.ones((h, w), np.float32)
+    for e, t in ends:
+        rx, ry = X - e[0], Y - e[1]
+        along = rx * t[0] + ry * t[1]
+        side = np.abs(-rx * t[1] + ry * t[0])
+        f = 1.0 - np.clip(along / DEAD_END_EXT_CM, 0, 1)
+        endk = np.where((side < 600.0) & (along > -200.0), np.minimum(endk, f), endk)
 
     # Ploughed fields: union of the field's cells, minus the headland, minus the road gap.
     on, ids, rects = plough_cells()
@@ -180,7 +273,9 @@ def main():
 
     r = np.clip(down(da) / FIELD_RANGE_M, 0, 1)
     g = np.clip(down(dd) / FIELD_RANGE_M, 0, 1)
-    b = np.clip(down(jn), 0, 1)
+    # B packs two fields that never overlap: 0.5 + jn / 2 near a road node, 0.5 - (1 - endk) / 2
+    # past a dead end (ground_hlsl.GROUND_HLSL unpacks both).
+    b = np.clip(0.5 + 0.5 * down(jn) - 0.5 * (1.0 - down(endk)), 0, 1)
     a = np.clip((down(sd) + 4.0) / 8.0, 0, 1)
     rgba = np.stack([r, g, b, a], -1)
     out16 = np.rint(rgba * 65535).astype(np.uint16)

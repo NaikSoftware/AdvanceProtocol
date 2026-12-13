@@ -124,7 +124,8 @@ if (pcov > 0.0) {
 // ---------------- roads
 float da = RF.r * 16.0;            // to the asphalt centre line, m
 float dd = RF.g * 16.0;            // to the dirt-track centre line, m
-float jn = RF.b;                   // junction proximity
+float jn = saturate(RF.b * 2.0 - 1.0);   // junction proximity (gen_ground_fields: B = 0.5 + jn/2 ...)
+float endk = saturate(RF.b * 2.0);        // ... - (1 - endk)/2: 1 on a track, 0 past its dead end
 // Asphalt edge: half-width 2.3 m with WIDTH_VAR 0.1 and WIDTH_FINE 0.03, edge noise +-0.08 m.
 float ha = 2.3 * (1.0 + 0.2 * (Gn.fbm(p * 0.27 + 3.0) - 0.5) + 0.06 * (Gn.vn(p * 3.0 + 1.0) - 0.5));
 float ea = da - ha + 0.16 * (Gn.fbm(p * 9.0 + 2.0) - 0.5);
@@ -137,6 +138,9 @@ ea += jag * worn * (1.0 - smoothstep(0.3, 0.8, abs(ea)));
 // Dirt edge: +-0.3 m, grass bites 0.3-0.8 m deep every 1-3 m (world noise; Godot runs it along u).
 float bite = smoothstep(0.55, 0.85, Gn.vn(p * 4.4 + 7.0));
 float ed = dd - 1.35 + 0.6 * (Gn.fbm(p * 2.2 + 5.0) - 0.5) + bite * 0.6 * (1.0 - jn);
+// A dead end narrows into the grass over its last 5 m (the field runs the line on past the
+// end) instead of stopping in a round cap that the ruts would follow.
+ed += (1.0 - endk) * (1.6 + 0.8 * Gn.vn(p * 3.0 + 3.0));
 // Junction fillet: smooth union of the two edges with radius CLOSE_M (7 m) at a node, so inner
 // corners are arcs. Godot does it with a morphological closing; smin gives the same arc.
 float k = max(CloseM * jn, 1e-3);
@@ -171,13 +175,13 @@ if (rcov > 0.0 || min(ea, ed) < 1.6) {
     // Wet wheel strips only, never ruts: |v| ~ 0.85 m from the centre, x(1 - 0.1 wet), rough 0.55.
     float wheel = 1.0 - smoothstep(0.12, 0.48, abs(da - 0.85));
     asph *= 1.0 - 0.1 * wetk * wheel;
-    float asph_rough = lerp(lerp(0.72, 0.5, wetk), 0.55, wheel * wetk);
+    float asph_rough = lerp(lerp(0.72, 0.38, wetk), 0.45, wheel * wetk);
     // Asphalt puddles: grouped (~27 m), long dry stretches between, favouring the wheel strips.
     float pcl = smoothstep(0.45, 0.62, Gn.fbm(p * 0.3 + 17.0));
     float pf = Gn.fbm(p * 2.0 + 61.0) + 0.15 * (Gn.fbm(p * 6.0 + 3.0) - 0.5) + 0.05 * (Gn.vn(p * 14.0) - 0.5)
              + 0.08 * wheel - 0.15 * (1.0 - pcl);   // Godot 0.18: thin wheel-line puddles read as lane dashes here
-    float apud = smoothstep(AsphPudLo, AsphPudLo + 0.09, pf) * wetk * RoadPuddle * (1.0 - smoothstep(-0.5, -0.1, ea));
-    float arim = smoothstep(AsphPudLo - 0.07, AsphPudLo, pf) * wetk;
+    float apud = smoothstep(AsphPudLo, AsphPudLo + 0.16, pf) * wetk * RoadPuddle * (1.0 - smoothstep(-0.5, -0.1, ea));
+    float arim = smoothstep(AsphPudLo - 0.1, AsphPudLo + 0.04, pf) * wetk;
     asph *= lerp(1.0, 0.75, arim);
     // Gravel shoulder ~0.1 m outside the edge: darker than the grass, never a light strip.
     float3 gravel = la * 1.3 * float3(1.02, 1.0, 0.95) * (0.75 + 0.5 * Gn.vn(p * 45.0)) * float3(0.62, 0.60, 0.57)
@@ -190,11 +194,11 @@ if (rcov > 0.0 || min(ea, ed) < 1.6) {
     float straight = 1.0 - smoothstep(0.6, 0.95, jn) * smoothstep(1.1, 1.8, dd);
     float wob = 0.06 * (Gn.vn(p * 2.0 + 13.0) - 0.5) * 2.0;
     float track = abs(dd - 0.83 - wob);
-    float rut = (1.0 - smoothstep(0.06, 0.19, track)) * straight;
+    float rut = (1.0 - smoothstep(0.06, 0.19, track)) * straight * endk * endk;
     float rut_k = lerp(0.7, 1.3, smoothstep(0.25, 0.75, Gn.fbm(p * 1.44 + 9.0)));
     float3 soil = Gn.lum(Dirt.rgb) * float3(1.42, 1.0, 0.58) * DirtScale;
     float body = clamp(0.68 + 0.5 * (Gn.fbm(p * float2(2.4, 2.4) + 5.0) - 0.5), 0.45, 0.9);
-    body = max(body, 0.95 * (1.0 - smoothstep(0.25, 0.45, track)) * straight);
+    body = max(body, 0.95 * (1.0 - smoothstep(0.25, 0.45, track)) * straight * endk);
     body *= lerp(0.4, 1.0, straight);
     float cgrass = (1.0 - smoothstep(0.2, 0.3, dd + 0.1 * (Gn.vn(p * 5.6) - 0.5))) * smoothstep(0.2, 0.45, Gn.vn(p * 2.4 + 9.0)) * 0.85 * straight;
     float3 dirt = lerp(alb, soil, body);
@@ -205,8 +209,8 @@ if (rcov > 0.0 || min(ea, ed) < 1.6) {
     float dirt_rough = lerp(0.9, 0.85, wetk);
     // Rut puddles: 0.2-2.5 m dashes inside the ruts, about a third of the rut length.
     float dash = smoothstep(0.60, 0.68, Gn.vn(m * 0.75 + 3.0)) * smoothstep(0.45, 0.6, Gn.vn(m * 0.31 + 11.0));
-    float dpud = (1.0 - smoothstep(0.16, 0.26, track + 0.04 * (Gn.vn(m * 6.0) - 0.5))) * dash * straight;
-    float drim = (1.0 - smoothstep(0.26, 0.5, track)) * dash * straight;
+    float dpud = (1.0 - smoothstep(0.16, 0.26, track + 0.04 * (Gn.vn(m * 6.0) - 0.5))) * dash * straight * endk;
+    float drim = (1.0 - smoothstep(0.26, 0.5, track)) * dash * straight * endk;
     dirt *= lerp(1.0, 0.6, drim * wetk);
     // Full-width puddles in a few low spots, kept off the edge.
     float low = smoothstep(0.7, 0.76, Gn.fbm(p * 0.96 + 21.0)) * (1.0 - smoothstep(-0.8, -0.3, ed));
@@ -242,7 +246,9 @@ water = max(water * (1.0 - rcov), road_water * rcov) * (1.0 - Bank);
 // UE's own reflection of a 0.06-rough puddle at the game camera's 45 deg is ~3 %: puddles read
 // as dark holes, not water.
 float fres = 0.1 + 0.9 * pow(1.0 - saturate(CamZ), 3.0);
-float r_road = lerp(min(fres * 5.0, 0.5), min(fres * 2.5, 0.2), dirt_k);
+// Asphalt puddles keep a small sky term: at 0.5 they came out paler than the asphalt, opaque
+// chalk splats with hard edges; Godot's read as darker wet mottling with a faint sheen.
+float r_road = lerp(min(fres * 1.5, 0.18), min(fres * 1.5, 0.12), dirt_k);
 float r_all = lerp(min(fres * 2.5, FieldPudSky), r_road, rcov);
 float ws = saturate(water);
 alb = lerp(alb, alb * 0.55 * (1.0 - r_all) + PuddleSky * r_all, ws);
