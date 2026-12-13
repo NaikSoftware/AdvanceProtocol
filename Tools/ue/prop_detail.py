@@ -273,8 +273,10 @@ float keep = saturate((BaseRough - 0.3) / 0.2);          // glass and gloss keep
 float3 L = float3(0.2126, 0.7152, 0.0722);
 float lw = dot(WallAlb.rgb, L) / max(WallAlbMean, 1e-3);
 float lr = dot(RoofAlb.rgb, L) / max(RoofAlbMean, 1e-3);
-float gw = clamp(lerp(1.0, lw, WallGrain), 0.75, 1.25);
-float gr = clamp(lerp(1.0, lr, RoofGrain), 0.75, 1.25);
+// Wider grain range: at +-25 % and 0.06-0.12 weight the walls and roofs still read as flat paint
+// from z12 (review: "roofs and walls flat, plastic").
+float gw = clamp(lerp(1.0, lw, WallGrain), 0.6, 1.4);
+float gr = clamp(lerp(1.0, lr, RoofGrain), 0.6, 1.4);
 float3 c = BC.rgb * lerp(1.0, lerp(gw, gr, roof), keep);
 c *= 1.0 + (macro - 0.5) * 2.0 * MacroAlbedo;
 // per-building tone: nobody's neighbour has exactly the same paint and dirt

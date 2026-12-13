@@ -56,20 +56,20 @@ DETAIL_IMPORTS = {
 # micro_rough / macro_rough: roughness breakup amplitude at texture and >= 3 m scale;
 # wet_rough_up / wet_rough_wall: roughness multiplier when wet (default 0.6 / 0.85).
 SURFACE_CLASSES = {
-    "plaster":     dict(set="plaster",    normal=0.45, grain=0.08, porosity=0.65, specular=0.35, micro_rough=0.05, macro_rough=0.08),
+    "plaster":     dict(set="plaster",    normal=0.6, grain=0.16, porosity=0.65, specular=0.35, micro_rough=0.05, macro_rough=0.08),
     "brick":       dict(set="brick",      normal=0.55, grain=0.10, porosity=0.70, specular=0.35, micro_rough=0.06, macro_rough=0.07),
-    "wood":        dict(set="planks",     normal=0.55, grain=0.12, porosity=0.70, specular=0.35, micro_rough=0.06, macro_rough=0.08),
-    "concrete":    dict(set="concrete",   normal=0.55, grain=0.10, porosity=0.55, specular=0.35, micro_rough=0.05, macro_rough=0.08),
-    "tile_roof":   dict(set="rooftile",   normal=0.65, grain=0.10, porosity=0.60, specular=0.35, micro_rough=0.06, macro_rough=0.07),
-    "metal_roof":  dict(set="corrugated", normal=0.55, grain=0.06, porosity=0.05, specular=0.50, micro_rough=0.05, macro_rough=0.10),
+    "wood":        dict(set="planks",     normal=0.65, grain=0.2, porosity=0.70, specular=0.35, micro_rough=0.06, macro_rough=0.08),
+    "concrete":    dict(set="concrete",   normal=0.6, grain=0.16, porosity=0.55, specular=0.35, micro_rough=0.05, macro_rough=0.08),
+    "tile_roof":   dict(set="rooftile",   normal=0.8, grain=0.2, porosity=0.60, specular=0.35, micro_rough=0.06, macro_rough=0.07),
+    "metal_roof":  dict(set="corrugated", normal=0.7, grain=0.14, porosity=0.05, specular=0.50, micro_rough=0.05, macro_rough=0.10),
     # asbestos-cement / fibre-cement waves: corrugated profile at ~15 cm pitch, mineral response
-    "fibrecement": dict(set="corrugated", tile_m=5.4, normal=0.45, grain=0.06, porosity=0.55, specular=0.35, micro_rough=0.05, macro_rough=0.08),
+    "fibrecement": dict(set="corrugated", tile_m=5.4, normal=0.55, grain=0.12, porosity=0.55, specular=0.35, micro_rough=0.05, macro_rough=0.08),
     "felt":        dict(set="concrete",   tile_m=2.0, normal=0.30, grain=0.05, porosity=0.20, specular=0.35, micro_rough=0.04, macro_rough=0.06),
     "steel":       dict(set="concrete",   normal=0.12, grain=0.03, porosity=0.05, specular=0.50, micro_rough=0.03, macro_rough=0.08),
     "asphalt":     dict(set="asphalt",    normal=0.45, grain=0.08, porosity=0.40, specular=0.35, micro_rough=0.04, macro_rough=0.06),
     "rubble":      dict(set="concrete",   tile_m=2.0, normal=0.45, grain=0.08, porosity=0.70, specular=0.35, micro_rough=0.06, macro_rough=0.08),
     # hay stays matte (Godot HAY_ROUGH 0.8, gate F7): rain does not gloss it
-    "straw":       dict(set="straw",      normal=0.50, grain=0.10, porosity=0.0,  specular=0.30, micro_rough=0.05, macro_rough=0.04,
+    "straw":       dict(set="straw",      normal=0.8, grain=0.28, porosity=0.0,  specular=0.30, micro_rough=0.05, macro_rough=0.04,
                         wet_rough_up=1.0, wet_rough_wall=1.0),
     # burnt hull: paint gone, dielectric soot and rust, ash on the deck
     "char":        dict(set="concrete",   tile_m=2.0, normal=0.40, grain=0.08, porosity=0.20, specular=0.30, micro_rough=0.06, macro_rough=0.10),

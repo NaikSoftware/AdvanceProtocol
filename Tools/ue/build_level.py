@@ -499,7 +499,7 @@ def build_props():
     if gates:
         log.warn("%d fences carry gate intervals; meshes are placed whole (gate clipping not implemented)" % gates)
     if pl.get("wires"):
-        log.warn("%d power-line wires not drawn (cable meshes not implemented)" % len(pl["wires"]))
+        log.info("%d power-line wires: drawn by build_wires.py (run it after this build)" % len(pl["wires"]))
     log.info("props placed: %s" % counts)
     report["props"] = counts
     report["props_missing"] = missing
