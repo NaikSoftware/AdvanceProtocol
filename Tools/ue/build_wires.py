@@ -3,7 +3,7 @@
 Godot draws them (prop_layer.gd span_wire_pairs): between two 10 kV poles three bare wires run
 phase to phase, insulator to insulator, without crossing in plan, sagging WIRE_SAG_RATIO of the
 span at mid-span (a parabola is indistinguishable from the catenary at that sag). Here each wire
-is WIRE_SEGMENTS spline-mesh pieces of the engine cylinder, 6 cm thick. Godot draws them as
+is WIRE_SEGMENTS spline-mesh pieces of the engine cylinder, 4 cm thick. Godot draws them as
 1 px lines at every zoom; a true 1-2.5 cm cable is a tenth of a pixel from the z12 camera
 (~10 cm per pixel) and vanished entirely, so the thickness is chosen for the picture, not the cable.
 
@@ -29,7 +29,7 @@ log = uu.make_log("build_wires")
 INSULATORS = [(0.0, 0.0, 1070.0), (-85.0, 0.0, 1015.0), (85.0, 0.0, 1015.0)]
 WIRE_SAG_RATIO = 0.012        # Godot prop_layer.gd
 WIRE_SEGMENTS = 4             # spline pieces bend, so 4 follow the parabola (Godot: 8 straight lines)
-WIRE_DIAM_CM = 6.0
+WIRE_DIAM_CM = 4.0
 LABEL = "PowerWires"
 CYL = "/Engine/BasicShapes/Cylinder"
 MAT = "/Game/Materials/M_Wire"
@@ -40,11 +40,11 @@ def wire_material():
     materials.log = log
     mat = materials.new_material("M_Wire")
     g = materials.Graph(mat)
-    # Wet weathered aluminium: Godot WIRE_COLOR_WET (0.36, 0.355, 0.34), a light line over the
-    # ground; a little sheen.
-    g.out(g.vector("WireColor", (0.3, 0.3, 0.29), "Wire"), "MP_BASE_COLOR")
+    # Wet weathered aluminium. Godot WIRE_COLOR_WET (0.36) is drawn at alpha 0.55 on 10 kV lines,
+    # a faint line; 0.3 with metallic read as bold white lines in the mobile-like frame.
+    g.out(g.vector("WireColor", (0.14, 0.14, 0.135), "Wire"), "MP_BASE_COLOR")
     g.out(g.const(0.5), "MP_ROUGHNESS")
-    g.out(g.const(0.3), "MP_METALLIC")
+    g.out(g.const(0.0), "MP_METALLIC")
     materials.compile_or_raise(mat)
     return mat
 

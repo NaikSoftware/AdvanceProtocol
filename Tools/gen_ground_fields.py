@@ -131,7 +131,8 @@ def snap_to_asphalt(pts, roads):
     bend inside its node, so a track ending at the old node stopped on the grass outside the
     curve, and its ruts went round the end in a loop beside the road. Each end near the asphalt
     is moved along the track (cut back or run on straight) to the point nearest the asphalt
-    centre line, then 1 m past it: the end cap lies under the asphalt."""
+    centre line: the end cap lies in the middle of the asphalt (ending 1 m past it put the
+    cap's rut ring inside the far edge, where the junction mud smear carries the ruts)."""
     a, b = _asphalt_segments(roads)
     p = pts.copy()
     for end in (0, 1):
@@ -149,7 +150,7 @@ def snap_to_asphalt(pts, roads):
             else:
                 c = np.array([np.interp(-sv, arc, q[::-1][:, k]) for k in (0, 1)])
             best = min(best, (_dist_to(c, a, b), sv))
-        sv = best[1] + 100.0
+        sv = best[1]
         if sv >= 0:
             q = np.vstack([q, e + t * sv])
         else:
@@ -242,7 +243,8 @@ def main():
         along = rx * t[0] + ry * t[1]
         side = np.abs(-rx * t[1] + ry * t[0])
         f = 1.0 - np.clip(along / DEAD_END_EXT_CM, 0, 1)
-        endk = np.where((side < 600.0) & (along > -200.0), np.minimum(endk, f), endk)
+        near = (side < 600.0) & (along > -200.0) & (along < DEAD_END_EXT_CM + 300.0)
+        endk = np.where(near, np.minimum(endk, f), endk)
 
     # Ploughed fields: union of the field's cells, minus the headland, minus the road gap.
     on, ids, rects = plough_cells()
