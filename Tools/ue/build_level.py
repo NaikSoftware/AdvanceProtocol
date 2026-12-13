@@ -193,8 +193,47 @@ def build_water():
     else:
         log.info("river spline: %d points, widths %.0f..%.0f cm, depths set" %
                  (n, min(p["width_cm"] for p in pts), max(p["width_cm"] for p in pts)))
-    report["water"] = {"points": n, "width_mismatch": len(bad)}
+    rebuild_water_render_data(comp)
+    info = water_info_bounds(body)
+    span = info.get("WaterInfoMeshComponent", {}).get("span_x_cm", 0.0)
+    want = max(p["x_cm"] for p in pts) - min(p["x_cm"] for p in pts)
+    if span < 0.9 * want:
+        log.warn("water info mesh spans %.0f cm in X, river spline %.0f cm: stale render data" % (span, want))
+    report["water"] = {"points": n, "width_mismatch": len(bad), "info_mesh": info,
+                       "render_data_rebuilt": WATER_REBUILD}
     return body
+
+
+# The WaterBodyRiver draws nothing unless its render data (the WaterInfo meshes that the
+# water zone renders into its WaterInfo texture, which the water mesh reads) is rebuilt after
+# the spline is set. K2_SynchronizeAndBroadcastDataChange broadcasts an *Interactive* change,
+# and the Water editor setting bUpdateWaterMeshDuringInteractiveChanges defaults to false, so
+# UWaterBodyComponent::OnWaterBodyChanged skips UpdateWaterBodyRenderData(): the info meshes
+# keep the 3-point factory river at Z=0 (X 0..107 m) while the real river spans 420 m at
+# Z -2.8..-1.9 m. SetWaterBodyStaticMeshEnabled calls UpdateWaterBodyRenderData()
+# unconditionally, so toggling it twice is a full rebuild. Must stay after the last sync.
+WATER_REBUILD = os.environ.get("RIVER_WATER_REBUILD", "1") == "1"
+
+
+def rebuild_water_render_data(comp):
+    if not WATER_REBUILD:
+        log.warn("RIVER_WATER_REBUILD=0: water render data left as the factory built it")
+        return
+    old = comp.get_editor_property("static_mesh_settings").get_editor_property("enable_water_body_static_mesh")
+    comp.set_water_body_static_mesh_enabled(not old)
+    comp.set_water_body_static_mesh_enabled(old)
+
+
+def water_info_bounds(body):
+    out = {}
+    for c in body.get_components_by_class(unreal.WaterBodyInfoMeshComponent):
+        mesh = c.get_editor_property("static_mesh")
+        if mesh:
+            b = mesh.get_bounding_box()
+            out[c.get_name()] = {"min_cm": [round(b.min.x), round(b.min.y), round(b.min.z)],
+                                 "max_cm": [round(b.max.x), round(b.max.y), round(b.max.z)],
+                                 "span_x_cm": round(b.max.x - b.min.x)}
+    return out
 
 
 def sync_water_spline(spline):

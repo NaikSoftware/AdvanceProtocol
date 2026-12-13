@@ -20,7 +20,36 @@
  },
  "water": {
   "points": 174,
-  "width_mismatch": 0
+  "width_mismatch": 0,
+  "info_mesh": {
+   "WaterInfoMeshComponent": {
+    "min_cm": [
+     -11200,
+     4662,
+     -276
+    ],
+    "max_cm": [
+     31200,
+     12096,
+     -190
+    ],
+    "span_x_cm": 42400
+   },
+   "DilatedWaterInfoMeshComponent": {
+    "min_cm": [
+     -15296,
+     602,
+     -276
+    ],
+    "max_cm": [
+     35296,
+     16183,
+     -190
+    ],
+    "span_x_cm": 50592
+   }
+  },
+  "render_data_rebuilt": true
  },
  "river_surface_segments": 173,
  "road_segments": 462,
@@ -58,122 +87,5 @@
  },
  "rut_decals": 133,
  "warnings": 2,
- "errors": 0,
- "atmosphere_pass": {
-  "frames": "/home/naik/Dev/UE/compare/unreal/{centre_bridge_z6,centre_bridge_z12,centre_bridge_z20,village_z12,west_bridge_z12}.png",
-  "mobile_like": {
-   "frame": "/home/naik/Dev/UE/compare/unreal/centre_bridge_z12_mobile_like.png",
-   "cvars": {
-    "r.DynamicGlobalIlluminationMethod": 0,
-    "r.ReflectionMethod": 2,
-    "r.Shadow.Virtual.Enable": 0,
-    "r.Nanite": 0
-   },
-   "volumetric_cloud": "hidden",
-   "restored_and_read_back": [
-    1,
-    1,
-    1,
-    1
-   ]
-  },
-  "gpu_ms_z12_1355x897_editor_viewport": {
-   "desktop_median": 9.0,
-   "mobile_like_median": 3.66,
-   "desktop_top_passes_ms": {
-    "RenderDeferredLighting": 2.14,
-    "ShadowDepths": 1.11,
-    "PostProcessing": 0.93,
-    "VolumetricCloudShadow": 0.72,
-    "Nanite::VisBuffer": 0.7,
-    "LumenSceneUpdate": 0.59,
-    "LumenSceneLighting": 0.42
-   }
-  },
-  "motion": "/home/naik/Dev/UE/compare/unreal/motion/ (40 real-time frames over 9.8 s, ~4 fps, plus centre_bridge_z12_motion.webp)",
-  "z12_lab_L_p10_50_90": [
-   13.0,
-   25.8,
-   39.0
-  ],
-  "godot_z12_lab_L_p10_50_90": [
-   20.4,
-   27.7,
-   35.1
-  ]
- },
- "visual_gate_fix_pass": {
-  "gpu_ms_centre_bridge_z12": {
-   "desktop_median": 10.34,
-   "mobile_like_median": 3.99,
-   "samples_each": 9,
-   "desktop_top_passes_ms": {
-    "RenderDeferredLighting": 2.12,
-    "ShadowDepths": 1.11,
-    "PostProcessing": 0.93,
-    "VolumetricCloudShadow": 0.72,
-    "Nanite::VisBuffer": 0.71
-   },
-   "mobile_like_top_passes_ms": {
-    "PostProcessing": 0.92,
-    "RenderDeferredLighting": 0.39,
-    "BasePass": 0.18,
-    "Lights": 0.18,
-    "ShadowDepths": 0.14
-   },
-   "previous_pass": {
-    "desktop_median": 9.0,
-    "mobile_like_median": 3.66
-   }
-  },
-  "mobile_like_recipe": {
-   "cvars": {
-    "r.DynamicGlobalIlluminationMethod": 0,
-    "r.ReflectionMethod": 2,
-    "r.Shadow.Virtual.Enable": 0,
-    "r.Nanite": 0
-   },
-   "volumetric_cloud": "hidden",
-   "applied_read_back": [
-    0,
-    2,
-    0,
-    0
-   ],
-   "restored_read_back": [
-    1,
-    1,
-    1,
-    1
-   ],
-   "tool": "Tools/ue/perf_motion.py gpu|mobile"
-  },
-  "frames": [
-   "compare/unreal/centre_bridge_z6.png",
-   "compare/unreal/centre_bridge_z12.png",
-   "compare/unreal/centre_bridge_z20.png",
-   "compare/unreal/village_z12.png",
-   "compare/unreal/west_bridge_z12.png",
-   "compare/unreal/centre_bridge_z12_mobile_like.png"
-  ],
-  "motion": {
-   "dir": "compare/unreal/motion",
-   "frames": 40,
-   "sim_s_per_frame": 0.25,
-   "note": "Niagara advanced 0.25 s per shot; the editor does not tick Niagara between high-res shots"
-  },
-  "measured": {
-   "river_width_px_z12_row600": {
-    "godot": 81,
-    "unreal": 93
-   },
-   "deck_Lstar_z6": 23.8,
-   "road_Lstar_z6": 24.1,
-   "scorch_Lstar_z6": [
-    14.2,
-    16.7
-   ],
-   "wreck_hull_Lstar_median": 10.5
-  }
- }
+ "errors": 0
 }
