@@ -8,6 +8,14 @@ render_mode blend_mix, cull_back;
 
 varying vec3 world_pos_v;
 varying vec2 height_q;
+#ifdef GP_C1
+// Небо, відбите рівною землею, — у вершинах; калюжа з брижею бере його без власного відліку неба.
+varying vec3 sky_v;
+#endif
+#ifdef GP_C2
+// Шум тіні хмар (fbm, плями ~10 клітинок) — у вершинах; поріг плями — у пікселі.
+varying float cloud_v;
+#endif
 
 #include "res://game/battle/shaders/ground_lib.gdshaderinc"
 
@@ -29,6 +37,30 @@ uniform vec2 bake_origin;
 uniform vec2 bake_size = vec2(1.0);
 
 const int ROT_FLAG = 32;
+// Варіанти легшої землі для заміру на телефоні (GroundBake.VARIANTS, `#define GP_<X>`); без них — шейдер гри.
+// A1 — одна вибірка макро на вершину гекса (розмите — середнє четвірки пікселів 2×2), A2 — гостріші ваги гекса (слабка
+// вершина не вибирається), A3 — відновлення макро лише біля камери; B1 — край і колії дороги на кроці пікселя
+// лише біля камери, B2 — дорога лише з запеченого, B3 — дешевший шум краю й колій; C1 — небо в калюжах з
+// вершин, C2 — тінь хмар з вершин, C3 — бризки й вітер лише там, де їх видно.
+// A1 бере бік пікселя в четвірці з FRAGCOORD, якого функція поза fragment() не бачить.
+#ifdef GP_A1
+#define NL_FC , vec2 frag_xy
+#define NL_FC_ARG , FRAGCOORD.xy
+#else
+#define NL_FC
+#define NL_FC_ARG
+#endif
+#ifdef GP_B3
+#define RF_GRAD , vec2 rf_grad
+#define RF_GRAD_ARG , rf_grad
+#else
+#define RF_GRAD
+#define RF_GRAD_ARG
+#endif
+#ifdef GP_A2
+// Поріг ваги вершини гекса: ваги мінус поріг (і знову до суми 1), тож слабка вершина згасає неперервно й не вибирається.
+const float HEX_SHARP = 0.15;
+#endif
 // Розмиття запеченого, у текселях, для осей екрана: 0.6 там, де піксель більший за два текселі (мип
 // запеченого розмиває мало понад сам піксель), 1.1 — піксель на тексель, 1.6 — від 2,5 пікселя на тексель
 // (білінійне збільшення).
@@ -43,7 +75,7 @@ vec2 bake_blur(vec2 dpx, vec2 dpy) {
 // з висоти фото й деталі: борозни ріллі, грудки, щілини між камінням) до запеченого; колір лишається
 // запеченим. `s` — частка шару в пікселі, `dfade` — згасання деталі з відстанню.
 // Без POM: зсув паралакса тут не рахується.
-void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inout vec3 alb, inout vec2 nxy) {
+void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inout vec3 alb, inout vec2 nxy NL_FC) {
 	bool rot = code >= ROT_FLAG;
 	int layer = code % ROT_FLAG;
 	if (rot) {
@@ -67,11 +99,20 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 	vec2 id[3];
 	vec3 w;
 	hex_grid(muv, id, w);
+#ifdef GP_A2
+	w = max(w - HEX_SHARP, vec3(0.0));
+	w /= w.x + w.y + w.z;
+#endif
 	float inv_n = inversesqrt(dot(w, w));
 	vec4 mm = vec4(0.0);
 	vec4 fine = vec4(0.0);
 	vec4 coarse = vec4(0.0);
 	for (int i = 0; i < 3; i++) {
+#ifdef GP_A2
+		if (w[i] <= 0.0) {
+			continue;
+		}
+#endif
 		vec2 o;
 		mat2 r;
 		hex_rand(id[i], fl, layer_aligned[layer] == 2 ? 0.0 : -1.0, o, r);
@@ -79,13 +120,27 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 		vec3 c = vec3(r * muv + o, fl * float(macro_variants) + var_f);
 		vec4 mv = textureLod(macro_array, vec3(0.5, 0.5, c.z), 14.0);
 		mm += w[i] * mv;
+#ifndef GP_A1
 		coarse += w[i] * (textureGrad(macro_array, c, r * cdx, r * cdy) - mv);
+#endif
 		fine += w[i] * (textureGrad(macro_array, c, r * mdx, r * mdy) - mv);
 	}
+#ifdef GP_A1
+	vec4 mf = clamp(mm + fine * inv_n, 0.0, 1.0);
+	float lf = dot(mf.rgb, lw);
+	// Розмите — середнє четвірки пікселів 2×2 (похідні екрана), а не друга вибірка: розмиття ~1 тексель запеченого
+	// на z12, слабше на близькому зумі. Знак — бік пікселя в четвірці.
+	vec2 qs = 1.0 - 2.0 * mod(floor(frag_xy), 2.0);
+	vec2 la = vec2(lf, mf.a);
+	vec2 lq = la + 0.5 * qs.x * dFdx(la) + 0.5 * qs.y * dFdy(la);
+	vec4 mc = vec4(0.0, 0.0, 0.0, clamp(lq.y, 0.0, 1.0));
+	float lc = max(lq.x, 0.01);
+#else
 	vec4 mc = clamp(mm + coarse * inv_n, 0.0, 1.0);
 	vec4 mf = clamp(mm + fine * inv_n, 0.0, 1.0);
 	float lc = max(dot(mc.rgb, lw), 0.01);
 	float lf = dot(mf.rgb, lw);
+#endif
 	float hf = mf.a;
 
 	// Деталь: тільки поки піксель досить великий для повтору й камера близько.
@@ -103,10 +158,19 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 		vec2 did[3];
 		vec3 dw;
 		hex_grid(duv, did, dw);
+#ifdef GP_A2
+		dw = max(dw - HEX_SHARP, vec3(0.0));
+		dw /= dw.x + dw.y + dw.z;
+#endif
 		float dinv = inversesqrt(dot(dw, dw));
 		vec4 dacc = vec4(0.0);
 		vec2 nacc = vec2(0.0);
 		for (int i = 0; i < 3; i++) {
+#ifdef GP_A2
+			if (dw[i] <= 0.0) {
+				continue;
+			}
+#endif
 			vec2 o;
 			mat2 r;
 			hex_rand(did[i], dfl + 17.0, -1.0, o, r);
@@ -142,7 +206,7 @@ void near_layer(int code, float s, float dfade, vec2 p, vec2 dpx, vec2 dpy, inou
 // по обидва боки, тож власна фактура пікселя лишається. Кінці асфальту (зубці, уламки) — у запеченому як є.
 // `rf`, `rt` — поле й тип дороги в пікселі (гравій уже доданий до ґрунтівки, асфальт обрізаний по краю),
 // `de` — відстань до краю, `blur` — розмиття запеченого, м; `c_s`, `c_b` — покриття дороги різке й розмите.
-vec3 road_edge_fix(vec2 p, vec3 rf, vec4 rt, float de, float blur, float c_s, float c_b, vec2 bdx, vec2 bdy) {
+vec3 road_edge_fix(vec2 p, vec3 rf, vec4 rt, float de, float blur, float c_s, float c_b, vec2 bdx, vec2 bdy RF_GRAD) {
 	float soft = road_edge_soft(rt);
 	float sb = sqrt(soft * soft + blur * blur);
 	// Узбіччя асфальту: смуга 0–0.1 м за краєм.
@@ -154,8 +218,13 @@ vec3 road_edge_fix(vec2 p, vec3 rf, vec4 rt, float de, float blur, float c_s, fl
 		return vec3(0.0);
 	}
 	// Напрям від дороги — похідна відстані до краю.
+#ifdef GP_B3
+	// Напрям від дороги з похідних екрана (поле в fragment(), до розгалуження), без двох відліків поля.
+	vec2 g = rf_grad;
+#else
 	float e = 0.02;
 	vec2 g = vec2(road_sample(p + vec2(e, 0.0)).x - rf.x, road_sample(p + vec2(0.0, e)).x - rf.x);
+#endif
 	vec2 n = g / max(length(g), 1e-5);
 	vec2 pr = p + n * ((-sb - 0.25 - de) / METRES_PER_TILE);
 	vec2 pg = p + n * ((sh_edge * rt.r + sb + 0.25 - de) / METRES_PER_TILE);
@@ -245,6 +314,12 @@ void vertex() {
 		}
 	}
 	world_pos_v = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef GP_C1
+	sky_v = overcast_sky_at(reflect(-normalize(CAMERA_POSITION_WORLD - world_pos_v), vec3(0.0, 1.0, 0.0)), TIME, sky_clear);
+#endif
+#ifdef GP_C2
+	cloud_v = fbm(world_pos_v.xz * 0.04 + TIME * vec2(0.02, 0.008));
+#endif
 }
 
 void fragment() {
@@ -319,18 +394,42 @@ void fragment() {
 			float flat_k = 1.0 - 0.8 * max(sb.x, sb.y);
 			nxy /= max(flat_k, 0.2);
 			// Частка шару 0 (немає чого відновлювати): відношення в near_layer множиться на неї, а деталь — на keep ∝ їй, тож виклик нічого б не змінив.
-			if (dt.g > 0.0) {
-				near_layer(int(dt.r * 255.0 + 0.5), dt.g, detail_fade, p, dpx, dpy, alb, nxy);
+#ifdef GP_A3
+			// Лише біля камери: відновлення макро згасає, поки піксель екрана не дрібніший за тексель запеченого
+			// (1–1.5 пікселя на тексель), і далі вибірок нема.
+			float near_k = smoothstep(1.0, 1.5, 1.0 / (bake_px * max(length(dpx), length(dpy))));
+			if (dt.g * near_k > 0.0) {
+				near_layer(int(dt.r * 255.0 + 0.5), dt.g * near_k, detail_fade, p, dpx, dpy, alb, nxy NL_FC_ARG);
 			}
+#else
+			if (dt.g > 0.0) {
+				near_layer(int(dt.r * 255.0 + 0.5), dt.g, detail_fade, p, dpx, dpy, alb, nxy NL_FC_ARG);
+			}
+#endif
 			if (sb.x > 0.01) {
 				rock_k = slope_stones(p, dpx, dpy, sb.x, alb, nxy);
 			}
 			nxy *= 1.0 - 0.8 * max(sb.x * (1.0 - rock_k), sb.y);
 		}
+#ifdef GP_B2
+		// Край дороги й колії — лише із запеченого (розмиті на його тексель).
+		if (false) {
+#elif defined(GP_B1)
+		// Край і колії на кроці пікселя — лише біля камери, де піксель дрібніший за тексель запеченого.
+		float road_k = smoothstep(1.0, 1.5, 1.0 / (bake_px * max(length(dpx), length(dpy))));
+		if (has_roads && road_k > 0.0) {
+#else
 		if (has_roads) {
+#endif
 			vec3 rf = road_sample(p);
 			// Похідні — до розгалуження: поза ним вони не визначені.
 			vec2 drf = vec2(dFdx(rf.y), dFdy(rf.y));
+#ifdef GP_B3
+			// Градієнт відстані до дороги у світі зі зміни на екрані (як gv у rut_fix).
+			vec2 drx = vec2(dFdx(rf.x), dFdy(rf.x));
+			float jdet = dpx.x * dpy.y - dpx.y * dpy.x;
+			vec2 rf_grad = abs(jdet) > 1e-12 ? vec2(drx.x * dpy.y - drx.y * dpx.y, drx.y * dpx.x - drx.x * dpy.x) / jdet : vec2(1.0, 0.0);
+#endif
 			if (abs(rf.x) < 1.2) {
 				vec2 tsz = vec2(textureSize(road_type, 0));
 				vec4 rt = textureLod(road_type, ((p - map_origin + 0.5) * road_px) / tsz, 0.0);
@@ -366,16 +465,24 @@ void fragment() {
 					}
 					// Під водою (міст, брід) дороги не видно — як у повному шейдері.
 					float dry = use_height ? smoothstep(-0.05, 0.25, (world_pos.y - water_level) / 0.125) : 1.0;
+#ifdef GP_B1
+					vec3 alb0 = alb;
+					float puddle0 = puddle;
+#endif
 					if (!near_end) {
 						vec3 edge = vec3(0.0);
 						if (!deep) {
-							edge = road_edge_fix(p, rf, rt, de, blur, c_s, c_b, bdx, bdy);
+							edge = road_edge_fix(p, rf, rt, de, blur, c_s, c_b, bdx, bdy RF_GRAD_ARG);
 						}
 						alb = max(alb + dry * edge, vec3(0.0));
 					}
 					if (rt.g > 0.01 && dry > 0.0) {
 						rut_fix(rt, rf, drf, dpx, dpy, blur, c_s * dry, c_b * dry, alb, puddle);
 					}
+#ifdef GP_B1
+					alb = mix(alb0, alb, road_k);
+					puddle = mix(puddle0, puddle, road_k);
+#endif
 				}
 			}
 		}

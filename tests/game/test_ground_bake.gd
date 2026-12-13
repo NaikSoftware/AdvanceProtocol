@@ -192,3 +192,26 @@ func test_ruts_are_redrawn_with_the_shared_rut_model() -> void:
 		assert_true(baked.contains(fn), "ground_baked бере " + fn)
 	for code: String in [stat, baked]:
 		assert_false(code.contains("floor(u / RUT_CELL_M)"), "без копії калюж у коліях")
+
+
+## Варіанти легшої землі для порівняння на телефоні: без вимикачів — той самий шейдер, що й у грі.
+func test_variant_shader_without_switches_is_the_game_shader() -> void:
+	assert_eq(GroundBake.variant_shader(PackedStringArray()), GroundBake.BAKED_SHADER)
+
+
+func test_variant_shader_defines_each_switch_after_the_shader_type() -> void:
+	var head: String = "shader_type spatial;\n"
+	var code: String = GroundBake.variant_shader(PackedStringArray(["A2", "C3"])).code
+	var game: String = GroundBake.BAKED_SHADER.code
+	assert_eq(game.count(head), 1, "рядок типу в шейдері гри один")
+	assert_eq(code, game.replace(head, head + "#define GP_A2\n#define GP_C3\n"))
+
+
+## Кожен вимикач зі списку справді є в шейдері землі чи його включеннях: одрук у назві мірявся б як база.
+func test_every_listed_variant_switch_exists_in_the_ground_shader() -> void:
+	var text: String = ""
+	for f in ["ground_baked.gdshader", "ground_dynamic.gdshaderinc", "ground_tail.gdshaderinc", "ground_lib.gdshaderinc"]:
+		text += FileAccess.get_file_as_string("res://game/battle/shaders/" + f)
+	assert_eq(GroundBake.VARIANTS.size(), 9)
+	for v: String in GroundBake.VARIANTS:
+		assert_true(text.contains("#ifdef GP_%s\n" % v) or text.contains("#ifndef GP_%s\n" % v), v)

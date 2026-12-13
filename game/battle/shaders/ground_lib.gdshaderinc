@@ -253,8 +253,14 @@ vec3 road_sample(vec2 p) {
 // сходяться) — шум у світі. `rf` — road_sample(p), `rt` — тип дороги з гравієм, уже доданим до ґрунтівки.
 float road_edge_distance(vec2 p, vec3 rf, vec4 rt) {
 	float side = rf.y >= 0.0 ? 1.0 : 0.0;
+#ifdef GP_B3
+	// Варіант заміру: одна октава замість трьох (край зсувається — запечене з fbm з ним не збігається).
+	float e_lo = (vnoise(vec2(rf.z * 0.35, side * 31.0 + 2.0)) - 0.5) * 2.0;
+	float e_w = (vnoise(p * 2.2 + 5.0) - 0.5) * 2.0;
+#else
 	float e_lo = (fbm(vec2(rf.z * 0.35, side * 31.0 + 2.0)) - 0.5) * 2.0;
 	float e_w = (fbm(p * 2.2 + 5.0) - 0.5) * 2.0;
+#endif
 	float e_bite = smoothstep(0.55, 0.85, vnoise(vec2(rf.z * 0.55, side * 53.0 + 7.0)));
 	float amp = 0.08 * rt.r + 0.3 * rt.g + 0.15 * rt.b;
 	return rf.x + mix(e_lo, e_w, rt.a) * amp + e_bite * (0.6 * rt.g + 0.12 * rt.b) * (1.0 - rt.a);
@@ -282,7 +288,11 @@ float shoulder_edge(vec3 rf) {
 
 // Зерно гравію узбіччя (множник яскравості) і його покриття (частка, з якою гравій лягає на ґрунт).
 float shoulder_grain(vec2 p) {
+#ifdef GP_B3
+	return 0.7 + 0.6 * vnoise(p * 20.0);
+#else
 	return (0.7 + 0.6 * vnoise(p * 20.0)) * (0.85 + 0.3 * vnoise(p * 90.0));
+#endif
 }
 
 float shoulder_cover(vec2 p) {
@@ -303,7 +313,11 @@ void rut_shape(vec3 rf, vec4 rt, out float straight, out float track, out float 
 	straight = 1.0 - smoothstep(0.6, 0.95, rt.a);
 	float wob = 0.12 * (vnoise(vec2(u * 0.25, 3.0 + side)) - 0.5);
 	track = abs(av - 0.83 - wob);
+#ifdef GP_B3
+	rut_k = mix(0.7, 1.3, smoothstep(0.25, 0.75, vnoise(vec2(u * 0.18, 1.0 + side))));
+#else
 	rut_k = mix(0.7, 1.3, smoothstep(0.25, 0.75, fbm(vec2(u * 0.18, 1.0 + side))));
+#endif
 	float wetr = clamp(weather_wetness, 0.0, 1.0);
 	float rut_wet = max(wetr, mud_amount > 0.0 ? 0.7 : 0.0);
 	float kc = floor(u / RUT_CELL_M);

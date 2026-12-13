@@ -18,7 +18,11 @@
 		// Тінь хмари: плями ~10 клітинок, пливуть ~0.5 клітинки/с (4 м/с), тож пляма минає точку
 		// за 15–20 с. Край вузький (0.52–0.64), щоб тінь читалась плямою, а не загальною рябизною.
 		if (cloud_shadow_strength * fx_cloud_shadows > 0.0) {
+#ifdef GP_C2
+			float cloud = smoothstep(0.52, 0.64, cloud_v);
+#else
 			float cloud = smoothstep(0.52, 0.64, fbm(p * 0.04 + TIME * vec2(0.02, 0.008)));
+#endif
 			alb *= 1.0 - cloud_shadow_strength * fx_cloud_shadows * cloud;
 		}
 

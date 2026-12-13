@@ -13,6 +13,9 @@ extends RefCounted
 
 const _BAKE_SHADER: Shader = preload("res://game/battle/shaders/ground_bake.gdshader")
 const BAKED_SHADER: Shader = preload("res://game/battle/shaders/ground_baked.gdshader")
+## Вимикачі варіантів легшої землі (`#define GP_<X>` у ground_baked і його включеннях) — для заміру на телефоні й
+## рішення власника; гра їх не вмикає. Що кожен міняє — у шапці ground_baked.gdshader.
+const VARIANTS: PackedStringArray = ["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2", "C3"]
 
 const CHUNK: int = 1024
 ## Найбільша щільність: 64 текселі на клітинку (12,5 см) — на z12 (~90 px на клітинку в центрі кадру
@@ -176,6 +179,19 @@ static func run(host: Node, full: ShaderMaterial, origin: Vector2, world: Vector
 		timing["aborted"] = true
 		return []
 	return out
+
+
+## Шейдер запеченої землі з вимикачами `defines` (`GP_<X>` одразу за рядком типу); без них — шейдер гри.
+static func variant_shader(defines: PackedStringArray) -> Shader:
+	if defines.is_empty():
+		return BAKED_SHADER
+	var head: String = "shader_type spatial;\n"
+	var inject: String = ""
+	for d: String in defines:
+		inject += "#define GP_%s\n" % d
+	var sh := Shader.new()
+	sh.code = BAKED_SHADER.code.replace(head, head + inject)
+	return sh
 
 
 ## Матеріал легкого шейдера з тими самими параметрами, що й повний, і запеченими текстурами.
