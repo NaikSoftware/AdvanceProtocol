@@ -334,8 +334,11 @@ def build_roads():
         if deck:
             actor = uu.spawn(unreal.StaticMeshActor, (0, 0, 0), label="BridgeDeck_%02d" % road["id"],
                              folder="River/Roads")
-            for (p0, t0, p1, t1) in deck:
+            for k, (p0, t0, p1, t1) in enumerate(deck):
                 sm = uu.add_component(actor, unreal.SplineMeshComponent, log)
+                # Expansion joint (M_RoadRibbon, custom primitive data 0) at the deck ends and
+                # every third 4 m segment.
+                sm.set_default_custom_primitive_data_float(0, 1.0 if (k % 3 == 0 or k == len(deck) - 1) else 0.0)
                 sm.set_static_mesh(plane)
                 sm.set_material(0, mats["asphalt"])
                 sm.set_start_and_end(uu.vec(*p0), uu.vec(*t0), uu.vec(*p1), uu.vec(*t1), False)
@@ -471,6 +474,7 @@ def build_props():
             if kind not in SHADOW_KINDS:
                 a.static_mesh_component.set_editor_property("cast_shadow", False)
             if kind == "hay":
+                hay_variation(a, item)
                 # Wet straw, not three identical saturated yellow bales (gate F7).
                 k = rc.stable_pick(range(len(rc.HAY_SHADES)), "hay", round(item["x_cm"]), round(item["y_cm"]))
                 f = rc.HAY_SHADES[k]
@@ -768,13 +772,21 @@ def build_wreck():
     scorch = uu.load("/Game/FX/M_Scorch")
     _ground_decal(scorch, w["x_cm"], w["y_cm"], w["z_cm"], 0.0, w["scorch_d_cm"], w["scorch_d_cm"],
                   "Wreck_Scorch", "River/Wreck", depth=400.0)
-    ruts = uu.load("/Game/FX/M_TankRuts")
-    pts = w["ruts"]
-    for i, (p, q) in enumerate(zip(pts, pts[1:])):
-        L = math.hypot(q[0] - p[0], q[1] - p[1])
-        _ground_decal(ruts, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, w["z_cm"], math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])),
-                      L * 1.12, 400.0, "Wreck_Ruts_%d" % i, "River/Wreck")
+    # No track ruts leading in: the wreck stands on the asphalt, and tracks on asphalt read as the
+    # two dark rut bands the owner rejected (asphalt never ruts; Godot ruts only dirt, rt.g).
     report["wreck"] = {"at": [w["x_cm"], w["y_cm"]], "fx": fx is not None}
+
+
+def hay_variation(a, item):
+    """Every hay prop is the same three-bale GLB: per actor, a size (0.82-1.18), a stretch along
+    the row, a mirror (the row's odd bale swaps sides) and a small lean, so no two triplets on
+    the board read identical (gate)."""
+    h = [rc.stable_pick(range(1000), "hayvar%d" % i, round(item["x_cm"]), round(item["y_cm"])) / 999.0 for i in range(4)]
+    sc = a.get_actor_scale3d()
+    s = 0.82 + 0.36 * h[0]
+    a.set_actor_scale3d(uu.vec(sc.x * s * (0.85 + 0.3 * h[1]) * (-1.0 if h[2] < 0.5 else 1.0), sc.y * s, sc.z * s * (0.9 + 0.2 * h[3])))
+    r = a.get_actor_rotation()
+    a.set_actor_rotation(uu.rot(r.pitch + 4.0 * (h[3] - 0.5), r.yaw + 50.0 * (h[1] - 0.5), r.roll), False)
 
 
 def build_ruts():

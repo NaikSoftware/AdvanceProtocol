@@ -117,7 +117,12 @@ def build_fire(g_cls, tex):
     uu.set_props(s, {"blend": True}, log, "ParticleSubUV")
     pc = g.node(unreal.MaterialExpressionParticleColor, -1200)
     rgb = g.mul(g.mask(s, r=True, g=True, b=True), g.mask(pc, r=True, g=True, b=True))
-    g.out(g.mul(rgb, g.scalar("Emissive", 900.0, "Fire")), "MP_EMISSIVE_COLOR")
+    # No pale yellow-white cores: Flame02's hot centre at x900 bloomed into cream blobs at the
+    # flame tips (gate). The flipbook's value is kept as the shape (rgb^1.6 deepens the mid-tones)
+    # and the hue is pinned to orange-red, so the brightest pixel stays a saturated orange.
+    lum = g.pow(g.sat(g.mask(rgb, g=True)), 1.6)
+    rgb = g.mul(lum, g.vector("FlameColor", (1.0, 0.36, 0.09), "Fire"))
+    g.out(g.mul(rgb, g.scalar("Emissive", 600.0, "Fire")), "MP_EMISSIVE_COLOR")
     # Soft particles: the flame cards stood on the hull with straight horizontal cut lines
     # where they went into it.
     df = g.node(unreal.MaterialExpressionDepthFade, -600)
@@ -197,8 +202,14 @@ def build_smoke(g_cls, tile):
     shade = g.mask(e, g=True)
     # The tile's own shading is the billow relief: spread it (shade^3) or the overlap of many
     # rotated puffs averages it into a soft grey blur.
-    lit = g.mul(g.add(g.mul(g.pow(shade, 3.0), 1.5), 0.12), g.mask(pc, g=True))
-    g.out(g.mul(g.vector("Tint", (0.25, 0.245, 0.24), "Smoke"), lit), "MP_BASE_COLOR")
+    # G is the puff's height in the plume (0 at the flames, 1 aloft): a dark brown-grey oily base
+    # turning into lighter, sky-lit grey on top. The tile's relief (shade) self-shadows each puff:
+    # its hollows go ~0.45x, its lit billows ~1.3x. Near-black everywhere (0.07-0.3 x 0.25) read
+    # as an unlit black blob (gate).
+    relief = g.add(g.mul(g.pow(shade, 2.0), 1.1), 0.4)
+    tint = g.lerp(g.vector("BaseTint", (0.03, 0.025, 0.02), "Smoke"), g.vector("TopTint", (0.13, 0.13, 0.135), "Smoke"),
+                  g.mask(pc, g=True))
+    g.out(g.mul(tint, relief), "MP_BASE_COLOR")
     g.out(g.const(1.0), "MP_ROUGHNESS")
     g.out(g.const(0.0), "MP_SPECULAR")
     # Fire glow from below on the youngest puffs (the plume is born in the flames).
@@ -230,7 +241,7 @@ def build_spark(g_cls):
     dot = g.mul(dot, dot)
     # 300 bloomed every ember into a 0.35 m cream blob; 70 keeps them small and orange.
     g.out(g.mul(g.mul(g.mask(pc, r=True, g=True, b=True), g.mul(dot, g.mask(pc, alpha=True, src_output="A"))),
-                g.scalar("Emissive", 70.0, "Spark")), "MP_EMISSIVE_COLOR")
+                g.scalar("Emissive", 40.0, "Spark")), "MP_EMISSIVE_COLOR")
     _compile(mat)
     return mat
 
@@ -250,11 +261,15 @@ def build_scorch(g_cls, tmap):
     detail = g.tex("Detail", rc_role(tmap, "burned_ground_01", "albedo"), "albedo", g.div(xy, 300.0))
     noise = g.tex("Macro", rc_role(tmap, "dirt_aerial_03", "albedo"), "albedo", g.div(xy, 1500.0))
     # radius in UV: 0.5 = decal edge (decal 14 m across): core to r 0.25 (7 m), out to 0.5.
-    r = g.add(d, g.mul(g.sub(g.mask(noise, g=True), 0.45), 0.25))
-    edge = g.sat(g.div(g.sub(0.5, r), 0.22))
-    alpha = g.mul(g.mul(edge, edge), g.scalar("Opacity", 0.97, "Scorch"))
-    # DetailDark 0.12 left the scorch at L* ~25 (gate F9): core must be L* 10-15.
-    g.out(g.mul(detail, g.scalar("DetailDark", 0.035, "Scorch")), "MP_BASE_COLOR")
+    # An irregular burnt patch, not a disc: the radius swings +-0.17 with a 2.5 m noise, and the
+    # char is broken into patches by the detail scan, so grass shows through (a uniform black
+    # 13 m disc read as a hole under the smoke, gate).
+    lobes = g.tex("Lobes", rc_role(tmap, "dirt_aerial_03", "albedo"), "albedo", g.div(xy, 250.0))
+    r = g.add(d, g.add(g.mul(g.sub(g.mask(noise, g=True), 0.45), 0.25), g.mul(g.sub(g.mask(lobes, g=True), 0.45), 0.7)))
+    edge = g.sat(g.div(g.sub(0.42, r), 0.25))
+    patchy = g.sat(g.add(g.mul(g.sub(g.mask(detail, g=True), 0.08), 6.0), 0.35))
+    alpha = g.mul(g.mul(g.mul(edge, edge), patchy), g.scalar("Opacity", 0.8, "Scorch"))
+    g.out(g.mul(detail, g.scalar("DetailDark", 0.06, "Scorch")), "MP_BASE_COLOR")
     g.out(g.scalar("Roughness", 0.55, "Scorch"), "MP_ROUGHNESS")
     g.out(alpha, "MP_OPACITY")
     _compile(mat)

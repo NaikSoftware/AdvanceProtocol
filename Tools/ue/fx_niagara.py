@@ -179,14 +179,15 @@ def build_rain():
     s.floats(e, "EmitterUpdateScript", "SpawnRate", SpawnRate=1000.0)
     s.floats(e, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=3.0, Lifetime_Max=3.4)
     s.set_input(e, "ParticleSpawnScript", "InitializeParticle", "Color", "color",
-                {"r": 0.75, "g": 0.8, "b": 0.86, "a": 0.22})
+                {"r": 0.75, "g": 0.8, "b": 0.86, "a": 0.15})
     wx, wy = WIND_CM_S
     s.set_params(e, "ParticleSpawnScript", {
         # The box follows the actor (placed over the board centre), 3-30 m above the ground.
         "Position": "Engine.Owner.Position + float3((rand(1.0f)-0.5f)*26000.0f, (rand(1.0f)-0.5f)*23000.0f,"
                     " 300.0f + rand(1.0f)*2700.0f)",
         "Velocity": "float3(%.1ff, %.1ff, -950.0f) * (0.9f + 0.2f*rand(1.0f))" % (wx, wy),
-        "SpriteSize": "float2(5.0f, 260.0f + rand(100.0f))",
+        # 1.5-2.1 m, alpha 0.15: 2.6-3.6 m streaks at 0.22 read as long white scratches at z6 (gate).
+        "SpriteSize": "float2(4.0f, 150.0f + rand(60.0f))",
     })
     s.renderer(e, Material={"refPath": "/Game/FX/M_RainStreak.M_RainStreak"}, Alignment="VelocityAligned",
                FacingMode="FaceCamera", bCastShadows=False)
@@ -283,26 +284,27 @@ def build_wreck():
     s.floats(g, "EmitterUpdateScript", "SpawnRate", SpawnRate=7.0)
     s.floats(g, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.55, Lifetime_Max=0.95)
     pos, hatch = _anchor_expr(anchors, SD)
-    gw = "((70.0f + 40.0f * %s) * (1.0f - 0.3f * %s))" % (SD2, hatch)
+    gw = "((45.0f + 30.0f * %s) * (1.0f - 0.3f * %s))" % (SD2, hatch)
     gframe = "%s * 63.99f" % _frac("%s + Particles.Age * (24.0f + 6.0f * %s) / 64.0f" % (SD3, SD2))
     s.set_params(g, "ParticleSpawnScript", {
         "Position": pos + " + float3((rand(1.0f)-0.5f)*80.0f, (rand(1.0f)-0.5f)*80.0f, 150.0f + rand(60.0f))",
         "Velocity": "float3(%.1ff, %.1ff, 0.0f) * 0.25f + float3((rand(1.0f)-0.5f)*40.0f, (rand(1.0f)-0.5f)*40.0f,"
                     " 170.0f + rand(80.0f))" % (wx, wy),
-        "SpriteSize": "float2(1.0f, 2.0f) * %s" % gw,
+        "SpriteSize": "float2(1.0f, 3.0f) * %s" % gw,
         "SubImageIndex": gframe,
     })
     s.set_params(g, "ParticleUpdateScript", {
-        "SpriteSize": "float2(1.0f, 2.0f) * %s * (1.0f - 0.55f * %s)" % (gw, t),
+        # Stretched as it rises and thinned at the top: a tongue licking up, never a round blob.
+        "SpriteSize": "float2(1.0f - 0.6f * %s, 3.0f + 1.5f * %s) * %s" % (t, t, gw),
         "SubImageIndex": gframe,
-        "Color": "float4(1.0f, 1.0f, 1.0f, 0.8f * saturate(Particles.Age / 0.25f) * pow(saturate(1.0f - %s), 1.5f))" % t,
+        "Color": "float4(1.0f, 0.85f, 0.75f, 0.7f * saturate(Particles.Age / 0.15f) * pow(saturate(1.0f - %s), 1.5f))" % t,
     })
     s.renderer(g, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, SubImageSize={"x": 16, "y": 4},
                bCastShadows=False, SortMode="ViewDepth")
 
     # -- sparks: embers thrown up out of the fire, swirled by curl noise.
     k = s.emitter("Sparks")
-    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=12.0)
+    s.floats(k, "EmitterUpdateScript", "SpawnRate", SpawnRate=6.0)
     s.floats(k, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.8, Lifetime_Max=1.9)
     pos, _ = _anchor_expr(anchors, SD)
     s.set_params(k, "ParticleSpawnScript", {
@@ -326,8 +328,8 @@ def build_wreck():
     # the same way as the rain; curl noise churns it. Width 2 -> ~12 m, darkest at the base, the
     # puffs fray (erosion) and fade over the upper part of their life so the top thins to wisps.
     m = s.emitter("Smoke")
-    s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=8.0)
-    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=7.5, Lifetime_Max=10.5)
+    s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=10.0)
+    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=8.0, Lifetime_Max=12.0)
     pos, _ = _anchor_expr(anchors, SD)
     s.set_params(m, "ParticleSpawnScript", {
         "Position": pos + " + float3((rand(1.0f)-0.5f)*100.0f, (rand(1.0f)-0.5f)*100.0f, 120.0f + rand(80.0f))",
@@ -339,7 +341,7 @@ def build_wreck():
     lean_cm_s = SMOKE_LEAN * buoy / drag      # horizontal / vertical terminal speed = Godot's lean
     s.forces(m, curl=(110.0, 0.35), drag=drag,
              force=(n[0] * drag * lean_cm_s, n[1] * drag * lean_cm_s, buoy))
-    w = "((200.0f + 1000.0f * pow(%s, 0.55f)) * (0.75f + 0.5f * %s))" % (t, SD)
+    w = "((180.0f + 750.0f * pow(%s, 0.6f)) * (0.75f + 0.5f * %s))" % (t, SD)
     s.set_params(m, "ParticleUpdateScript", {
         "SpriteSize": "float2(1.0f, 1.0f) * %s" % w,
         "SpriteRotation": "%s * 360.0f + (%s - 0.5f) * 30.0f * Particles.Age" % (SD, SD2),
@@ -348,9 +350,13 @@ def build_wreck():
         # little where it thins aloft. At 0.22-0.55 it read as white steam from z12, brighter
         # than the meadow; the tail now fades out over the middle of the life instead of the
         # last three quarters, so no detached pale puffs drift off over the yards.
-        "Color": "float4(%s, 0.07f + 0.23f * %s, 0.1f + 0.55f * pow(%s, 1.1f),"
-                 " 0.6f * (0.8f + 0.4f * %s) * %s * (1.0f - %s))"
-                 % (SD, _ss(0.1, 0.8, t), t, SD2, _ss(0.0, 0.012, t), _ss(0.2, 0.85, t)),
+        # G: height in the plume, dark brown-grey at the flames -> lit grey aloft (M_WreckSmoke
+        # lerps BaseTint -> TopTint by it). B: erosion, so the downwind tail frays into wisps.
+        # A: each puff fairly thin (0.36), so the column is dense only where many overlap near
+        # the fire and the ground shows through it a tile downwind; it fades over the last 70 %%.
+        "Color": "float4(%s, %s, 0.12f + 0.75f * pow(%s, 1.2f),"
+                 " 0.36f * (0.8f + 0.4f * %s) * %s * (1.0f - %s))"
+                 % (SD, _ss(0.05, 0.7, t), t, SD2, _ss(0.0, 0.015, t), _ss(0.3, 1.0, t)),
     })
     s.renderer(m, Material={"refPath": "/Game/FX/M_WreckSmoke.M_WreckSmoke"},
                bCastShadows=False, SortMode="ViewDepth")

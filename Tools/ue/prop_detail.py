@@ -345,6 +345,28 @@ float keep = saturate((BaseRough - 0.3) / 0.2);
 return lerp(pw, pr, Mk.x) * fade * keep;
 """
 
+FLATTEN_HLSL = r"""
+// Divide out the atlas's island-scale tone (mip 4, ~16 px blocks) towards the atlas mean.
+float lb = max(dot(Blur.rgb, float3(0.2126, 0.7152, 0.0722)), 1e-3);
+float lm = dot(Mean.rgb, float3(0.2126, 0.7152, 0.0722));
+return BC.rgb * lerp(1.0, clamp(lm / lb, 0.55, 1.8), K);
+"""
+
+
+FENCE_HLSL = r"""
+float band = floor(saturate(UV.y) * 5.0);
+float2 cell = floor(OP.xy / 2400.0);
+float h = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
+float want = h < 0.7 ? 0.0 : 4.0;            // 0 picket, 4 slat boards
+float keep = abs(band - want) < 0.5 ? 1.0 : 0.0;
+// Weathered wood: towards a grey-brown of the same value, lifted a little (the atlas wood is
+// a dark red-brown that read as painted).
+float l = dot(C, float3(0.2126, 0.7152, 0.0722));
+float3 w = l * float3(1.12, 1.0, 0.86) * 1.25;
+return float4(lerp(C, w, Weather), A * keep);
+"""
+
+
 NORMAL_HLSL = r"""
 float3 b = BaseN.xyz;
 b.xy *= NormalScale;
@@ -353,6 +375,7 @@ return normalize(float3(b.xy + P.xy, b.z));
 
 # name: (group, default). Defaults are the plaster-wall house; instances override per class.
 SCALARS = {
+    "FenceWeather": ("Detail", 0.6), "ToneFlatten": ("Detail", 0.0),
     "WallTileM": ("Detail", 1.8), "RoofTileM": ("Detail", 4.0),
     "WallSwap": ("Detail", 0.0), "RoofSwap": ("Detail", 0.0),
     "WallNormal": ("Detail", 0.45), "RoofNormal": ("Detail", 0.65),
@@ -443,7 +466,17 @@ def build_master(defaults, tmap, masked):
         ("StreakDensity", s["StreakDensity"])], x=-900)
 
     base_rough = g.mul(g.mask(orm_t, g=True), s["RoughnessFactor"])
-    bc = g.mul(bc_t, v["BaseColorFactor"])
+
+    def base_mip(level):
+        e = g.node(unreal.MaterialExpressionTextureSampleParameter2D, -1000, parameter_name="BaseColorTex",
+                   texture=unreal.load_asset(defaults["BaseColorTex"]), group="Base")
+        uu.set_props(e, {"sampler_type": getattr(unreal.MaterialSamplerType, DEFAULT_TEX["BaseColorTex"][4]),
+                         "mip_value_mode": unreal.TextureMipValueMode.TMVM_MIP_LEVEL}, log, "BaseColorTexMip")
+        g.link(g.const(float(level)), e, ["MipValue", "Level"])
+        return e
+    flat = _custom(g, "PD_ToneFlatten", FLATTEN_HLSL, "CMOT_FLOAT3", [
+        ("BC", bc_t), ("Blur", base_mip(4)), ("Mean", base_mip(10)), ("K", s["ToneFlatten"])], x=-700)
+    bc = g.mul(flat, v["BaseColorFactor"])
 
     color = _custom(g, "PD_Color", COLOR_HLSL, "CMOT_FLOAT3", [
         ("VN", vn), ("OP", op), ("Mk", masks), ("BC", bc), ("BaseRough", base_rough),
@@ -481,13 +514,23 @@ def build_master(defaults, tmap, masked):
     normal = _custom(g, "PD_Normal", NORMAL_HLSL, "CMOT_FLOAT3",
                      [("BaseN", n_t), ("P", to_ts), ("NormalScale", s["NormalScale"])], x=-200)
 
+    if masked:
+        # The yard fence GLB carries all five Godot fence kinds as five coincident quads, each
+        # mapped to its own band of the atlas (picket, sheet, chainlink, brickbars, slat; Godot
+        # keeps one per instance through INSTANCE_CUSTOM). Drawn together they z-fought into one
+        # solid slab with the sheet's rust stripes over it, "plastic wallpaper". Keep one wooden
+        # kind per yard (a hash of the fence's 24 m cell: mostly pickets, some slat boards) and
+        # weather it to grey-brown wood.
+        fence = _custom(g, "PD_FenceKind", FENCE_HLSL, "CMOT_FLOAT4", [
+            ("UV", g.node(unreal.MaterialExpressionTextureCoordinate, -600)), ("OP", op), ("C", color),
+            ("A", g.mask(bc_t, r=True, src_output="A")), ("Weather", s["FenceWeather"])], x=-100)
+        color = g.mask(fence, r=True, g=True, b=True, x=0)
+        g.out(g.mask(fence, alpha=True, x=0), "MP_OPACITY_MASK")
     g.out(color, "MP_BASE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
     g.out(normal, "MP_NORMAL")
     g.out(s["Specular"], "MP_SPECULAR")
     g.out(g.mul(g.mask(orm_t, b=True), s["MetallicFactor"]), "MP_METALLIC")
-    if masked:
-        g.out(g.mask(bc_t, r=True, src_output="A"), "MP_OPACITY_MASK")
     M.compile_or_raise(mat)
     return mat
 
@@ -597,7 +640,7 @@ def make_instance(mi_name, parent, profile, src, factors, tag, tmap, defaults):
         "Specular": wall["specular"] if profile["wall"] == profile["roof"] else 0.5 * (wall["specular"] + roof["specular"]),
         "EaveCm": profile["eave_cm"], "RoofMinCm": profile["roof_min_cm"], "GrimeHeightCm": profile["grime_cm"],
         "StreakDark": profile["streak"], "MossAmount": profile["moss"], "DepositAmount": profile["deposit"],
-        "StainAmount": profile["stain"],
+        "StainAmount": profile["stain"], "ToneFlatten": profile.get("tone_flatten", 0.0),
         "RoughnessFactor": 1.0 if unit else _scalar(factors, ("RoughnessFactor",), 1.0),
         "MetallicFactor": 0.0 if unit else _scalar(src, ("MetallicFactor",), 1.0),    # burnt hull: no bare metal left
         "NormalScale": 1.0 if unit else _scalar(src, ("NormalScale",), 1.0),

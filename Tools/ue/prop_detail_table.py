@@ -79,7 +79,10 @@ SURFACE_CLASSES = {
 # below this get the wall set (steps, plinth tops, rubble heaps); grime_cm: splash band height.
 # deposit: dust / ash on up-facing pixels (ruins, wreck); stain: rust where the macro noise is high.
 _BUILDING = dict(grime_cm=80.0, streak=0.22, deposit=0.0, stain=0.0, moss=0.20)
-_RUIN = dict(grime_cm=60.0, streak=0.10, deposit=0.25, stain=0.0, moss=0.10)
+# tone_flatten: the ruin atlases are mosaics of differently toned islands (light plaster, brick,
+# soot), and neighbouring wall faces landing on different islands read as a light/dark
+# rectangle checker (gate); 0.75 evens out the island tones (prop_detail.FLATTEN_HLSL).
+_RUIN = dict(grime_cm=60.0, streak=0.10, deposit=0.25, stain=0.0, moss=0.10, tone_flatten=0.75)
 
 ASSET_CLASSES = {
     # house_h5: plaster (0.73, 0.64, 0.57), cherry tile roof, eave 3.0 m (build_ruins.py house1)

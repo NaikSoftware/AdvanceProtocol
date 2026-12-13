@@ -86,9 +86,10 @@
    10000.0,
    10400.0
   ],
-  "fx": true
+  "fx": true,
+  "ruts": "none (asphalt never ruts)",
+  "scorch_d_cm": 900
  },
- "rut_decals": 133,
  "warnings": 2,
  "errors": 0,
  "power_wires": {
@@ -97,8 +98,9 @@
   "script": "build_wires.py"
  },
  "gpu_ms_centre_bridge_z12": {
-  "desktop_median": 11.53,
-  "mobile_like_median": 4.74,
-  "source": "perf_motion.py gpu, 2026-12-13"
- }
+  "desktop_median": 11.54,
+  "mobile_like_median": 4.18,
+  "source": "perf_motion.py gpu, 2026-12-13 (after the gate-5 fixes)"
+ },
+ "closeup_cams": "closeup_cams.py -> state/closeup_cams.json (11: 7 junctions, a bridge end, 3 dead ends)"
 }
