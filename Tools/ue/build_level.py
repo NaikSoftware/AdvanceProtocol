@@ -349,7 +349,7 @@ def build_lights():
     uu.set_props(lc, {
         "intensity": 1500.0,                       # lux; with the 6x sky below, shadows stay soft and faint as in Godot
         "specular_scale": 0.0,                     # no sun glint on the glossy river (overcast)
-        "light_color": unreal.Color(r=255, g=242, b=219, a=255),   # neutral-warm: the cool tint turned the board blue
+        "light_color": unreal.Color(r=255, g=249, b=239, a=255),   # neutral-warm (bytes read back from the tuned live light): the cool tint turned the board blue
         "light_source_angle": 30.0,                # brief: 10-20 deg; 30 so shadows stay faint smudges as in Godot
         "shadow_amount": 0.35,                     # river.tres shadow_opacity
         "atmosphere_sun_light": True,
@@ -367,7 +367,7 @@ def build_lights():
         "real_time_capture": True,
         "source_type": unreal.SkyLightSourceType.SLS_CAPTURED_SCENE,  # UNVERIFIED (enum spelling)
         "intensity": 6.0,                          # river.tres ambient 1.4, raised so the sky, not the sun, lights the board
-        "light_color": unreal.Color(r=255, g=217, b=158, a=255),   # warm: the captured blue sky alone made the board blue-grey
+        "light_color": unreal.Color(r=255, g=237, b=206, a=255),   # warm (bytes read back from the tuned live light): the captured blue sky alone made the board blue-grey
         "lower_hemisphere_is_black": False,
         "lower_hemisphere_color": uu.lin(0.10, 0.11, 0.12),
     }, log, "SkyLight")
@@ -453,7 +453,7 @@ def build_haze():
         fv.set_actor_scale3d(uu.vec(s, s, s))
         comp = fv.get_component_by_class(unreal.LocalFogVolumeComponent)
         uu.set_props(comp, {
-            "radial_fog_extinction": 0.9, "height_fog_extinction": 0.6, "height_fog_falloff": 600.0,
+            "radial_fog_extinction": 0.5, "height_fog_extinction": 0.4, "height_fog_falloff": 600.0,
             "fog_albedo": uu.lin(*rc.HAZE_COLOR_LINEAR), "fog_emissive": uu.lin(0.02, 0.027, 0.031),
         }, log, "LocalFogVolume")
     skirt_mat = uu.load(rc.CONTENT_MATERIALS + "/M_HazeSkirt")

@@ -440,11 +440,12 @@ def road_segments(road, stride=2):
 # --------------------------------------------------------------------------- ring haze
 
 
-def ring_fog_volumes(offset_tiles=7.0, spacing_tiles=5.0, radius_tiles=5.5):
+def ring_fog_volumes(offset_tiles=10.0, spacing_tiles=5.0, radius_tiles=5.5):
     """Local fog volume centres on a rectangle around the board (haze ring, river_spec.md 6).
 
     Board edge haze model: none to 2 tiles, puffs from 2.5, solid by 11.5. Spheres of
-    radius ~5.5 tiles centred 7 tiles out cover roughly 1.5..12.5 tiles from the edge;
+    radius ~5.5 tiles centred 10 tiles out cover roughly 4.5..15.5 tiles from the edge (at 7 tiles
+    out the ring hid the houses Godot shows just past the border);
     density falls off radially, which approximates smoothstep(2.5, 11, d). [design choice]
     """
     x0, y0, x1, y1 = BOARD_EXTENT_CM

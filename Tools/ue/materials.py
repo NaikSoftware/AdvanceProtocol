@@ -423,12 +423,12 @@ def build_road_material(tmap, mf):
     wet = g.scalar("Wetness", 0.55)
     wp_ = g.mul(wet, g.scalar("Porosity", 0.4))
     g.out(g.mul(g.mul(bc, g.scalar("AlbedoScale", 1.0)), g.lerp(1.0, 0.6, wp_)), "MP_BASE_COLOR")
-    g.out(g.lerp(g.mask(arm, g=True), 0.5, wet), "MP_ROUGHNESS")   # 0.3 mirrored the sky: roads read white
+    g.out(g.lerp(g.mask(arm, g=True), 0.6, wet), "MP_ROUGHNESS")   # 0.3 mirrored the sky: roads read white
     g.out(nm, "MP_NORMAL")
     compile_or_raise(mat)
 
     # AlbedoScale: asphalt_04 is a light grey (mean sRGB 134); Godot's road reads dark.
-    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.25, 0.3),
+    for inst, tset, scale, por in (("MI_Road_Asphalt", "asphalt_04", 0.1, 0.3),
                                    ("MI_Road_Dirt", "brown_mud_02", 1.0, 1.0)):
         mi, _ = uu.create_asset(inst, MAT_DIR, unreal.MaterialInstanceConstant,
                                 unreal.MaterialInstanceConstantFactoryNew())
@@ -737,7 +737,7 @@ def build_river_surface():
     mat = new_material("M_RiverSurface")
     uu.set_props(mat, {"used_with_spline_meshes": True}, log, "M_RiverSurface")
     g = Graph(mat)
-    g.out(g.vector("WaterColor", (0.05, 0.05, 0.043), "Water"), "MP_BASE_COLOR")
+    g.out(g.vector("WaterColor", (0.045, 0.05, 0.05), "Water"), "MP_BASE_COLOR")
     g.out(g.scalar("Roughness", 0.12, "Water"), "MP_ROUGHNESS")
     g.out(g.scalar("Specular", 0.5, "Water"), "MP_SPECULAR")
     compile_or_raise(mat)
