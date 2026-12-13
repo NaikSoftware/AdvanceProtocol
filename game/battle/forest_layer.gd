@@ -167,6 +167,8 @@ var _zoom: float = 12.0
 var _fade_zoom: float = -100.0  ## зум, з яким розчинення рахували востаннє
 ## Записи плану дошки після останньої перебудови — для тестів і бюджету.
 var board_plan: Array[Dictionary] = []
+## План дошки без жодного пролому (перша повна побудова): з нього затінення землі (`intact_crowns`).
+var _intact_plan: Array[Dictionary] = []
 ## Лінії під кронами (BoardView): картка ребер контурів (null — контурів немає) і кільця дальності —
 ## центр і радіус у Vector4.xyz, колір sRGB. Розчинена крона над юнітом їх не отримує: промінь
 ## крізь неї до землі йде через юніта, і лінія лягла б на нього.
@@ -214,6 +216,8 @@ func build(world: Board, world_surface: PackedByteArray, ring: int, board_size: 
 	if signature == _signature:
 		return
 	_signature = signature
+	# Інший ліс: план без пролому від попередньої побудови вже не його.
+	_intact_plan = []
 	_cells = cells
 	_wood = wood
 	_board = Rect2i(Vector2i.ZERO, board_size)
@@ -769,7 +773,7 @@ func _build_ring() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		var it: Dictionary = {"xf": _on_ground(xf), "rgb": e["rgb"], "pos": p, "r": float(e["r"]) * xf.basis.get_scale().x / maxf(e["xf"].basis.get_scale().x, 1e-3),
-				"top": top, "node": node}
+				"top": top, "node": node, "own_r": float(e["r"])}
 		(groups[key] as Array).append(it)
 		if crown:
 			_ring_crowns.append(it)
@@ -809,6 +813,8 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 				if not c.is_empty():
 					plan.append(c)
 	board_plan = plan
+	if not region.has_area() and _broken.is_empty():
+		_intact_plan = plan
 	var groups: Dictionary = {}  ## "клас/вузол" -> Array[Dictionary]
 	var lanes: Array[Transform3D] = []
 	var crowns: Array[Dictionary] = _ring_crowns.duplicate()
@@ -861,6 +867,38 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 		_board_nodes.append(g)
 	_bake_shadow(crowns)
 	_apply_fade()
+
+
+## Дерева й кущі цілого лісу, дошки й кільця, як карта їх ставить без жодного пролому: (x, z, радіус
+## крони). Затінення землі печеться з них, і пролом (знання гравця, §3.5) його не міняє. `bare` — лише
+## голі дерева (береза пізньої осені: крізь крону видно небо), інакше — усі решта.
+func intact_crowns(bare: bool = false) -> PackedVector3Array:
+	var plan: Array[Dictionary] = _intact_plan
+	if plan.is_empty() and not _cells.is_empty():
+		var area := Rect2i(_board.position - Vector2i.ONE, _board.size + Vector2i(2, 2))
+		for e: Dictionary in ForestScatter.plan(_cells, _wood_at, {}, _season, _seed, _lib, [], area):
+			if _in_board(e["pos"]):
+				var c: Dictionary = _cleared(e)
+				if not c.is_empty():
+					plan.append(c)
+		_intact_plan = plan
+	var out := PackedVector3Array()
+	# Дальнє кільце малює лише частину дерев, розтягнутих ушир (RING_WIDE), — пляма йде за власною
+	# кроною дерева, а не за розтягнутою: інакше весь ліс кільця лягав чорною заливкою з прямим краєм.
+	for c: Dictionary in _ring_crowns:
+		if _is_bare(c["node"]) == bare:
+			out.append(Vector3(c["pos"].x, c["pos"].y, float(c["own_r"])))
+	for e: Dictionary in plan:
+		# Колода лежить на землі й неба не закриває.
+		if not e["ground"] and not String(e["node"]).begins_with("Log") and _is_bare(e["node"]) == bare:
+			out.append(Vector3(e["pos"].x, e["pos"].y, float(e["r"])))
+	return out
+
+
+## Пізньої осені береза й кущі підліску стоять без листя (дуб ще в бурому листі, хвоя й живопліт —
+## завжди): сірі голі гілки, крізь які видно землю, а не намет.
+func _is_bare(node: String) -> bool:
+	return _season == "late" and node.get_slice("_", 0) in ["Birch", "Shrub"]
 
 
 ## Усе листя шару одним мешем на атлас, а не MultiMesh на форму: кожна форма була окремим викликом

@@ -143,3 +143,11 @@ replay_grade_hi={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
 }
+ground_occlusion={
+"type": "float",
+"value": 0.0
+}
+ground_occlusion_shift={
+"type": "vec2",
+"value": Vector2(0, 0)
+}

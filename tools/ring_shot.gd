@@ -6,11 +6,12 @@ extends Node
 ##   tools/godot_run.sh --path . res://tools/ring_shot.tscn -- <out_dir> <map>[@x,y] ... [--zooms=12,6,20]
 ## @x,y — переставити загін на клітинку (схил, берег, будинок під кільцем); ще @sx,sy — клітинка
 ## вигорілого сліду (колія йде через неї вздовж X на ±2 клітинки), типово — поруч із загоном; ще @ux,uy —
-## поставити туди інший юніт гравця 0 (юніт під кронами, через клітинку якого йде кільце).
+## поставити туди інший юніт гравця 0, машину, якщо вона в нього є (юніт під кронами, через клітинку якого йде кільце).
 ## Кадри: «_norings» — до натиску, основний — з кільцями, «_nolines» — з кільцями, але без ліній під
 ## кронами. Рядок RINGDC <map> z<zoom> off=… on=… tris_off=… tris_on=…: медіана 9 кадрів без кілець і з
 ## ними в тому ж процесі. RINGMESH — час побудови сітки кільця дрона.
-## Кадри тримаються в пам'яті й пишуться в кінці: save_png блокує ~1 с.
+## Кадри тримаються в пам'яті й пишуться в кінці: save_png блокує ~1 с. SHOT_ENV="tonemap_mode=4;…" —
+## властивості Environment поверх вигляду карти (варіант тонмапінгу).
 
 const WINDOW: Vector2i = Vector2i(1600, 900)
 
@@ -38,6 +39,10 @@ func _ready() -> void:
 		var screen: BattleScreen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 		add_child(screen)
 		screen.setup(load("res://maps/%s.tres" % map) as MapData, 2, 1)
+		# SHOT_ENV="ім'я=значення;…" — властивості Environment (str_to_var) для варіанта тонмапінгу.
+		for kv_s: String in OS.get_environment("SHOT_ENV").split(";", false):
+			var kv: PackedStringArray = kv_s.split("=")
+			(screen.get_node("WeatherRig") as WeatherRig).environment.set(kv[0], str_to_var(kv[1]))
 		var bv: BoardView = screen.get_node("%BoardView")
 		var fog_clock: Timer = bv.get("_fog_clock")
 		if fog_clock != null:
@@ -61,10 +66,13 @@ func _ready() -> void:
 			if parts.size() > 3:
 				var uxy: PackedStringArray = parts[3].split(",")
 				var cell := Vector2i(int(uxy[0]), int(uxy[1]))
+				# Машина, якщо є: темний корпус на темній плямі під узліссям — найважчий випадок читабельності.
+				var mover: Unit = null
 				for u: Unit in state.units_of(0):
-					if u != squad and state.unit_at(cell) == null:
-						u.pos = cell
-						break
+					if u != squad and (mover == null or (mover.unit_class() == UnitTypes.UnitClass.INFANTRY and u.unit_class() != UnitTypes.UnitClass.INFANTRY)):
+						mover = u
+				if mover != null and state.unit_at(cell) == null:
+					mover.pos = cell
 			state.refresh_vision(0)
 			screen.call("_rebuild_units_for_active_player")
 		# Слід бою під кільцями: вигорілий круг і колія через нього.

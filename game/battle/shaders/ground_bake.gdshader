@@ -11,6 +11,14 @@ render_mode blend_disabled, unshaded;
 
 #define GROUND_BAKE
 #include "res://game/battle/shaders/ground_lib.gdshaderinc"
+// Затінення неба (GroundOcclusion): видимість неба над світом, 8 текселів на клітинку, тексель (0, 0) — кут
+// клітинки map_origin. Сила — з вигляду карти (`BattleLook.occlusion`), зсув від сонця — WeatherRig. Лише тут і
+// в ground_bake: запечений шейдер бере його вже в альбедо й семплера не отримує (їх там і так 19).
+uniform bool has_occlusion = false;
+uniform sampler2D occlusion_map : filter_linear, repeat_disable;
+uniform vec2 occlusion_size = vec2(1.0);
+global uniform float ground_occlusion;
+global uniform vec2 ground_occlusion_shift;
 
 // Точка світу (клітинки) у куті текстури, текселів на клітинку, зсув шматка в текселях і його розмір.
 uniform vec2 bake_origin;
@@ -76,7 +84,7 @@ void fragment() {
 			COLOR = vec4(linear_to_srgb(alb), mix(rough, 1.0, rock_dbg));
 #endif
 		} else if (bake_pass == 1) {
-			float spec = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg);
+			float spec = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg) * sky_vis;
 			COLOR = vec4(clamp(nxy * 0.25 + 0.5, 0.0, 1.0), spec * 2.0, mx / 0.12);
 		} else if (bake_pass == 2) {
 			COLOR = vec4(puddle, pool, pool_ctr, ps);

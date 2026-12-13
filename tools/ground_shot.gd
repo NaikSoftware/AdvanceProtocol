@@ -43,6 +43,24 @@ func _ready() -> void:
 	if cs != "":
 		cell = Vector2i(int(cs.get_slice(",", 0)), int(cs.get_slice(",", 1)))
 	var ground: MeshInstance3D = (_screen.get_node("%BoardView") as Node).get_node("Ground")
+	# --look name=value — поле вигляду карти (BattleLook) до запікання, --env name=value — властивість
+	# Environment (str_to_var: 1.4, true, 4 для enum), --hide rain — без дощу: для дослідів, що підіймає темне.
+	var rig_w: WeatherRig = _screen.get_node("WeatherRig")
+	var look_changed: bool = false
+	var look: BattleLook = (rig_w.get("_look") as BattleLook).duplicate()
+	for i in a.size():
+		if i + 1 >= a.size():
+			continue
+		var kv: PackedStringArray = a[i + 1].split("=")
+		if a[i] == "--look":
+			look.set(kv[0], str_to_var(kv[1]))
+			look_changed = true
+		elif a[i] == "--env":
+			rig_w.environment.set(kv[0], str_to_var(kv[1]))
+	if look_changed:
+		rig_w.apply(look)
+	if a.has("--hide"):
+		rig_w.rain.visible = false
 	var t0: int = Time.get_ticks_msec()
 	if mode == "baked" and ground.has_method("bake"):
 		await ground.call("bake", (_screen.get_node("WeatherRig") as WeatherRig).applied_globals)

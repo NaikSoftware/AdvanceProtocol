@@ -385,6 +385,33 @@ func _build_paths(board: Board, ctx: Dictionary) -> void:
 	# Стежки публічні (§3.5): маска зносу не залежить від туману й ставиться разом із землею.
 	if _ground.full_material() != null and not _props.footpaths.is_empty():
 		Footpaths.apply(_ground.full_material(), Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
+	_apply_occlusion(ctx)
+
+
+## Затінення землі (GroundOcclusion) на повний матеріал, до запікання. Лише з даних карти й розставленого з
+## них при побудові — крони цілого лісу (без пролому), будівлі, мости, паркани, кущі й дерева поза лісом, — а
+## не з проламаного чи розчавленого (§3.5): маска однакова для всіх гравців.
+func _apply_occlusion(ctx: Dictionary) -> void:
+	var mat: ShaderMaterial = _ground.full_material()
+	if mat == null:
+		return
+	var world: Board = ctx["world"]
+	var ring: int = ctx["ring"]
+	var origin := Vector2i(-ring, -ring)
+	var crowns: PackedVector3Array = _forest.intact_crowns() if _forest != null else PackedVector3Array()
+	var bare: PackedVector3Array = _forest.intact_crowns(true) if _forest != null else PackedVector3Array()
+	var obst: Dictionary = VegetationLayer.obstacles(_props)
+	var plants := PackedVector3Array()
+	if _vegetation != null:
+		for pl: Dictionary in _vegetation.placements:
+			# Очерет стоїть у воді: темну воду під ним малює шейдер води (reed_mask).
+			if pl["kind"] == "bush" or pl["kind"] == "tree":
+				var at: Vector3 = pl["pos"]
+				plants.append(Vector3(at.x, at.z, VegetationLayer.crown_of(pl["node"]) * float(pl.get("scale", 1.0))))
+	var img: Image = GroundOcclusion.visibility(origin, Vector2i(world.width, world.height), crowns, obst["roofs"], obst["fences"], plants, bare)
+	mat.set_shader_parameter("has_occlusion", true)
+	mat.set_shader_parameter("occlusion_map", GroundBake.tagged(img))
+	mat.set_shader_parameter("occlusion_size", Vector2(world.width, world.height))
 
 
 func _build_finish(board: Board, ctx: Dictionary) -> void:

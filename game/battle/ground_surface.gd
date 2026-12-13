@@ -333,7 +333,7 @@ func bake_signature(globals: Dictionary) -> int:
 			parts.append((v as Texture2DArray).get_rid().get_id())
 		else:
 			parts.append(v)
-	for g: StringName in [&"weather_wetness", &"foliage_tint", &"path_earth_dry", &"path_trod_dry", &"path_dry_k", &"water_murk", &"sun_dir"]:
+	for g: StringName in [&"weather_wetness", &"foliage_tint", &"path_earth_dry", &"path_trod_dry", &"path_dry_k", &"water_murk", &"sun_dir", &"ground_occlusion", &"ground_occlusion_shift"]:
 		parts.append(globals.get(g))
 	parts.append(GroundBake.density(_world))
 	return hash(parts)

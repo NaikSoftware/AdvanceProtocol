@@ -53,6 +53,9 @@ func _run() -> void:
 		var mat := view.get("_ground").material_override as ShaderMaterial
 		var pm: Texture2D = mat.get_shader_parameter("path_map") as Texture2D
 		print("HASH %s paths %s" % [map, _hh(pm.get_image().get_data()) if pm != null else "none"])
+		# Затінення землі печеться з пропсів, рослин і лісу наживо: відбиток ловить розбіжність, якої ті три не видно.
+		var om: Texture2D = mat.get_shader_parameter("occlusion_map") as Texture2D
+		print("HASH %s occlusion %s" % [map, _hh(om.get_image().get_data()) if om != null else "none"])
 		print("HASH %s props %s" % [map, var_to_str(view.props().all_instances()).sha256_text()])
 		print("HASH %s footpaths %s" % [map, var_to_str([view.props().footpaths, view.props().trodden]).sha256_text()])
 		print("HASH %s veg %s" % [map, var_to_str(view.vegetation().placements).sha256_text()])

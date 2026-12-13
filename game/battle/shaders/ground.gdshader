@@ -10,6 +10,14 @@ varying vec3 world_pos_v;
 varying vec2 height_q;
 
 #include "res://game/battle/shaders/ground_lib.gdshaderinc"
+// Затінення неба (GroundOcclusion): видимість неба над світом, 8 текселів на клітинку, тексель (0, 0) — кут
+// клітинки map_origin. Сила — з вигляду карти (`BattleLook.occlusion`), зсув від сонця — WeatherRig. Лише тут і
+// в ground_bake: запечений шейдер бере його вже в альбедо й семплера не отримує (їх там і так 19).
+uniform bool has_occlusion = false;
+uniform sampler2D occlusion_map : filter_linear, repeat_disable;
+uniform vec2 occlusion_size = vec2(1.0);
+global uniform float ground_occlusion;
+global uniform vec2 ground_occlusion_shift;
 
 void vertex() {
 	height_q = VERTEX.xz;
@@ -102,7 +110,7 @@ void fragment() {
 		// Камінь матовий: мокрий відблиск сірого неба на крутих нормалях фарбував його в синій, а на
 		// низькій шорсткості давав білі іскри в 1 px.
 		ROUGHNESS = mix(rough, 1.0, rock_dbg);
-		SPECULAR = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg) * (1.0 - 0.8 * scar_dark);
+		SPECULAR = ground_specular(bank_amt, road_mul, road_cov, puddle, wet, rt.r + rt.b, pool, rock_dbg) * (1.0 - 0.8 * scar_dark) * sky_vis;
 		NORMAL_MAP = vec3(nxy * 0.5 + 0.5, 1.0);
 	}
 }
