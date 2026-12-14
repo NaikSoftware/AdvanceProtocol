@@ -248,9 +248,13 @@ def build_ground():
     # took that with it and the road went near black (s45: z6 L32 against the desktop's 46, z20
     # 26 against 61). The sheen comes back as a flat sky-grey lift on the wet mask, which carries
     # no normal noise and so no speckle.
-    sheen = custom(mat, "return P + float3(0.105, 0.135, 0.150) * E * S * K;", [
-        ("P", pr), ("K", kw),
-        ("S", node(mat, unreal.MaterialExpressionScalarParameter, -450, 900, parameter_name="WetSkySheen", default_value=0.14)),
+    # Only on the dark asphalt (baked albedo luminance <= 0.01, the road's p75): the lighter wet
+    # patches already read pale, and with the sheen the one by the wreck read as dry concrete
+    # (critic s47: L67-86 against the desktop's 55-60).
+    sheen = custom(mat, "float l = dot(C, float3(0.3, 0.59, 0.11));\n"
+                        "return P + float3(0.105, 0.135, 0.150) * E * S * K * saturate(1.0 - (l - 0.01) / 0.015);", [
+        ("P", pr), ("K", kw), ("C", (out["C"], "RGB")),
+        ("S", node(mat, unreal.MaterialExpressionScalarParameter, -450, 900, parameter_name="WetSkySheen", default_value=0.18)),
         ("E", node(mat, unreal.MaterialExpressionScalarParameter, -450, 950, parameter_name="SheenExposureInv",
                    default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-150, y=700, desc="WetSkySheen")
     MEL.connect_material_property(sheen, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)

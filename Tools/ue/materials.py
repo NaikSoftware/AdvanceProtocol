@@ -876,10 +876,14 @@ def build_foliage_card():
     # still low in the tuft, where the desktop's Lumen shades the inside of a bush.
     # Since then the crown darkening and the rim darkening below stacked on them too, and the z6
     # bushes went to black silhouettes (s42: L15-20 against the desktop's grey twigs at L45-55):
-    # bare cards take neither and their own albedo goes back up.
+    # bare cards take neither and their own albedo goes back up. That overshot and lost the dark
+    # inside (critic s47: centre L46 against 31, top 75 against 43, mauve under the cool sky):
+    # the inside is back at about half, the top held to 0.75, and the lavender cast is warmed out.
     bare = g.mul(is_card, g.sub(1.0, g.mask(vc, r=True, src_output="A")))
     leafy_base = phone_base
-    bare_base = g.mul(base, g.mul(g.scalar("PhoneBareAlbedo", 0.85, "Foliage"), g.lerp(0.8, 1.0, crown)))
+    bare_base = g.mul(g.mul(base, g.const3((1.06, 1.0, 0.86))),
+                      g.mul(g.scalar("PhoneBareAlbedo", 0.85, "Foliage"),
+                            g.lerp(g.scalar("PhoneBareInner", 0.45, "Foliage"), g.scalar("PhoneBareTop", 0.75, "Foliage"), crown)))
     # The pale rim of the cards: the atlas colour beside the leaves is light, and at a distance the
     # mips blend it into the texels just over the clip, which read frosted over the haze and pale
     # and stair-stepped on the reeds (critic s30). Texels near the clip are darkened instead.
@@ -898,11 +902,12 @@ def build_foliage_card():
     g.out(g.scalar("Roughness", 0.85, "Foliage"), "MP_ROUGHNESS")
     # Phone: the cards fade out of their clip in the edge fog. Fogged to the haze colour they still
     # stood as blocky grey cut-outs against the real height fog behind them (critic s45, reeds on
-    # the far bank at z20): from fog 0.55 to 0.95 the mask drops below the clip.
+    # the far bank at z20): from fog 0.35 to 0.75 the mask drops below the clip (from 0.55 the
+    # bushes at the fog edge still went cream, s47).
     a_card = g.mask(tex, r=True, src_output="A")
     sw_m = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(a_card, sw_m, "Default")
-    g.link(g.mul(a_card, g.sat(g.mul(g.sub(0.95, g.last_edge_fog), 2.5))), sw_m, "ES3_1")
+    g.link(g.mul(a_card, g.sat(g.mul(g.sub(0.75, g.last_edge_fog), 2.5))), sw_m, "ES3_1")
     g.out(sw_m, "MP_OPACITY_MASK")
     # Card normal as in the Godot shader: facing the camera, rounded outward by the corner
     # direction (card_round 0.7) and tilted up (card_up 1.2), so a crown lights like a dome.

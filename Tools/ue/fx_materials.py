@@ -254,6 +254,11 @@ def build_smoke(g_cls, tex):
     age = g.node(unreal.MaterialExpressionParticleRelativeTime, -900)
     hfade = g.sat(g.sub(1.0, age))
     p_op = g.mul(g.mul(a, g.scalar("PhoneSmokeOpacity", 0.85, "Smoke")), g.mul(hfade, hfade))
+    # Phone: a round soft edge, the late atlas frames fill their cell and the card's straight edges
+    # showed (critic s47).
+    rim = _custom(g, "float r = length(TexUV - 0.5); return 1.0 - smoothstep(0.3, 0.5, r);",
+                  {"TexUV": g.node(unreal.MaterialExpressionTextureCoordinate, -900)}, desc="SoftRim", out_type="CMOT_FLOAT1")
+    p_op = g.mul(p_op, rim)
     g.out(_depth_fade(g, a, 120.0, x=-400, phone_opacity=p_op),
           "MP_OPACITY")
     _compile(mat)

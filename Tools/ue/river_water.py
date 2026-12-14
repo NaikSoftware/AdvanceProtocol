@@ -149,7 +149,7 @@ def build(Graph, materials_mod, log):
         ("FogMax", g.scalar("PhoneFogMax", 0.97, "Phone")),
         ("K", g.scalar("PhoneWaterShade", 0.5, "Phone")),
         # Baked bank mirror (T_PhoneRiverDepth B, phone_ground_ao.bank_reflection): no SSR on mobile.
-        ("Rf", g.scalar("PhoneBankReflection", 0.45, "Phone"))], x=-600)
+        ("Rf", g.scalar("PhoneBankReflection", 0.35, "Phone"))], x=-600)
     fog = g.mask(phone, r=True)
     keep = g.sub(1.0, fog)
     shade = g.mask(phone, g=True)
@@ -174,12 +174,15 @@ def build(Graph, materials_mod, log):
     # The near water read 17 L under the desktop at z6 (critic s45: 72 against 89): the desktop's
     # sky reflection, which mobile SLW lacks, comes back as a sky-grey share of the albedo, under
     # the same baked shade and bank mirror as the body.
-    sheen = g.mul(g.const3((0.105, 0.135, 0.150)), g.scalar("PhoneSkySheen", 0.2, "Phone"))
+    # Warmed toward olive (critic s47: +4 R, -4 B; the body read a milky blue-grey sheet).
+    sheen = g.mul(g.const3((0.118, 0.135, 0.132)), g.scalar("PhoneSkySheen", 0.2, "Phone"))
     switch(base, g.lerp(g.mul(g.add(base, sheen), shade), fog_alb, fog), "MP_BASE_COLOR")
     switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), fog), "MP_NORMAL")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
-    g.link(g.scalar("PhoneMinRoughness", 0.4, "Phone"), rmax, "B")
+    # 0.4 killed the sun glitter of s20 but also every glint of the sky in the ripples (critic
+    # s47: a flat milky sheet); the overcast sun is weak now, so a little lower.
+    g.link(g.scalar("PhoneMinRoughness", 0.28, "Phone"), rmax, "B")
     switch(rough, rmax, "MP_ROUGHNESS")
     switch(spec, g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep), "MP_SPECULAR")
 
