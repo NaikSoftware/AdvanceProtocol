@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Редактор Godot для MCP `godot-ai` на вказаній робочій копії (типово — поточна тека).
-# Плагін не кладе токен з'єднання під ~/.config з правами 775, тому токен лежить у теці
-# з правами 700; той самий шлях стоїть у `-e GODOT_AI_CAPABILITY_DIR` записів MCP.
+# Токен з'єднання лежить у типовій теці плагіна (~/.config/godot-ai/capabilities): туди ж
+# його шукають записи MCP, які плагін сам переписує без `GODOT_AI_CAPABILITY_DIR`. Окрема
+# тека для редактора розводить його з клієнтами — сервер, піднятий клієнтом, редактор не
+# приймає («Port 8000 is occupied by another process»).
 set -euo pipefail
 dir="${1:-.}"
-state="$HOME/.local/state/godot-ai"
-cap="$state/capabilities"
-mkdir -p "$cap"
-chmod 700 "$state" "$cap"
-GODOT_AI_CAPABILITY_DIR="$cap" GODOT_AI_DISABLE_TELEMETRY=true \
+GODOT_AI_DISABLE_TELEMETRY=true \
 	exec "${GODOT:-godot}" --editor --path "$dir" --display-driver x11 --position 3460,40
