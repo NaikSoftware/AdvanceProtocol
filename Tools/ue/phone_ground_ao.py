@@ -43,9 +43,9 @@ DEPTH_RANGE_CM = 200.0
 DIRS = 16
 STEPS_CM = (12, 25, 45, 70, 100, 150, 210, 300, 420, 600, 850)
 AO_STRENGTH = float(os.environ.get("PHONE_AO_STRENGTH", "1.0"))
-AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.5"))
-CONTACT_AO = float(os.environ.get("PHONE_CONTACT_AO", "0.45"))
-CONTACT_SIGMA_PX = 15.0            # 1.5 m at 10 cm per pixel
+AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.42"))
+CONTACT_AO = float(os.environ.get("PHONE_CONTACT_AO", "0.35"))
+CONTACT_SIGMA_PX = 6.0             # 0.6 m at 10 cm per pixel (1.5 m spread a haze onto the fields)
 AO_GAMMA = float(os.environ.get("PHONE_AO_GAMMA", "1.0"))
 WET_BAND_CM = 45.0                 # ground this far above the water reads wet
 WET_DARK = 0.62                    # base colour multiplier at the waterline
@@ -56,7 +56,7 @@ SUN_PITCH = float(os.environ.get("PHONE_SUN_PITCH", "-42"))
 SUN_YAW = float(os.environ.get("PHONE_SUN_YAW", "15"))
 SUN_SHADE = float(os.environ.get("PHONE_SUN_SHADE", "0.7"))
 WATER_SUN_SHADE = 0.5               # river surface multiplier in full shade (no own texture to keep)
-SUN_SPREAD_DEG = 5.0               # overcast: a soft penumbra (5 rays)
+SUN_SPREAD_DEG = 3.0               # overcast: a soft penumbra (5 rays)
 
 
 def tile(mode, i, j):
@@ -160,7 +160,7 @@ def main():
     ao = np.clip(1.0 - AO_STRENGTH * (1.0 - ao), 0.0, 1.0)
     # Soft edges: the height field cuts the crowns off sharp at their outline, and the overcast
     # sky's shade under a tree fades over a metre or more (critic, s10: forest floor read as holes).
-    ao = cv2.GaussianBlur(ao.astype(np.float32), (0, 0), 6.0)
+    ao = cv2.GaussianBlur(ao.astype(np.float32), (0, 0), 3.0)
     # Contact darkening around every standing thing (house, fence, crown, bridge, wreck): the
     # horizon search above darkens mostly the footprint itself, which a roof or crown hides, and
     # left the yards round the houses bare (critic, s7/s10). A blurred footprint, ~1.5 m reach.
@@ -186,7 +186,7 @@ def main():
     hl2 = cv2.resize(h_land, (2048, 2048), interpolation=cv2.INTER_AREA)
     ho2 = h_all.reshape(2048, n // 2048, 2048, n // 2048).max(axis=(1, 3))
     lit = sun_shadow(hl2, ho2, SIZE / 2048)
-    lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 5.0)
+    lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 2.5)
     Image.fromarray((lit * 255 + 0.5).astype(np.uint8)).save(os.path.join(D, "sun_preview.png"))
     print("sun lit mean %.3f, shaded share %.3f" % (lit.mean(), (lit < 0.5).mean()), flush=True)
     # River depth map: R depth, G the shade the water itself takes (the river is its own surface

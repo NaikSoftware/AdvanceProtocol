@@ -243,7 +243,13 @@ def build_smoke(g_cls, tex):
     g.out(_display(g, csw), "MP_EMISSIVE_COLOR")
     # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
     a = g.mask(e, alpha=True)
-    g.out(_depth_fade(g, a, 120.0, x=-400, phone_opacity=g.mul(a, g.scalar("PhoneSmokeOpacity", 0.55, "Smoke"))),
+    # Phone: dense at the hull, thinning with height (critic s12: a uniform veil smeared over the
+    # river): x PhoneSmokeOpacity when born, fading to 0 as it ages.
+    # The puff's age stands in for its height (it rises all its life).
+    age = g.node(unreal.MaterialExpressionParticleRelativeTime, -900)
+    hfade = g.sat(g.sub(1.0, age))
+    p_op = g.mul(g.mul(a, g.scalar("PhoneSmokeOpacity", 1.1, "Smoke")), g.mul(hfade, hfade))
+    g.out(_depth_fade(g, a, 120.0, x=-400, phone_opacity=p_op),
           "MP_OPACITY")
     _compile(mat)
     return mat

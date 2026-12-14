@@ -49,10 +49,11 @@ def phone_swaps(sub):
             if a.get_class().get_name() == "DecalActor":
                 log("removed decal %s (baked into the ground)" % a.get_actor_label())
                 sub.destroy_actor(a)
-    # The water body's single-layer-water material drew nothing under mobile forward shading:
-    # replace the body and its zone by one opaque ribbon mesh. PHONE_WATER=native keeps the real
-    # WaterBodyRiver (needs mobile deferred, Config/Android/AndroidEngine.ini).
-    if os.environ.get("PHONE_WATER", "ribbon") == "native":
+    # The real WaterBodyRiver, with mobile deferred shading and the single-layer water fallback off
+    # (Config/Android/AndroidEngine.ini): s17 measured the same GPU time as the ribbon (11.3 ms
+    # median) and the desktop's olive water, ripples and bank reflections. Under mobile forward
+    # shading it drew nothing; PHONE_WATER=ribbon brings back the opaque ribbon mesh instead.
+    if os.environ.get("PHONE_WATER", "native") == "native":
         log("water: native WaterBodyRiver kept")
     else:
         for a in actors:
@@ -72,7 +73,25 @@ def phone_swaps(sub):
     sc.set_material(0, res["sky"])
     sc.set_editor_property("cast_shadow", False)
     sky.set_actor_scale3d(unreal.Vector(400.0, 400.0, 400.0))
-    log("river ribbon and sky dome placed")
+    # Below the horizon past the board edge nothing was drawn and the zoom-20 corner went black
+    # (critic s12: L5 where desktop shows haze): a 10 km haze-grey floor under the board, which the
+    # height fog turns to the fog colour like the desktop's distant ground.
+    floor = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(10000, 10000, -1500), unreal.Rotator(0, 0, 0))
+    floor.set_actor_label("PhoneHazeFloor")
+    fc = floor.get_editor_property("static_mesh_component")
+    fc.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
+    fc.set_material(0, res["haze_floor"])
+    fc.set_editor_property("cast_shadow", False)
+    floor.set_actor_scale3d(unreal.Vector(10000.0, 10000.0, 1.0))
+    # The haze skirt round the board is unlit HazeColor (~0.1) with no exposure compensation: the
+    # desktop's fog and ring haze cover it, the phone's do not, and the zoom-20 corner went black
+    # (critic s12-s19). It takes the exposure-compensated haze of the floor instead.
+    for a in sub.get_all_level_actors():
+        if a.get_actor_label().startswith("HazeSkirt"):
+            for c in a.get_components_by_class(unreal.StaticMeshComponent):
+                c.set_material(0, res["haze_floor"])
+            log("haze material on %s" % a.get_actor_label())
+    log("river ribbon, sky dome and haze floor placed")
     # The wreck's NiagaraComponent in the saved River map points at nothing: fx_niagara.py deletes
     # and re-creates NS_WreckFire and relinks the actor only in the open editor world, so the
     # copy cooked with an empty component (no flame, no smoke on the phone). Link it here.
@@ -194,11 +213,35 @@ def phone_lighting(sub):
                          # water, sky and rain included (-0.9 measured p50 ~48: too dark). Relative to River's own bias, which
                          # carries the manual exposure (replacing it blacked the frame out).
                          "auto_exposure_bias": st.get_editor_property("auto_exposure_bias")
-                                               + float(os.environ.get("PHONE_EXPOSURE_DELTA", "-0.45"))}.items():
+                                               + float(os.environ.get("PHONE_EXPOSURE_DELTA", "-0.38")),
+                         # s15 against desktop: p50 2-3 lower, std 2-5 lower, saturation 0.02 lower
+                         # in every view. A touch of grading, which the mobile tonemapper does free.
+                         # (River's own saturation is 0.85: scaled, like the exposure.)
+                         "override_color_saturation": True,
+                         "color_saturation": unreal.Vector4(0.85 * 1.03, 0.85 * 1.03, 0.85 * 1.03, 1.0),
+                         "override_color_contrast": True,
+                         "color_contrast": unreal.Vector4(1.07, 1.07, 1.07, 1.0)}.items():
                 st.set_editor_property(k, v)
             a.set_editor_property("settings", st)
         elif cls == "SkyLight":
             a.get_component_by_class(unreal.SkyLightComponent).set_editor_property("intensity", PHONE_SUN["sky"])
+        elif cls == "VolumetricCloud":
+            # Never seen from the board camera, and the phone has no volumetric clouds to spend on.
+            sub.destroy_actor(a)
+            log("removed VolumetricCloud")
+        elif cls == "ExponentialHeightFog":
+            # The zoom-20 corner past the board faded into black (critic s12: L5 against the
+            # desktop's L82): far fog took its colour from the sky atmosphere, which is black below
+            # the horizon on the phone. The haze colour alone, in every direction.
+            fc = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
+            for k, v in {"sky_atmosphere_ambient_contribution_color_scale": unreal.LinearColor(0, 0, 0, 1),
+                         "directional_inscattering_luminance": unreal.LinearColor(0, 0, 0, 1),
+                         "inscattering_color_cubemap": None}.items():
+                try:
+                    fc.set_editor_property(k, v)
+                except Exception as e:  # noqa: BLE001
+                    log("fog %s: %s" % (k, e))
+            log("fog: haze colour only")
         elif cls == "StaticMeshActor" and str(a.get_folder_path()).startswith(CASTER_FOLDERS):
             for c in a.get_components_by_class(unreal.StaticMeshComponent):
                 c.set_editor_property("cast_shadow", True)
