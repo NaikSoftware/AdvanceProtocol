@@ -1,0 +1,234 @@
+# python3 docs/maps/map_check.py docs/maps/polynya/layout.txt
+== docs/maps/polynya/layout.txt ==
+size 40x32  ground=FROZEN  players=3  name_key=map_polynya
+tiles: ROAD=166  FIELD=743  FOREST=90  HILL=49  MARSH=197  WATER=18  BUILDING=12  RUBBLE=5
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1      to 2
+from 0                -     11.67     11.67
+from 1            11.67         -     12.00
+from 2            11.67     12.00         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1      to 2
+from 0                -      5.74      5.29
+from 1             5.74         -      5.74
+from 2             5.29      5.74         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1      to 2
+from 0                -      7.29      6.67
+from 1             7.29         -      7.29
+from 2             6.67      7.29         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1      to 2
+from 0                -     15.00     15.00
+from 1            15.00         -     14.17
+from 2            15.00     14.17         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1      to 2
+from 0                -      7.30      6.78
+from 1             7.30         -      7.04
+from 2             6.71      6.97         -
+centre: axis=2:centroid, 5:centroid cells=5
+  type 2: owner 0: 4.93  owner 1: 4.78  owner 2: 4.93  spread=3.0%
+  type 5: owner 0: 5.25  owner 1: 5.04  owner 2: 5.17  spread=4.0%
+landmark barge type 0: owner 0: 6.67  owner 1: 6.33  owner 2: 6.33  spread=5.0%
+landmark barge type 2: owner 0: 4.93  owner 1: 4.78  owner 2: 4.93  spread=3.0%
+landmark barge type 5: owner 0: 5.25  owner 1: 5.04  owner 2: 5.17  spread=4.0%
+spawn safety: ok
+reachability: ok
+bridges: 0 group(s), all ok
+territory owner 0: tiles=374 forest+hill=10 water+marsh+building=9 road=50 building=9 bridge=0
+territory owner 1: tiles=412 forest+hill=71 water+marsh+building=2 road=61 building=2 bridge=0
+territory owner 2: tiles=461 forest+hill=57 water+marsh+building=0 road=53 building=0 bridge=0
+territory contested: 15
+hard failures: 0
+
+# python3 docs/maps/map_check.py --drop-owner 2 docs/maps/polynya/layout.txt   (дуель seat 0 vs seat 1, запасний варіант для двох)
+== docs/maps/polynya/layout.txt ==
+size 40x32  ground=FROZEN  players=2  name_key=map_polynya
+tiles: ROAD=166  FIELD=743  FOREST=90  HILL=49  MARSH=197  WATER=18  BUILDING=12  RUBBLE=5
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 1
+from 0                -     11.67
+from 1            11.67         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 1
+from 0                -      5.74
+from 1             5.74         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 1
+from 0                -      7.29
+from 1             7.29         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 1
+from 0                -     15.00
+from 1            15.00         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 1
+from 0                -      7.30
+from 1             7.30         -
+centre: axis=2:columns, 5:columns cells=64
+  type 2: owner 0: 2.79  owner 1: 2.79  spread=0.0%
+  type 5: owner 0: 3.54  owner 1: 3.54  spread=0.0%
+landmark barge type 0: owner 0: 6.67  owner 1: 6.33  spread=5.0%
+landmark barge type 2: owner 0: 4.93  owner 1: 4.78  spread=3.0%
+landmark barge type 5: owner 0: 5.25  owner 1: 5.04  spread=4.0%
+spawn safety: ok
+reachability: ok
+bridges: 0 group(s), all ok
+territory owner 0: tiles=630 forest+hill=40 water+marsh+building=10 road=76 building=10 bridge=0
+territory owner 1: tiles=632 forest+hill=99 water+marsh+building=2 road=90 building=2 bridge=0
+territory contested: 0
+hard failures: 0
+
+# python3 docs/maps/map_check.py --drop-owner 0 docs/maps/polynya/layout.txt   (ендшпіль seat 1 vs seat 2; WARN центру пояснено в design.md, розділ 6)
+== docs/maps/polynya/layout.txt ==
+size 40x32  ground=FROZEN  players=2  name_key=map_polynya
+tiles: ROAD=166  FIELD=743  FOREST=90  HILL=49  MARSH=197  WATER=18  BUILDING=12  RUBBLE=5
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 1      to 2
+from 1                -     12.00
+from 2            12.00         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 1      to 2
+from 1                -      5.74
+from 2             5.74         -
+base-to-base type 5 (TANK, ap 48):
+                  to 1      to 2
+from 1                -      7.29
+from 2             7.29         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 1      to 2
+from 1                -     14.17
+from 2            14.17         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 1      to 2
+from 1                -      7.04
+from 2             6.97         -
+centre: axis=2:columns, 5:rows cells=80
+  type 2: owner 1: 2.79  owner 2: 0.00  spread=-%
+  type 5: owner 1: 1.71  owner 2: 3.25  spread=47.4%
+landmark barge type 0: owner 1: 6.33  owner 2: 6.33  spread=0.0%
+landmark barge type 2: owner 1: 4.78  owner 2: 4.93  spread=3.0%
+landmark barge type 5: owner 1: 5.04  owner 2: 5.17  spread=2.4%
+spawn safety: ok
+reachability: ok
+bridges: 0 group(s), all ok
+territory owner 1: tiles=586 forest+hill=71 water+marsh+building=5 road=84 building=5 bridge=0
+territory owner 2: tiles=676 forest+hill=68 water+marsh+building=7 road=82 building=7 bridge=0
+territory contested: 0
+WARN centre spread type 5: 47.4% > 5%
+hard failures: 0
+
+# python3 docs/maps/map_check.py --drop-owner 1 docs/maps/polynya/layout.txt   (ендшпіль seat 0 vs seat 2; WARN центру пояснено в design.md, розділ 6)
+== docs/maps/polynya/layout.txt ==
+size 40x32  ground=FROZEN  players=2  name_key=map_polynya
+tiles: ROAD=166  FIELD=743  FOREST=90  HILL=49  MARSH=197  WATER=18  BUILDING=12  RUBBLE=5
+base-to-base type 0 (INFANTRY, ap 30):
+                  to 0      to 2
+from 0                -     11.67
+from 2            11.67         -
+base-to-base type 2 (LIGHT, ap 68):
+                  to 0      to 2
+from 0                -      5.29
+from 2             5.29         -
+base-to-base type 5 (TANK, ap 48):
+                  to 0      to 2
+from 0                -      6.67
+from 2             6.67         -
+base-to-base type 9 (ARTILLERY, ap 24):
+                  to 0      to 2
+from 0                -     15.00
+from 2            15.00         -
+base-to-base type 11 (ENGINEER, ap 76):
+                  to 0      to 2
+from 0                -      6.78
+from 2             6.71         -
+centre: axis=2:rows, 5:rows cells=80
+  type 2: owner 0: 1.32  owner 2: 2.35  spread=43.8%
+  type 5: owner 0: 1.46  owner 2: 3.25  spread=55.1%
+landmark barge type 0: owner 0: 6.67  owner 2: 6.33  spread=5.0%
+landmark barge type 2: owner 0: 4.93  owner 2: 4.93  spread=0.0%
+landmark barge type 5: owner 0: 5.25  owner 2: 5.17  spread=1.6%
+spawn safety: ok
+reachability: ok
+bridges: 0 group(s), all ok
+territory owner 0: tiles=561 forest+hill=10 water+marsh+building=9 road=74 building=9 bridge=0
+territory owner 2: tiles=674 forest+hill=128 water+marsh+building=1 road=88 building=1 bridge=0
+territory contested: 27
+WARN centre spread type 2: 43.8% > 5%
+WARN centre spread type 5: 55.1% > 5%
+hard failures: 0
+
+# ДОДАТОК 1, лише довідка: точки окремих смуг (lanes.txt), кожна пара — у прогоні без третього гравця; показано лише точки цієї пари.
+# --drop-owner 2 (пара 0–1):
+landmark south_mid type 0: owner 0: 7.67  owner 1: 7.33  spread=4.3%
+landmark south_mid type 2: owner 0: 3.24  owner 1: 3.09  spread=4.5%
+landmark south_mid type 5: owner 0: 4.17  owner 1: 3.96  spread=5.0%
+landmark land0 type 0: owner 0: 3.00  owner 1: 10.00  spread=70.0%
+landmark land0 type 2: owner 0: 2.06  owner 1: 5.59  spread=63.2%
+landmark land0 type 5: owner 0: 1.67  owner 1: 7.21  spread=76.9%
+landmark land1 type 0: owner 0: 9.33  owner 1: 2.33  spread=75.0%
+landmark land1 type 2: owner 0: 4.85  owner 1: 2.06  spread=57.6%
+landmark land1 type 5: owner 0: 6.46  owner 1: 1.25  spread=80.6%
+# --drop-owner 1 (пара 0–2):
+landmark west_lane type 0: owner 0: 4.33  owner 2: 7.33  spread=40.9%
+landmark west_lane type 2: owner 0: 2.65  owner 2: 2.65  spread=0.0%
+landmark west_lane type 5: owner 0: 2.92  owner 2: 4.17  spread=30.0%
+landmark land0 type 0: owner 0: 3.00  owner 2: 8.67  spread=65.4%
+landmark land0 type 2: owner 0: 2.06  owner 2: 3.82  spread=46.2%
+landmark land0 type 5: owner 0: 1.67  owner 2: 5.83  spread=71.4%
+landmark land2 type 0: owner 0: 9.00  owner 2: 3.33  spread=63.0%
+landmark land2 type 2: owner 0: 5.44  owner 2: 2.50  spread=54.1%
+landmark land2 type 5: owner 0: 5.73  owner 2: 2.33  spread=59.3%
+landmark serp_w type 0: owner 0: 6.67  owner 2: 5.00  spread=25.0%
+landmark serp_w type 2: owner 0: 3.68  owner 2: 1.91  spread=48.0%
+landmark serp_w type 5: owner 0: 3.96  owner 2: 2.90  spread=26.8%
+# --drop-owner 0 (пара 1–2):
+landmark east_lane type 0: owner 1: 4.33  owner 2: 7.67  spread=43.5%
+landmark east_lane type 2: owner 1: 2.94  owner 2: 2.79  spread=5.0%
+landmark east_lane type 5: owner 1: 3.33  owner 2: 4.79  spread=30.4%
+landmark land1 type 0: owner 1: 2.33  owner 2: 9.67  spread=75.9%
+landmark land1 type 2: owner 1: 2.06  owner 2: 4.26  spread=51.7%
+landmark land1 type 5: owner 1: 1.25  owner 2: 6.88  spread=81.8%
+landmark land2 type 0: owner 1: 8.67  owner 2: 3.33  spread=61.5%
+landmark land2 type 2: owner 1: 5.88  owner 2: 2.50  spread=57.5%
+landmark land2 type 5: owner 1: 5.65  owner 2: 2.33  spread=58.7%
+landmark serp_e type 0: owner 1: 6.67  owner 2: 5.33  spread=20.0%
+landmark serp_e type 2: owner 1: 4.56  owner 2: 2.21  spread=51.6%
+landmark serp_e type 5: owner 1: 4.15  owner 2: 3.52  spread=15.1%
+
+# ДОДАТОК 2, бічні заміри: python3 docs/maps/polynya/audit.py. Та сама модель вартості (map_check.cost_grid); раунди враховують, що AP не переходить між ходами; R<раунд>/<залишок AP>@клітинка; 'fire' не враховує видимість.
+== audit docs/maps/polynya/layout.txt ==
+barge B cells: [(19, 19), (20, 19), (21, 19)]  lake ice: 185  holes: 18
+-- barge race: R<round>/<AP left>@cell; seat order 0,1,2 within a round
+type 0 seat 0: BR7/20AP@19,19 BR7/10AP@20,19 BR7/0AP@21,19 adj=R6/10AP@18,20 north=R7/10AP@19,18 south=R6/0AP@19,20 fire=R6/30AP@17,21
+type 0 seat 1: BR7/10AP@19,19 BR7/20AP@20,19 BR6/0AP@21,19 adj=R6/10AP@22,19 north=R7/20AP@21,18 south=R7/20AP@21,20 fire=R6/30AP@24,19
+type 0 seat 2: BR7/10AP@19,19 BR7/20AP@20,19 BR6/0AP@21,19 adj=R6/10AP@21,18 north=R6/10AP@21,18 south=R7/20AP@21,20 fire=R6/30AP@21,16
+type 1 seat 0: BR6/20AP@19,19 BR6/10AP@20,19 BR6/0AP@21,19 adj=R5/10AP@18,20 north=R6/10AP@19,18 south=R5/0AP@19,20 fire=R5/30AP@17,21
+type 1 seat 1: BR6/10AP@19,19 BR6/20AP@20,19 BR5/0AP@21,19 adj=R5/10AP@22,19 north=R6/20AP@21,18 south=R6/20AP@21,20 fire=R5/30AP@24,19
+type 1 seat 2: BR6/10AP@19,19 BR6/20AP@20,19 BR5/0AP@21,19 adj=R5/10AP@21,18 north=R5/10AP@21,18 south=R6/20AP@21,20 fire=R5/30AP@21,16
+type 2 seat 0:  adj=R6/33AP@19,20 north=R8/43AP@19,18 south=R6/33AP@19,20 fire=R5/18AP@19,22
+type 2 seat 1:  adj=R6/33AP@20,20 north=R8/43AP@21,18 south=R6/33AP@20,20 fire=R5/18AP@23,21
+type 2 seat 2:  adj=R6/43AP@18,18 north=R6/18AP@19,18 south=R7/33AP@19,20 fire=R5/43AP@17,17
+type 5 seat 0:  adj=R6/12AP@18,20 north=R8/30AP@19,18 south=R6/2AP@19,20 fire=R5/30AP@16,21
+type 5 seat 1:  adj=R6/12AP@22,19 north=R7/12AP@21,18 south=R6/2AP@21,20 fire=R5/30AP@25,19
+type 5 seat 2:  adj=R6/12AP@18,18 north=R6/12AP@21,18 south=R7/2AP@19,20 fire=R5/30AP@21,15
+type 9 seat 0:  adj=R14/0AP@18,20 north=R17/0AP@19,18 south=R15/14AP@19,20 fire=R11/24AP@15,22
+type 9 seat 1:  adj=R14/0AP@22,20 north=R17/0AP@21,18 south=R15/14AP@20,20 fire=R10/24AP@24,23
+type 9 seat 2:  adj=R13/0AP@18,18 north=R14/0AP@19,18 south=R16/14AP@19,20 fire=R10/24AP@16,15
+-- hole detour to barge (cost with holes - cost with holes as ice), AP
+type 0: seat 0 190-190=+0  seat 1 180-180=+0  seat 2 180-160=+20
+type 1: seat 0 160-160=+0  seat 1 150-150=+0  seat 2 150-140=+10
+type 2: seat 0 325-325=+0  seat 1 315-315=+0  seat 2 285-280=+5
+type 5: seat 0 232-224=+8  seat 1 222-217=+5  seat 2 228-200=+28
+-- hole detour, brief metric: landing -> own face of the barge (FACE), AP
+type 0: seat 0 (10, 20) 120-100=+20  seat 1 (29, 22) 130-110=+20  seat 2 (20, 12) 80-60=+20
+type 2: seat 0 (10, 20) 255-220=+35  seat 1 (29, 22) 265-245=+20  seat 2 (20, 12) 195-150=+45
+type 5: seat 0 (10, 20) 192-164=+28  seat 1 (29, 22) 202-182=+20  seat 2 (20, 12) 139-108=+31
+-- own ice edge, turns (cost/max_ap) and round
+type 0: seat 0 2.67  seat 1 2.67  seat 2 3.33
+type 1: seat 0 2.00  seat 1 2.00  seat 2 2.67
+type 2: seat 0 2.13  seat 1 2.43  seat 2 1.99
+type 5: seat 0 1.62  seat 1 1.62  seat 2 2.29
+type 9: seat 0 6.00  seat 1 5.58  seat 2 5.42
+type 11: seat 0 2.63  seat 1 2.70  seat 2 2.57
