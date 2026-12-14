@@ -859,6 +859,12 @@ func test_crown_samples_the_atlas_once_with_a_bias_rising_with_distance() -> voi
 			[] as Array[String], "мутант: вибірка в допоміжній функції")
 	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = textureLod(albedo_tex, UV, 4.0).a;")),
 			[] as Array[String], "мутант: друга вибірка")
+	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = texture( albedo_tex, UV ).a;")),
+			[] as Array[String], "мутант: друга вибірка з пробілами")
+	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = textureOffset(albedo_tex, UV, ivec2(1, 0)).a;")),
+			[] as Array[String], "мутант: друга вибірка textureOffset")
+	assert_ne(_fetch_problems(code.replace("vec2 texel = UV", "if (COLOR.a < 0.5) { discard; }\n\tvec2 texel = UV")),
+			[] as Array[String], "мутант: ранній discard")
 
 
 ## Чому код крони порушує правило «одна вибірка атласу, зміщення mip від рівня з похідних, рівень — до вибірки».
@@ -866,10 +872,17 @@ func _fetch_problems(code: String) -> Array[String]:
 	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));"
 	const LOD: String = "float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);"
 	var out: Array[String] = []
-	if code.count("texture(albedo_tex") != 1:
-		out.append("вибірок texture(albedo_tex): %d" % code.count("texture(albedo_tex"))
-	if code.count("textureLod(albedo_tex") + code.count("texelFetch(albedo_tex") + code.count("textureGrad(albedo_tex") > 0:
-		out.append("друга вибірка атласу")
+	# Будь-яка вибірка атласу, хоч з пробілами чи в формі textureLod/Offset/Grad/Gather/Proj/texelFetch; textureSize і
+	# textureQueryLod пікселя не читають, тож не рахуються.
+	var fetch_re := RegEx.new()
+	fetch_re.compile("\\b(?:texture(?!Size|QueryLod|QueryLevels)\\w*|texelFetch)\\s*\\(\\s*albedo_tex\\b")
+	var fetches: int = fetch_re.search_all(code).size()
+	if fetches != 1:
+		out.append("вибірок атласу: %d" % fetches)
+	# Раннього discard до вибірки нема: відкидання до неї не заощадило б вибірку, а лише змінило б, що вона читає.
+	var first_discard: int = code.find("discard;")
+	if first_discard >= 0 and code.find(FETCH) >= 0 and first_discard < code.find(FETCH):
+		out.append("discard до вибірки")
 	if code.count(FETCH) != 1:
 		out.append("вибірка не та")
 	if code.count(LOD) != 1:
