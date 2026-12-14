@@ -526,6 +526,36 @@ def build_master(defaults, tmap, masked):
             ("A", g.mask(bc_t, r=True, src_output="A")), ("Weather", s["FenceWeather"])], x=-100)
         color = g.mask(fence, r=True, g=True, b=True, x=0)
         g.out(g.mask(fence, alpha=True, x=0), "MP_OPACITY_MASK")
+    # Phone only (ES3_1 pins). The mobile renderer has no Lumen and no shadow from the sky light:
+    # every wall, parapet, truss and fence board gets the full overcast sky from every side, and
+    # the light concrete, steel and weathered wood read white (owner, critic s7-s10; the material
+    # itself compiles and samples correctly for Android). The phone's own sky occlusion instead:
+    # the ground bake's AO (T_PhoneGround_C alpha, the same texel the ground under the prop uses)
+    # at the foot of the prop, easing to PhonePropSky at PhonePropAOHeightCm above the object
+    # origin; on mobile the AO pin scales the sky light only. Base colour x PhonePropAlbedo.
+    from phone_assets import BOARD
+    buv = _custom(g, "PD_PhoneBoardUV",
+                  "return float2((WP.y - %.1f) / %.1f, (%.1f - WP.x) / %.1f);"
+                  % (BOARD[1], BOARD[2], BOARD[0] + BOARD[2], BOARD[2]),
+                  "CMOT_FLOAT2", [("WP", wp)], x=-900)
+    gao = g.node(unreal.MaterialExpressionTextureSample, -700,
+                 texture=unreal.load_asset("/Game/Phone/T_PhoneGround_C"),
+                 sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    g.link(buv, gao, "UVs")
+    phone_ao = _custom(g, "PD_PhoneSkyOcc",
+                       "float k = saturate((WP.z - OP.z) / max(H, 1.0));\n"
+                       "return S * lerp(G, 1.0, k);",
+                       "CMOT_FLOAT1", [("WP", wp), ("OP", op), ("G", g.mask(gao, alpha=True, src_output="RGBA")),
+                                       ("H", g.scalar("PhonePropAOHeightCm", 250.0, "Phone")),
+                                       ("S", g.scalar("PhonePropSky", 0.7, "Phone"))], x=-300)
+    ao_sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -100)
+    g.link(g.const(1.0), ao_sw, "Default")
+    g.link(phone_ao, ao_sw, "ES3_1")
+    g.out(ao_sw, "MP_AMBIENT_OCCLUSION")
+    bc_sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -100)
+    g.link(color, bc_sw, "Default")
+    g.link(g.mul(color, g.scalar("PhonePropAlbedo", 0.85, "Phone")), bc_sw, "ES3_1")
+    color = bc_sw
     g.out(color, "MP_BASE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
     g.out(normal, "MP_NORMAL")

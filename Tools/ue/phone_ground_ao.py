@@ -43,8 +43,10 @@ DEPTH_RANGE_CM = 200.0
 DIRS = 16
 STEPS_CM = (12, 25, 45, 70, 100, 150, 210, 300, 420, 600, 850)
 AO_STRENGTH = float(os.environ.get("PHONE_AO_STRENGTH", "1.0"))
-AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.2"))
-AO_GAMMA = float(os.environ.get("PHONE_AO_GAMMA", "1.3"))
+AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.5"))
+CONTACT_AO = float(os.environ.get("PHONE_CONTACT_AO", "0.45"))
+CONTACT_SIGMA_PX = 15.0            # 1.5 m at 10 cm per pixel
+AO_GAMMA = float(os.environ.get("PHONE_AO_GAMMA", "1.0"))
 WET_BAND_CM = 45.0                 # ground this far above the water reads wet
 WET_DARK = 0.62                    # base colour multiplier at the waterline
 # Baked sun shadow: the weak overcast sun of phone_map.PHONE_SUN (same env overrides), its light
@@ -52,8 +54,9 @@ WET_DARK = 0.62                    # base colour multiplier at the waterline
 # soft but clearly there (owner: overcast is not low contrast), with the sky occlusion.
 SUN_PITCH = float(os.environ.get("PHONE_SUN_PITCH", "-42"))
 SUN_YAW = float(os.environ.get("PHONE_SUN_YAW", "15"))
-SUN_SHADE = float(os.environ.get("PHONE_SUN_SHADE", "0.58"))
-SUN_SPREAD_DEG = 3.5               # overcast: a soft penumbra (5 rays)
+SUN_SHADE = float(os.environ.get("PHONE_SUN_SHADE", "0.7"))
+WATER_SUN_SHADE = 0.5               # river surface multiplier in full shade (no own texture to keep)
+SUN_SPREAD_DEG = 5.0               # overcast: a soft penumbra (5 rays)
 
 
 def tile(mode, i, j):
@@ -155,6 +158,17 @@ def main():
     # horizon closes completely; real crowns let the side light in underneath. Floor and ease.
     ao = AO_MIN + (1.0 - AO_MIN) * np.power(np.clip(vis, 0.0, 1.0), AO_GAMMA)
     ao = np.clip(1.0 - AO_STRENGTH * (1.0 - ao), 0.0, 1.0)
+    # Soft edges: the height field cuts the crowns off sharp at their outline, and the overcast
+    # sky's shade under a tree fades over a metre or more (critic, s10: forest floor read as holes).
+    ao = cv2.GaussianBlur(ao.astype(np.float32), (0, 0), 6.0)
+    # Contact darkening around every standing thing (house, fence, crown, bridge, wreck): the
+    # horizon search above darkens mostly the footprint itself, which a roof or crown hides, and
+    # left the yards round the houses bare (critic, s7/s10). A blurred footprint, ~1.5 m reach.
+    occ = ((h_all - h_land) > 60.0).astype(np.float32)
+    ring = cv2.GaussianBlur(occ, (0, 0), CONTACT_SIGMA_PX)
+    # Outside the footprints only: under a crown the floor already has its AO_MIN.
+    outside = 1.0 - cv2.GaussianBlur(occ, (0, 0), 4.0)
+    ao = ao * (1.0 - CONTACT_AO * np.clip(ring * 1.6, 0.0, 1.0) * outside)
     Image.fromarray((ao * 255 + 0.5).astype(np.uint8)).save(os.path.join(D, "ao_preview.png"))
     print("ao mean %.3f p5 %.3f" % (ao.mean(), np.percentile(ao, 5)), flush=True)
 
@@ -162,7 +176,6 @@ def main():
     depth = np.where(np.isnan(wz), 0.0, wz - h_land).astype(np.float32)
     dimg = np.clip(depth / DEPTH_RANGE_CM, 0, 1)
     d2 = cv2.resize(dimg, (2048, 2048), interpolation=cv2.INTER_AREA)
-    Image.fromarray((d2 * 255 + 0.5).astype(np.uint8)).save(os.path.join(D, "T_PhoneRiverDepth.png"))
 
     # Wet band: ground just above the waterline darkens (soaked soil), most at the water.
     above = np.where(np.isnan(wz), 1e4, h_land - wz)
@@ -173,9 +186,16 @@ def main():
     hl2 = cv2.resize(h_land, (2048, 2048), interpolation=cv2.INTER_AREA)
     ho2 = h_all.reshape(2048, n // 2048, 2048, n // 2048).max(axis=(1, 3))
     lit = sun_shadow(hl2, ho2, SIZE / 2048)
-    lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 3.0)
+    lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 5.0)
     Image.fromarray((lit * 255 + 0.5).astype(np.uint8)).save(os.path.join(D, "sun_preview.png"))
     print("sun lit mean %.3f, shaded share %.3f" % (lit.mean(), (lit < 0.5).mean()), flush=True)
+    # River depth map: R depth, G the shade the water itself takes (the river is its own surface
+    # over the bake, so the bridges, banks and crowns shade it only through this channel): the
+    # weak sun's shadow and the sky occlusion, the contact ring round piers and abutments included.
+    ao2 = cv2.resize(ao.astype(np.float32), (2048, 2048), interpolation=cv2.INTER_AREA)
+    wshade = (1.0 - (1.0 - WATER_SUN_SHADE) * (1.0 - lit)) * ao2
+    rgb = np.dstack([d2, np.clip(wshade, 0, 1), np.zeros_like(d2)])
+    Image.fromarray((rgb * 255 + 0.5).astype(np.uint8), "RGB").save(os.path.join(D, "T_PhoneRiverDepth.png"))
 
     c = np.asarray(Image.open(os.path.join(D, "T_PhoneGround_C.png")).convert("RGB"))
     big = c.shape[0]

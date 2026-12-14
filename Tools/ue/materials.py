@@ -154,6 +154,11 @@ class Graph:
         self.link(a, e, "")
         return e
 
+    def node_abs(self, a, x=-400):
+        e = self.node(unreal.MaterialExpressionAbs, x)
+        self.link(a, e, "")
+        return e
+
     def mask(self, a, r=False, g=False, b=False, alpha=False, x=-400, src_output=""):
         e = self.node(unreal.MaterialExpressionComponentMask, x, r=r, g=g, b=b, a=alpha)
         self.link(a, e, "", src_output)
@@ -801,14 +806,13 @@ def build_foliage_card():
     # crowns and reed tufts lean and return gently, each instance in its own phase; trunks stay.
     vcw = g.node(unreal.MaterialExpressionVertexColor, -1400)
     crown_w = g.sat(g.mul(g.sub(g.mask(vcw, r=True), 0.55), 1.0 / 0.45))
-    dw = g.node(unreal.MaterialExpressionDotProduct, -1000)
-    g.link(uv1, dw, "A")
-    g.link(uv1, dw, "B")
-    # 4096, not 1e8: mobile pixel shaders run in half precision, where 1e8 is +inf and 0 x inf
-    # turned every trunk (UV2 == 0) into a card on the phone: bright camera-facing normal, no
-    # BarkDark, autumn tint, so all trunks read white. The smallest card corner offset is
-    # ~0.03 tile (dot ~1e-3), which 4096 still saturates.
-    card_w = g.sat(g.mul(dw, 4096.0))
+    # Card test |u| + |v| > 0, scaled by 2e4. Not dot(UV2, UV2) x 1e8: mobile pixel shaders run in
+    # half precision, where 1e8 is +inf (0 x inf made every trunk a card: white trunks on the
+    # phone) and the fixed cards' UV2 = (1e-4, 0) squares to 1e-8, which flushes to 0 (the bare
+    # bushes and reeds turned into bark: black). 1e-4 x 2e4 = 2 stays inside half range.
+    def card_mask():
+        return g.sat(g.mul(g.add(g.node_abs(g.mask(uv1, r=True)), g.node_abs(g.mask(uv1, g=True))), 20000.0))
+    card_w = card_mask()
     rnd = g.node(unreal.MaterialExpressionPerInstanceRandom, -1400)
     tm = g.node(unreal.MaterialExpressionTime, -1400)
     sine = g.node(unreal.MaterialExpressionSine, -1000, period=1.0)
@@ -820,10 +824,7 @@ def build_foliage_card():
     # Shading: tufts darker low in the crown (vertex colour R 0.55 bottom .. 1 top), bark darker.
     vc = g.node(unreal.MaterialExpressionVertexColor, -1400)
     crown = g.sat(g.mul(g.sub(g.mask(vc, r=True), 0.55), 1.0 / 0.45))
-    d = g.node(unreal.MaterialExpressionDotProduct, -1000)
-    g.link(uv1, d, "A")
-    g.link(uv1, d, "B")
-    is_card = g.sat(g.mul(d, 4096.0))
+    is_card = card_mask()
     occ = g.lerp(g.scalar("BarkDark", 0.45, "Foliage"), g.lerp(0.85, 1.0, crown), is_card)
     rgb = g.mask(tex, r=True, g=True, b=True)
     # Per-instance crown tone like Godot's instance data: part of the broadleaf crowns warm rust,
@@ -850,10 +851,10 @@ def build_foliage_card():
     # against the ground. Baked per-tree shading instead: the crown darkens toward its inside and
     # bottom (vertex colour R), bark sits in its crown's shade; the same term goes to AO, which on
     # mobile scales the sky light, the key light of the overcast River.
-    tree_ao = g.lerp(g.scalar("PhoneBarkShade", 0.35, "Foliage"),
-                     g.lerp(g.scalar("PhoneCrownInner", 0.35, "Foliage"), 1.0, crown), is_card)
-    phone_base = g.mul(base, g.lerp(g.scalar("PhoneBarkAlbedo", 0.45, "Foliage"),
-                                    g.lerp(g.scalar("PhoneCrownInnerAlbedo", 0.45, "Foliage"), g.scalar("PhoneCrownAlbedo", 0.75, "Foliage"), crown), is_card))
+    tree_ao = g.lerp(g.scalar("PhoneBarkShade", 0.6, "Foliage"),
+                     g.lerp(g.scalar("PhoneCrownInner", 0.5, "Foliage"), 1.0, crown), is_card)
+    phone_base = g.mul(base, g.lerp(g.scalar("PhoneBarkAlbedo", 0.75, "Foliage"),
+                                    g.lerp(g.scalar("PhoneCrownInnerAlbedo", 0.6, "Foliage"), g.scalar("PhoneCrownAlbedo", 0.95, "Foliage"), crown), is_card))
     sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(base, sw, "Default")
     g.link(phone_base, sw, "ES3_1")

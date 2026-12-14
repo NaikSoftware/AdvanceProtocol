@@ -41,7 +41,7 @@
   "pole",
   "wreck"
  ],
- "mode": "apply",
+ "mode": "build",
  "slots": [
   {
    "actor": "house_0000_house_h5",

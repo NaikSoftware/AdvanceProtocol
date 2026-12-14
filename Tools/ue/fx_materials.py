@@ -179,7 +179,7 @@ def _unlit(name):
                        "used_with_niagara_sprites": True, "two_sided": True})
 
 
-def _depth_fade(g, opacity, fade_cm, x=-600):
+def _depth_fade(g, opacity, fade_cm, x=-600, phone_opacity=None):
     """DepthFade for the desktop only. On the phone (mobile renderer, ES3.1 feature level) the
     translucent pass reads no scene depth here, so DepthFade returned 0 and every flame and smoke
     sprite was fully transparent (only the fire's light showed): the ES3_1 pin takes the plain
@@ -189,7 +189,7 @@ def _depth_fade(g, opacity, fade_cm, x=-600):
     g.link(opacity, df, ["InOpacity", "Opacity"])
     sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, x + 200)
     g.link(df, sw, "Default")
-    g.link(opacity, sw, "ES3_1")
+    g.link(phone_opacity if phone_opacity is not None else opacity, sw, "ES3_1")
     return sw
 
 
@@ -234,10 +234,17 @@ def build_smoke(g_cls, tex):
         "Tex": g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tex),
     }, desc="SmokeColumn")
     dark = g.lerp(1.0, 0.75, far)
-    g.out(_display(g, g.mul(g.mul(g.mask(e, r=True, g=True, b=True), dark), g.scalar("Emissive", 1.0, "Smoke"))),
-          "MP_EMISSIVE_COLOR")
+    col = g.mul(g.mul(g.mask(e, r=True, g=True, b=True), dark), g.scalar("Emissive", 1.0, "Smoke"))
+    # Phone (ES3_1): with no soft depth fade and no TAA the column read as an opaque black pillar
+    # hiding the wreck at zoom 12-20 (critic). Lighter grey and thinner there.
+    csw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -300)
+    g.link(col, csw, "Default")
+    g.link(g.mul(col, g.scalar("PhoneSmokeLight", 1.6, "Smoke")), csw, "ES3_1")
+    g.out(_display(g, csw), "MP_EMISSIVE_COLOR")
     # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
-    g.out(_depth_fade(g, g.mask(e, alpha=True), 120.0, x=-400), "MP_OPACITY")
+    a = g.mask(e, alpha=True)
+    g.out(_depth_fade(g, a, 120.0, x=-400, phone_opacity=g.mul(a, g.scalar("PhoneSmokeOpacity", 0.55, "Smoke"))),
+          "MP_OPACITY")
     _compile(mat)
     return mat
 

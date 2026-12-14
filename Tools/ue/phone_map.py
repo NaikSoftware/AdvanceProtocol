@@ -49,18 +49,22 @@ def phone_swaps(sub):
             if a.get_class().get_name() == "DecalActor":
                 log("removed decal %s (baked into the ground)" % a.get_actor_label())
                 sub.destroy_actor(a)
-    # The water body's single-layer-water material draws nothing on mobile: replace the body and
-    # its zone by one opaque ribbon mesh.
-    for a in actors:
-        if a.get_class().get_name() in ("WaterBodyRiver", "WaterZone"):
-            log("removed %s" % a.get_actor_label())
-            sub.destroy_actor(a)
-    river = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
-    river.set_actor_label("PhoneRiver")
-    rc_ = river.get_editor_property("static_mesh_component")
-    rc_.set_static_mesh(res["river"])
-    rc_.set_material(0, res["water_mat"])
-    rc_.set_editor_property("cast_shadow", False)
+    # The water body's single-layer-water material drew nothing under mobile forward shading:
+    # replace the body and its zone by one opaque ribbon mesh. PHONE_WATER=native keeps the real
+    # WaterBodyRiver (needs mobile deferred, Config/Android/AndroidEngine.ini).
+    if os.environ.get("PHONE_WATER", "ribbon") == "native":
+        log("water: native WaterBodyRiver kept")
+    else:
+        for a in actors:
+            if a.get_class().get_name() in ("WaterBodyRiver", "WaterZone"):
+                log("removed %s" % a.get_actor_label())
+                sub.destroy_actor(a)
+        river = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        river.set_actor_label("PhoneRiver")
+        rc_ = river.get_editor_property("static_mesh_component")
+        rc_.set_static_mesh(res["river"])
+        rc_.set_material(0, res["water_mat"])
+        rc_.set_editor_property("cast_shadow", False)
     sky = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(10000, 10000, 0), unreal.Rotator(0, 0, 0))
     sky.set_actor_label("PhoneSkyDome")
     sc = sky.get_editor_property("static_mesh_component")
@@ -85,9 +89,8 @@ def phone_swaps(sub):
             na.get_editor_property("niagara_component").set_editor_property("auto_activate", True)
             log("wreck fire: fresh NiagaraActor %s with %s" % (na.get_name(), na.get_editor_property("niagara_component").get_asset()))
     # Rain: the Niagara rain simulated on the phone but drew nothing, at any streak width or
-    # brightness (NS_RainPhone, fx_niagara.py). The phone falls back to SM_PhoneRain, one mesh of
-    # falling streak cards over the board (phone_assets.build_rain_mesh); PHONE_RAIN=niagara keeps
-    # NS_RainPhone instead.
+    # brightness (NS_RainPhone, fx_niagara.py). The phone draws SM_PhoneRain instead, the Godot
+    # River rain ported (phone_assets.build_rain_mesh); PHONE_RAIN=niagara keeps NS_RainPhone.
     actors = sub.get_all_level_actors()
     if os.environ.get("PHONE_RAIN", "mesh") == "niagara":
         rain_phone = unreal.load_asset("/Game/FX/NS_RainPhone")
@@ -187,10 +190,11 @@ def phone_lighting(sub):
                          "override_ambient_occlusion_radius": True,
                          "ambient_occlusion_radius": float(os.environ.get("PHONE_SSAO_RADIUS", "300")),
                          # The phone frames measured p50 ~90 (luma) against ~62 for the desktop
-                         # and Godot River: one exposure step down for everything, emissive water,
-                         # sky and rain included.
-                         "override_auto_exposure_bias": True,
-                         "auto_exposure_bias": float(os.environ.get("PHONE_EXPOSURE_BIAS", "-0.9"))}.items():
+                         # and Godot River: about one exposure step down for everything, emissive
+                         # water, sky and rain included (-0.9 measured p50 ~48: too dark). Relative to River's own bias, which
+                         # carries the manual exposure (replacing it blacked the frame out).
+                         "auto_exposure_bias": st.get_editor_property("auto_exposure_bias")
+                                               + float(os.environ.get("PHONE_EXPOSURE_DELTA", "-0.45"))}.items():
                 st.set_editor_property(k, v)
             a.set_editor_property("settings", st)
         elif cls == "SkyLight":

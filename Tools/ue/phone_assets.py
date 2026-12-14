@@ -169,7 +169,7 @@ def build_ground():
         # CA: base colour, sky occlusion in alpha (phone_ground_ao.py).
         import_png(src["CA"], "T_PhoneGround_C", True, "TC_DEFAULT")
         import_png(src["N"], "T_PhoneGround_N", False, "TC_NORMALMAP")
-        import_png(src["D"], "T_PhoneRiverDepth", False, "TC_GRAYSCALE")
+        import_png(src["D"], "T_PhoneRiverDepth", False, "TC_DEFAULT")   # R depth, G water shade
     mat = new_material("M_PhoneLandscape")
     mat.set_editor_property("tangent_space_normal", False)    # the bake holds world normals
     wp = node(mat, unreal.MaterialExpressionWorldPosition, -1400, 0)
@@ -310,8 +310,10 @@ def build_water_material():
     t = node(g, unreal.MaterialExpressionTime, -1400, 120)
     na = tex_object(g, "/Game/FX/Textures/T_water_normal_a", 300)
     nb = tex_object(g, "/Game/FX/Textures/T_water_normal_b", 450)
-    s = node(g, unreal.MaterialExpressionScalarParameter, -1200, 600, parameter_name="RippleStrength", default_value=0.22)
-    rain = node(g, unreal.MaterialExpressionScalarParameter, -1200, 700, parameter_name="RainRings", default_value=0.9)
+    # Ripples, rings, glint and Fresnel cut back after the critic (s7): 7x the desktop ripple
+    # contrast read as foil. Deep colour from the desktop water (river_water.py).
+    s = node(g, unreal.MaterialExpressionScalarParameter, -1200, 600, parameter_name="RippleStrength", default_value=0.06)
+    rain = node(g, unreal.MaterialExpressionScalarParameter, -1200, 700, parameter_name="RainRings", default_value=0.35)
     n = custom(g, RIPPLE_HLSL, [("UV", tc), ("T", t), ("NA", na), ("NB", nb), ("S", s), ("Rain", rain)], x=-900, desc="Ripples")
     # The ribbon is flat: its world normal is the tangent one turned about Z, and the sky
     # gradient and Fresnel do not care about that turn. (A Tangent->World Transform node here gave
@@ -325,7 +327,7 @@ def build_water_material():
     buv = node(g, unreal.MaterialExpressionComponentMask, -1250, -400, r=True, g=True)
     link(uv3, buv)
     dtex = node(g, unreal.MaterialExpressionTextureSample, -1000, -500, texture=uu.load(DIR + "/T_PhoneRiverDepth"),
-                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     link(buv, dtex, "UVs")
     gtex = node(g, unreal.MaterialExpressionTextureSample, -1000, -300, texture=uu.load(DIR + "/T_PhoneGround_C"),
                 sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
@@ -342,21 +344,30 @@ def build_water_material():
         return node(g, unreal.MaterialExpressionScalarParameter, -900, y, parameter_name=name, default_value=v)
     body = custom(g, WATER_BODY_HLSL, [
         ("D", (dtex, "R")), ("G", gcol), ("N", n),
-        ("Deep", vp("DeepColor", (0.020, 0.024, 0.018), -900)),
+        ("Deep", vp("DeepColor", (0.052, 0.055, 0.045), -900)),
         ("Bank", vp("BankColor", (0.060, 0.050, 0.030), -800)),
         ("FoamCol", vp("FoamColor", (0.20, 0.19, 0.16), -700)),
         ("Foam", sp("Foam", 0.55, -650))], x=-400, y=-500, desc="WaterBody")
     cam = node(g, unreal.MaterialExpressionCameraVectorWS, -700, 400)
     refl = custom(g, WATER_REFL_HLSL, [
         ("D", (dtex, "R")), ("G", gcol), ("TW", tw), ("V", cam),
-        ("SkyHorizon", vp("SkyHorizon", (0.30, 0.31, 0.31), 500)),
-        ("SkyZenith", vp("SkyZenith", (0.52, 0.55, 0.58), 600)),
-        ("FresnelBoost", sp("FresnelBoost", 2.2, 700)),
+        # Olive-grey like the desktop river (critic: "grey hammered metal"), not the blue sky.
+        ("SkyHorizon", vp("SkyHorizon", (0.29, 0.29, 0.25), 500)),
+        ("SkyZenith", vp("SkyZenith", (0.44, 0.45, 0.41), 600)),
+        ("FresnelBoost", sp("FresnelBoost", 1.4, 700)),
         ("FresnelBase", sp("FresnelBase", 0.10, 750)),
-        ("Glint", sp("Glint", 0.25, 800)),
+        ("Glint", sp("Glint", 0.06, 800)),
         ("Exposure", sp("ReflExposure", exp_inv, 850))], x=-400, y=300, desc="SkyReflection")
-    MEL.connect_material_property(body, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(refl, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # Baked shade on the water (bridges, banks, crowns; T_PhoneRiverDepth G): both the body and the
+    # sky it reflects, since under a deck the water mirrors the deck's dark underside.
+    ws = custom(g, "return lerp(1.0, S, K);", [("S", (dtex, "G")), ("K", sp("WaterShade", 1.0, 900))],
+                otype="CMOT_FLOAT1", x=-200, y=0, desc="WaterShade")
+    body_s = node(g, unreal.MaterialExpressionMultiply, -100, -500)
+    link(body, body_s, "A"); link(ws, body_s, "B")
+    refl_s = node(g, unreal.MaterialExpressionMultiply, -100, 300)
+    link(refl, refl_s, "A"); link(ws, refl_s, "B")
+    MEL.connect_material_property(body_s, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(refl_s, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.connect_material_property(n, "", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(sp("Roughness", 0.35, -100), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(sp("Specular", 0.25, 0), "", unreal.MaterialProperty.MP_SPECULAR)
@@ -444,59 +455,162 @@ def build_river_mesh():
 
 # --------------------------------------------------------------------------- rain
 
-# Rain as one static mesh of falling streak cards over the board. NS_RainPhone (Niagara, CPU
-# sprites) simulated its 5.8k particles on the phone (fx.Niagara.DumpComponents) but drew nothing
-# at any width or brightness, while the wreck's Niagara fire did draw. A mesh draws everywhere:
-# each card is a vertical quad turned to the fixed camera yaw, and the material drops it through
-# RAIN_H with world position offset, each card at its own phase (UV1), so the whole volume falls
-# for one draw call. Sized from real rain on a phone frame: ~2.4 m streaks, ~18 cm wide (2 px).
-RAIN_CARDS = int(os.environ.get("PHONE_RAIN_CARDS", "12000"))
-RAIN_H = 2500.0                     # cm of fall, above the ground
-RAIN_BOX = (-800.0, 21200.0, -800.0, 18000.0)   # x0, x1, y0, y1: the board plus a margin
-RAIN_W, RAIN_LEN = 18.0, 240.0
-RAIN_SPEED = 950.0                  # cm/s, fx_niagara's rain
+# The Godot River rain, ported (AdvanceProtocol game/battle/look/weather_rig.gd and
+# shaders/rain.gdshader; the owner's pick over every Niagara and card attempt). NS_RainPhone
+# simulated its particles on the phone but drew nothing.
+#
+# One static mesh of RAIN_GRID drop quads. All four corners of a quad sit within 3 cm of the
+# drop's grid index x 10 cm, and the material moves them with world position offset: the grid
+# stands over world cells of RAIN_CELL tiles around the camera's focus, at a power-of-two stride
+# for the zoom, and each world cell owns one drop whose place in each RAIN_CYCLE depends only on
+# the cell and the cycle, so panning keeps every drop where it is in the world. Cells are ranked,
+# and only the lowest `keep` draw, so the screen density stays the same at every zoom. The streak
+# is the drop's path over RAIN_EXPOSURE s, RAIN_QUAD_PX wide on screen. Godot constants, in
+# tiles (8 m): RAIN_BOX (2, 0.85, 2) zooms, RAIN_FAR 1.0242, RAIN_FALL 5.6 x (zoom/6)^1.28,
+# RAIN_EXPOSURE 0.033 s, RAIN_CYCLE 0.25 s, RAIN_LIFE 0.2 s, RAIN_LAYERS 8, River rain_amount 6272
+# (28 x 8 x 28), wind 0.25 along the frame's right axis (here the smoke's wind direction),
+# quad_px 3, tint (0.66, 0.69, 0.72, 0.08).
+# Beyond Godot: each drop has its own length (x0.75-1.35) and brightness (x0.6-1.5).
+RAIN_GRID = (28, 8, 28)
+RAIN_GROUND_Z = 0.0
+RAIN_DEBUG = float(os.environ.get("PHONE_RAIN_DEBUG", "0"))   # 1: every drop drawn, opaque-ish
 
-RAIN_HLSL = r"""
-float f = frac(T * Speed / H + P.x);
-return float3(Wind.x * f, Wind.y * f, -f * H);
+RAIN_FUNCS = r"""
+struct FRain {
+    static float H2(float2 p) {
+        float3 p3 = frac(float3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return frac((p3.x + p3.y) * p3.z);
+    }
+    static float H3(float3 p3) {
+        p3 = frac(p3 * 0.1031);
+        p3 += dot(p3, p3.zyx + 31.32);
+        return frac((p3.x + p3.y) * p3.z);
+    }
+    static float Rank(float3 wc) {
+        float lvl = 0.0;
+        for (int i = 1; i <= 5; i++) {
+            float m = exp2((float)i);
+            if (abs(wc.x - m * floor(wc.x / m)) > 0.5 || abs(wc.y - m * floor(wc.y / m)) > 0.5
+                    || abs(wc.z - m * floor(wc.z / m)) > 0.5) break;
+            lvl = (float)i;
+        }
+        float u = H3(wc);
+        if (lvl >= 5.0) return u * pow(8.0, -5.0);
+        return pow(8.0, -(lvl + 1.0)) * (1.0 + 7.0 * u);
+    }
+};
+"""
+
+RAIN_BODY = r"""
+const float TILE = 800.0;
+const float3 GRID = float3(28.0, 8.0, 28.0);
+const float3 BOX = float3(2.0, 0.85, 2.0);
+const float3 CELL = BOX * 6.0 / GRID;
+float3 F = ResolvedView.ViewForward;
+float tanY = 1.0 / ResolvedView.ViewToClip[1][1];
+float tF = (Cam.z - G) / max(-F.z, 0.05);
+float zoom = max(2.0 * tF * tanY / TILE, 1.0);
+// Godot space, tiles: x = UE x, y = height over the ground, z = UE y.
+float2 fo = (Cam.xy + F.xy * tF) / TILE;
+float3 lo = float3(fo.x - 1.0242 * zoom, 0.0, fo.y - 1.0242 * zoom);
+float3 bs = BOX * zoom;
+float stride = 1.0;
+for (int i = 0; i < 5; i++) {
+    if ((GRID.x - 1.0) * CELL.x * stride < bs.x || (GRID.z - 1.0) * CELL.z * stride < bs.z
+            || GRID.y * CELL.y * stride < bs.y) stride *= 2.0;
+}
+float3 org = float3(floor(lo.x / (CELL.x * stride)) * stride, 0.0, floor(lo.z / (CELL.z * stride)) * stride);
+float mg = (GRID.x - 1.0) / GRID.x;
+float keep = mg * mg * mg / 8.0 * pow(6.0 / zoom, 3.0);
+float3 gi = float3(round(WP.x / 10.0), round(WP.z / 10.0), round(WP.y / 10.0));
+// The quad corner from the vertex's offset off its drop's grid point (+-3 cm in x and z): the
+// mesh's UVs came out zero from StaticMeshDescription.set_vertex_instance_uv.
+float2 UV = saturate(float2(WP.x - gi.x * 10.0, WP.z - gi.y * 10.0) / 6.0 + 0.5);
+float3 wc = org + gi * stride;
+float3 hide = Cam - F * 50.0;   // behind the camera: the quad collapses and draws nothing
+float3 outp = hide;
+float vis = 0.0;
+if (Dbg > 0.5 || FRain::Rank(wc) < keep) {
+    float fall = 5.6 * pow(zoom / 6.0, 1.28);
+    float3 vel = float3(Wind.x * 0.25 * fall, -fall, Wind.y * 0.25 * fall);
+    float ph = T / 0.25 + FRain::H2(wc.xz * 0.731 + wc.y * 17.13);
+    float k = floor(ph);
+    float age = frac(ph) * 0.25;
+    float3 r = float3(FRain::H2(wc.xz * 1.31 + wc.y * 7.7 + k),
+                      FRain::H2(wc.zx * 1.73 + wc.y * 3.1 + k * 1.7),
+                      FRain::H2(wc.xy * 1.51 + wc.z * 5.3 + k * 2.3));
+    float var1 = FRain::H2(wc.xz * 2.17 + wc.y * 1.9 + k * 0.37);
+    float3 hg = (wc + r) * CELL + vel * age;
+    float3 tg = hg - vel * 0.033 * lerp(0.75, 1.35, var1);
+    float3 head = float3(hg.x * TILE, hg.z * TILE, hg.y * TILE + G);
+    float3 tail = float3(tg.x * TILE, tg.z * TILE, tg.y * TILE + G);
+    float dist = length(Cam - head) / TILE;
+    vis = (age < 0.2 ? sin(3.14159 * age / 0.2) : 0.0) * smoothstep(1.5, 4.0, dist)
+          * lerp(0.6, 1.5, frac(var1 * 7.31));
+    vis = max(vis, Dbg);
+    if (vis > 0.0) {
+        float3 p = lerp(tail, head, UV.y);
+        float depth = max(dot(p - Cam, F), 1.0);
+        float pix = 2.0 * depth * tanY / max(ResolvedView.ViewSizeAndInvSize.y, 1.0);
+        float3 side = normalize(cross(head - tail, p - Cam));
+        outp = p + side * (UV.x - 0.5) * Px * pix;
+    } else {
+        vis = 0.0;
+    }
+}
 """
 
 
-def build_rain_material():
-    mat = new_material("M_PhoneRain")
+def build_rain_material(name="M_PhoneRain"):
+    mat = new_material(name)
     uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
                        "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True},
                  None, "M_PhoneRain")
     import fx_materials
-    uv0 = node(mat, unreal.MaterialExpressionTextureCoordinate, -900, 0, coordinate_index=0)
-    uv1 = node(mat, unreal.MaterialExpressionTextureCoordinate, -900, 200, coordinate_index=1)
-    tm = node(mat, unreal.MaterialExpressionTime, -900, 300)
-    wpo = custom(mat, RAIN_HLSL,
-                 [("T", tm), ("P", uv1),
-                  ("Speed", node(mat, unreal.MaterialExpressionScalarParameter, -900, 400, parameter_name="Speed", default_value=RAIN_SPEED)),
-                  ("H", node(mat, unreal.MaterialExpressionScalarParameter, -900, 500, parameter_name="Height", default_value=RAIN_H)),
-                  ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -900, 600, parameter_name="Wind",
-                                default_value=unreal.LinearColor(-260.0, 260.0, 0.0, 0.0)))],
-                 x=-300, y=400, desc="RainFall")
+    # Absolute positions through a component mask, which demotes the large-world-coordinate
+    # values to plain float (as prop_detail.py does); linked straight into the Custom node they
+    # arrived in another space and every drop landed off screen.
+    def demote(e, y):
+        m = node(mat, unreal.MaterialExpressionComponentMask, -1000, y, r=True, g=True, b=True)
+        link(e, m)
+        return m
+    wp = demote(node(mat, unreal.MaterialExpressionWorldPosition, -1200, 100), 100)
+    cam = demote(node(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 200), 200)
+    tm = node(mat, unreal.MaterialExpressionTime, -1200, 300)
+    px = node(mat, unreal.MaterialExpressionScalarParameter, -1200, 500, parameter_name="QuadPx", default_value=3.0)
+    gz = node(mat, unreal.MaterialExpressionScalarParameter, -1200, 600, parameter_name="GroundZ", default_value=RAIN_GROUND_Z)
+    wind = node(mat, unreal.MaterialExpressionVectorParameter, -1200, 700, parameter_name="WindDir",
+                default_value=unreal.LinearColor(0.7071, -0.7071, 0.0, 0.0))
+    dbg = node(mat, unreal.MaterialExpressionScalarParameter, -1200, 800, parameter_name="DebugAllDrops", default_value=RAIN_DEBUG)
+    ins = [("WP", wp), ("Cam", cam), ("T", tm), ("Px", px), ("G", gz), ("Wind", wind), ("Dbg", dbg)]
+    wpo = custom(mat, RAIN_FUNCS.replace("struct FRain", "struct FRainA").replace("FRain::", "FRainA::")
+                 + RAIN_BODY.replace("FRain::", "FRainA::") + "return outp - WP;", ins, x=-500, y=300, desc="RainDrop")
     MEL.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-    op = custom(mat, "float a = 1.0 - abs(UV.x * 2.0 - 1.0);\n"
-                     "float b = saturate(UV.y * (1.0 - UV.y) * 4.0);\n"
-                     "return a * b * A;",
-                [("UV", uv0), ("A", node(mat, unreal.MaterialExpressionScalarParameter, -900, 800, parameter_name="Alpha", default_value=0.32))],
-                otype="CMOT_FLOAT1", x=-300, y=0, desc="StreakShape")
+    # The quad corner and the drop's visibility, to the pixel shader in one interpolator.
+    visn = custom(mat, RAIN_FUNCS.replace("struct FRain", "struct FRainB").replace("FRain::", "FRainB::")
+                  + RAIN_BODY.replace("FRain::", "FRainB::") + "return float3(UV, vis);", ins,
+                  x=-500, y=600, desc="RainVis")
+    interp = node(mat, unreal.MaterialExpressionVertexInterpolator, -300, 600)
+    link(visn, interp, "VS")
+    op = custom(mat, "float across = 1.0 - smoothstep(0.0, 1.25, abs(V.x - 0.5) * Px);\n"
+                     "return A * across * sin(3.14159 * saturate(V.y)) * saturate(V.z);",
+                [("Px", px), ("V", interp),
+                 ("A", node(mat, unreal.MaterialExpressionScalarParameter, -900, 900, parameter_name="Alpha", default_value=0.6 if RAIN_DEBUG else 0.08))],
+                otype="CMOT_FLOAT1", x=-100, y=0, desc="StreakShape")
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    em = custom(mat, "return float3(0.80, 0.84, 0.88) * B * E;",
-                [("B", node(mat, unreal.MaterialExpressionScalarParameter, -900, 900, parameter_name="Brightness", default_value=0.9)),
-                 ("E", node(mat, unreal.MaterialExpressionScalarParameter, -900, 1000, parameter_name="RainExposure",
-                            default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-300, y=200, desc="RainColour")
+    # Godot's tint (0.66, 0.69, 0.72) is sRGB on an unshaded surface: linear x the scene's exposure.
+    em = custom(mat, "return float3(0.393, 0.434, 0.477) * B * E * max(V.z, 1.0);",
+                [("B", node(mat, unreal.MaterialExpressionScalarParameter, -900, 1000, parameter_name="Brightness", default_value=1.0)),
+                 ("V", interp),
+                 ("E", node(mat, unreal.MaterialExpressionScalarParameter, -900, 1100, parameter_name="RainExposure",
+                            default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-100, y=200, desc="RainColour")
     MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)
     return mat
 
 
 def build_rain_mesh(mat):
-    import random
-    rnd = random.Random(7)
     path = DIR + "/SM_PhoneRain"
     sm = uu.load(path)
     if sm is None:
@@ -504,38 +618,36 @@ def build_rain_mesh(mat):
         sm = uu.asset_tools().create_asset("SM_PhoneRain", DIR, unreal.StaticMesh, None)
     smd = unreal.StaticMesh.create_static_mesh_description(sm)
     pg = smd.create_polygon_group()
-    yaw = math.radians(-135.0)                   # the camera's yaw: cards face it
-    wx, wy = -math.sin(yaw) * RAIN_W * 0.5, math.cos(yaw) * RAIN_W * 0.5
-    x0, x1, y0, y1 = RAIN_BOX
-    for _ in range(RAIN_CARDS):
-        cx, cy = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
-        z0 = RAIN_H + rnd.uniform(0.0, 300.0)
-        ln = RAIN_LEN * rnd.uniform(0.7, 1.2)
-        ph = rnd.random()
-        corners = ((cx - wx, cy - wy, z0, 0.0, 1.0), (cx + wx, cy + wy, z0, 1.0, 1.0),
-                   (cx + wx, cy + wy, z0 + ln, 1.0, 0.0), (cx - wx, cy - wy, z0 + ln, 0.0, 0.0))
-        vs = []
-        for (x, y, z, u, v) in corners:
-            vt = smd.create_vertex()
-            smd.set_vertex_position(vt, unreal.Vector(x, y, z))
-            vs.append((vt, u, v))
-        for tri in ((0, 1, 2), (0, 2, 3)):
-            vis = []
-            for q in tri:
-                vi = smd.create_vertex_instance(vs[q][0])
-                smd.set_vertex_instance_uv(vi, unreal.Vector2D(vs[q][1], vs[q][2]), 0)
-                smd.set_vertex_instance_uv(vi, unreal.Vector2D(ph, 0.0), 1)
-                vis.append(vi)
-            smd.create_triangle(pg, vis)
+    gx, gy, gz = RAIN_GRID
+    n = 0
+    for ix in range(gx):
+        for iy in range(gy):          # layer (height)
+            for iz in range(gz):
+                cx, cy, cz = ix * 10.0, iz * 10.0, iy * 10.0
+                vs = []
+                for (u, v) in ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)):
+                    vt = smd.create_vertex()
+                    smd.set_vertex_position(vt, unreal.Vector(cx + (u - 0.5) * 6.0, cy, cz + (v - 0.5) * 6.0))
+                    vs.append((vt, u, v))
+                for tri in ((0, 1, 2), (0, 2, 3)):
+                    vis = []
+                    for q in tri:
+                        vi = smd.create_vertex_instance(vs[q][0])
+                        smd.set_vertex_instance_uv(vi, unreal.Vector2D(vs[q][1], vs[q][2]), 0)
+                        vis.append(vi)
+                    smd.create_triangle(pg, vis)
+                n += 1
     sm.build_from_static_mesh_descriptions([smd], False, True)
-    # The cards fall up to RAIN_H through world position offset: grow the bounds to match.
-    sm.set_editor_property("negative_bounds_extension", unreal.Vector(0.0, 0.0, RAIN_H + 400.0))
+    # The drops are moved anywhere over the board by world position offset: never cull the mesh.
+    big = unreal.Vector(40000.0, 40000.0, 20000.0)
+    sm.set_editor_property("positive_bounds_extension", big)
+    sm.set_editor_property("negative_bounds_extension", big)
     mats = sm.get_editor_property("static_materials")
     if mats:
         mats[0].set_editor_property("material_interface", mat)
         sm.set_editor_property("static_materials", mats)
     uu.save(sm)
-    log("SM_PhoneRain: %d cards" % RAIN_CARDS)
+    log("SM_PhoneRain: %d drops" % n)
     return sm
 
 
