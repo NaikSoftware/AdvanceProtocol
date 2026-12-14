@@ -77,10 +77,13 @@ const WOODS: Dictionary = {
 ## Пізня осінь, як у референсі: три чверті листяних — ще з листям (форми `*_R`), решта голі. Крони з листям —
 ## трьома тонами цілими деревами (множник кольору екземпляра, частки за хешем місця); хвоя — без них.
 const LATE_LEAFY: float = 0.75
+## `gain` — яскравість тону: помаранчеві крони темніші й рідші, як іржаві в референсі; світлі й часті лягали
+## лососевими плямами. Оливковий тон зеленіший: атлас листяних пізньої осені бурий, і з м'якшим оливковим крона
+## лишалась бурою — теплою була майже кожна листяна.
 const LATE_TINTS: Dictionary = {
-	"orange": {"share": 0.4, "rgb": Color(1.45, 0.95, 0.55)},
-	"ochre": {"share": 0.3, "rgb": Color(1.3, 1.12, 0.62)},
-	"olive": {"share": 0.3, "rgb": Color(0.86, 1.1, 0.78)},
+	"orange": {"share": 0.22, "rgb": Color(1.41, 0.96, 0.6), "gain": 0.8},
+	"ochre": {"share": 0.23, "rgb": Color(1.3, 1.12, 0.62), "gain": 1.0},
+	"olive": {"share": 0.55, "rgb": Color(0.7, 1.2, 0.75), "gain": 1.0},
 }
 ## Наскільки тони пізньої осені (LATE_TINTS) відходять від білого. Повні тони (1) робили верхні картки
 ## крон яскраво-помаранчевими наліпками.
@@ -104,8 +107,10 @@ const LATE_BARE_TONE: float = 0.78
 const LATE_BARE_CROWN := Color(1.4, 0.98, 0.7)
 ## Колоди на підлозі пізнього лісу темніші й бурі: сіра кора під похмурим небом світилась на темній підлозі світлими
 ## жердинами. Але й не темніша: на піднятій підлозі River (`occlusion` 0,9) колода в 0,22 лише в 1,4 раза світліша
-## за землю й під юнітом не читалась. Відтінок G не змінює: тон колоди — у G, як в інших рослин.
-const LATE_LOG_TONE: float = 0.265
+## за землю й під юнітом не читалась. Колода читається вдвічі світлішою за підлогу: тон лінійний, а яскравість кадру —
+## приблизно його корінь 2,2 степеня. Відтінок G не змінює: тон колоди — у G,
+## як в інших рослин.
+const LATE_LOG_TONE: float = 0.47
 const LATE_LOG_WARM := Color(1.35, 1.0, 0.7)
 ## Підріст по всій підлозі пізнього лісу (0,1–0,2 тайла заввишки): голі бурі кущі з рідкою
 ## молодою ялиною — земля під голими кронами не світить, а зеленого — лише хвоя.
@@ -634,7 +639,7 @@ func _emit(name: String, p: Vector2, s: float, w: float, r: float, rng: RandomNu
 			acc += float(LATE_TINTS[tint]["share"])
 			if u < acc or tint == LATE_TINTS.keys().back():
 				turn = tint
-				rgb *= Color.WHITE.lerp(LATE_TINTS[tint]["rgb"], LATE_TINT_MIX)
+				rgb *= late_tint(tint)
 				break
 	if _season == "early" and species in AUTUMN_SPECIES:
 		turn = _turn_of(species, p)
@@ -643,6 +648,13 @@ func _emit(name: String, p: Vector2, s: float, w: float, r: float, rng: RandomNu
 		elif turn == "green":
 			rgb *= TURN_GREEN
 	_out.append({"node": name, "xf": xf, "pos": p, "r": r, "rgb": rgb, "turn": turn, "ground": false, "tree": tree or fixed})
+
+
+## Множник тону крони пізньої осені `tint` (ключ LATE_TINTS).
+static func late_tint(tint: String) -> Color:
+	var t: Dictionary = LATE_TINTS[tint]
+	var c: Color = Color.WHITE.lerp(t["rgb"], LATE_TINT_MIX) * float(t["gain"])
+	return Color(c.r, c.g, c.b)
 
 
 func _turn_of(species: String, p: Vector2) -> String:

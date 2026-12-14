@@ -222,6 +222,29 @@ func test_late_leafy_tints() -> void:
 		assert_almost_eq(float(counts.get(tone, 0)) / total, float(ForestScatter.LATE_TINTS[tone]["share"]), 0.08, "частка тону %s" % tone)
 
 
+func test_late_orange_crowns_are_few_and_dark() -> void:
+	# Помаранчеві крони River — рідкі й темні, як іржаві в референсі UE: частка 0,4 і повний тон давали світлі
+	# лососеві плями вдвічі частіше (теплих пікселів 9 % проти 4,6 %, медіана яскравості 54 проти 46). Тон — множник
+	# тону дерева: розкид дерева (TREE_GAIN) знімається тим самим хешем позиції, лишається шум ±TONE_VAR.
+	var orange: Dictionary = ForestScatter.LATE_TINTS["orange"]
+	assert_lte(float(orange["share"]), 0.25, "помаранчевих — до чверті листяних")
+	var lib: Dictionary = LIB.duplicate()
+	lib["Birch_R"] = {"h": 1.15, "half": 0.15}
+	lib["Oak_R"] = {"h": 1.2, "half": 0.22}
+	var want: Color = ForestScatter.late_tint("orange")
+	assert_lte(0.2126 * want.r + 0.7152 * want.g + 0.0722 * want.b, 0.9, "помаранчевий тон темніший за білий на 10 % і більше")
+	var n: int = 0
+	for e: Dictionary in ForestScatter.plan(_cells(24, 20), func(_p: Vector2) -> String: return "mixed", {}, "late", 7, lib):
+		if e["turn"] != "orange":
+			continue
+		var p: Vector2 = e["pos"]
+		var h: float = fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+		var g: float = (e["rgb"] as Color).g / (1.0 + ForestScatter.TREE_GAIN * (2.0 * h - 1.0))
+		assert_almost_eq(g, want.g, ForestScatter.TONE_VAR * want.g + 1e-4, "тон помаранчевої крони, G")
+		n += 1
+	assert_gt(n, 20)
+
+
 func test_late_bare_trees_darker() -> void:
 	# Голі берези пізньої осені — у LATE_BARE_CROWN від свого тону: світло-сірі голі гілки читались ряботинням, а
 	# сірий множник на темній глибині крони давав на River z6 сіро-чорну, обвуглену крону замість темно-бурої.
