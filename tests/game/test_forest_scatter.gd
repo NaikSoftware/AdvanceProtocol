@@ -250,6 +250,13 @@ func test_late_floor_logs_darker() -> void:
 			var g: float = (e["rgb"] as Color).g / (1.0 + ForestScatter.TREE_GAIN * (2.0 * h - 1.0))
 			var want: float = ForestScatter.LATE_LOG_TONE if season == "late" else 1.0
 			assert_almost_eq(g, want, ForestScatter.TONE_VAR * want + 1e-4, "%s: тон колоди" % season)
+			# Кора бура, а не сіра: нейтрально-сіра колода на темній підлозі читалась жердиною. Пізньої осені R і B
+			# відходять від G рівно на LATE_LOG_WARM поверх теплоти дерева (TREE_WARM, той самий хеш).
+			var warm: float = ForestScatter.TREE_WARM * (2.0 * fposmod(h * 7.31, 1.0) - 1.0)
+			var lift := ForestScatter.LATE_LOG_WARM if season == "late" else Color.WHITE
+			var c: Color = e["rgb"]
+			assert_almost_eq(c.r / c.g, (1.0 + warm) * lift.r, 1e-5, "%s: колода, R" % season)
+			assert_almost_eq(c.b / c.g, (1.0 - warm) * lift.b, 1e-5, "%s: колода, B" % season)
 			n += 1
 		assert_gt(n, 10, "%s: колоди на підлозі є" % season)
 

@@ -99,9 +99,11 @@ const LATE_SPRUCE := Color(0.62, 0.68, 0.76)
 ## читались сірим ряботинням поверх темної підлоги, а в референсі голе гілля — тьмяно-буре. Темніші
 ## голі крони на River z6 читались цілими чорними плямами.
 const LATE_BARE_TONE: float = 0.78
-## Колоди на підлозі пізнього лісу темніші: сіра кора під похмурим небом світилась жердинами на темній підлозі
-## (River, на кадрі з юнітом ~74 рівні проти підлоги 20–30).
-const LATE_LOG_TONE: float = 0.4
+## Колоди на підлозі пізнього лісу темніші й бурі: сіра кора під похмурим небом світилась на темній підлозі світлими
+## жердинами. На кадрі River з юнітом колода — бура кора ~30 рівнів яскравості (з 255) на підлозі 20–30. Відтінок G не
+## змінює: тон колоди — у G, як в інших рослин.
+const LATE_LOG_TONE: float = 0.22
+const LATE_LOG_WARM := Color(1.35, 1.0, 0.7)
 ## Підріст по всій підлозі пізнього лісу (0,1–0,2 тайла заввишки): голі бурі кущі з рідкою
 ## молодою ялиною — земля під голими кронами не світить, а зеленого — лише хвоя.
 const LATE_FLOOR_DENSITY: float = 1.0
@@ -611,7 +613,7 @@ func _emit(name: String, p: Vector2, s: float, w: float, r: float, rng: RandomNu
 	if _season == "late" and (species in ["Shrub", "Hedge"] or (species in ["Birch", "Oak"] and not name.ends_with("_R"))):
 		rgb *= LATE_BARE_TONE
 	if _season == "late" and species == "Log":
-		rgb *= LATE_LOG_TONE
+		rgb = Color(rgb.r * LATE_LOG_WARM.r, rgb.g, rgb.b * LATE_LOG_WARM.b) * LATE_LOG_TONE
 	if species == "Shrub" and bd < 1.2:
 		rgb *= 0.7  # темний підлісок біля просіки: світлі кущі читались мазками фарби
 	if _season == "late" and species == "Spruce":
