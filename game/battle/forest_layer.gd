@@ -63,6 +63,10 @@ const TREES: PackedStringArray = ["Pine", "Spruce", "Birch", "Oak"]
 ## `*_R` — лише в бібліотеці пізньої осені: листяні, що ще тримають буре листя.
 const FORMS: PackedStringArray = ["Pine_A", "Pine_B", "Spruce_A", "Spruce_B", "Birch_A", "Birch_B", "Oak_A", "Oak_B", "Birch_R", "Oak_R"]
 const BROADLEAF: PackedStringArray = ["Birch", "Oak"]
+## Освітлений верх листяної крони (forest_crown.gdshader: cap_gain, cap_lo, cap_hi): верхні пучки світліші, і крона читається
+## куполом. Нормалі карток бібліотеки — лише ±Y, тож купол береться з відносної висоти пучка (`with_cap_height`), а не з
+## нормалі. Вікно — у частках власної висоти форми.
+const BROADLEAF_CAP := Vector3(0.25, 0.4, 1.0)
 ## Нижче цієї висоти (тайли) і глибше `UNDER_DEPTH` у лісі — підлісок під наметом.
 const UNDER_TOP: float = 0.45
 const UNDER_DEPTH: float = 0.7
@@ -374,6 +378,12 @@ func set_foliage_light(floor_k: float, wrap_k: float) -> void:
 func _wire_light(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("crown_floor", foliage_floor)
 	mat.set_shader_parameter("wrap", foliage_wrap)
+	# Освітлений верх листяної крони — на атласі листяних (кущі й живопліт у ньому теж куполи); хвоя лишається як була.
+	var atlas: Texture2D = mat.get_shader_parameter("albedo_tex")
+	var cap: Vector3 = BROADLEAF_CAP if atlas != null and atlas.resource_path.contains("broadleaf") else Vector3(0.0, 0.85, 1.0)
+	mat.set_shader_parameter("cap_gain", cap.x)
+	mat.set_shader_parameter("cap_lo", cap.y)
+	mat.set_shader_parameter("cap_hi", cap.z)
 
 
 ## Усе, що бере шейдер крони для міток цілей: точка ґрунту під пікселем, юніти між ним і міткою, самі мітки.
@@ -596,9 +606,9 @@ func _load_library() -> void:
 				depth.render_priority = PropLayer.FADE_DEPTH_PRIORITY
 				color.render_priority = PropLayer.FADE_DEPTH_PRIORITY + 1
 				for fm: ShaderMaterial in [color, depth]:
-					_wire_light(fm)
 					fm.set_shader_parameter("albedo_tex", src.albedo_texture)
 					fm.set_shader_parameter("alpha_cutoff", src.alpha_scissor_threshold)
+					_wire_light(fm)
 				_fade_mat[src.albedo_texture] = depth
 				_fade_color[src.albedo_texture] = color
 		root.free()
@@ -1050,7 +1060,7 @@ func _batch(label: String, entries: Array[Dictionary], nodes: Array[Node]) -> Ar
 		if not by_atlas.has(atlas):
 			by_atlas[atlas] = []
 		if not _arrays.has(e["mesh"]):
-			_arrays[e["mesh"]] = (e["mesh"] as Mesh).surface_get_arrays(0)
+			_arrays[e["mesh"]] = with_cap_height((e["mesh"] as Mesh).surface_get_arrays(0))
 		e["arrays"] = _arrays[e["mesh"]]
 		(by_atlas[atlas] as Array).append(e)
 	var out: Array[Dictionary] = []
@@ -1087,6 +1097,30 @@ func _batch(label: String, entries: Array[Dictionary], nodes: Array[Node]) -> Ar
 		nodes.append(n)
 		for e: Dictionary in by_atlas[atlas]:
 			out.append({"mmi": n, "batch": batch, "first": e["first"], "list": e["list"], "mesh": e["mesh"]})
+	return out
+
+
+## Масиви форми для злиття з відносною висотою пучка в COLOR.g вершин картки: місце пучка в кроні (COLOR.r, як у
+## forest_crown.gdshader), поділене на найвище в цій формі. Шапка крони (cap_lo–cap_hi) читає саме її: пучки дуба сягають
+## лише половини шкали, берези — 0,8, і спільне вікно світлило одні й обминало інші. На картці COLOR.rgb колір не множить,
+## тож канал вільний; кора (вершини без UV2) лишається як у бібліотеці.
+static func with_cap_height(a: Array) -> Array:
+	var col: PackedColorArray = a[Mesh.ARRAY_COLOR] if a[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+	if col.is_empty() or uv2.size() != col.size():
+		return a
+	var top: float = 0.0
+	for i in col.size():
+		if uv2[i] != Vector2.ZERO:
+			top = maxf(top, clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0))
+	if top <= 0.0:
+		return a
+	col = col.duplicate()
+	for i in col.size():
+		if uv2[i] != Vector2.ZERO:
+			col[i].g = clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0) / top
+	var out: Array = a.duplicate()
+	out[Mesh.ARRAY_COLOR] = col
 	return out
 
 
@@ -1353,7 +1387,7 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 	for it: Dictionary in items:
 		var mesh: Mesh = it["mesh"]
 		if not _arrays.has(mesh):
-			_arrays[mesh] = mesh.surface_get_arrays(0)
+			_arrays[mesh] = with_cap_height(mesh.surface_get_arrays(0))
 		var a: Array = _arrays[mesh]
 		var xf: Transform3D = it["xf"]
 		var s: float = xf.basis.x.length()

@@ -47,6 +47,10 @@ uniform float lobe_depth = 0.25;
 uniform float crown_floor = 0.12;
 uniform float crown_lo = 0.15;
 uniform float cap_gain = 0.0;
+// Шапка — від cap_lo до cap_hi відносної висоти пучка (COLOR.g картки: місце в кроні, поділене на найвище в цій формі,
+// ForestLayer.with_cap_height), тож верх кожної форми світлішає однаково, хоч пучки дуба й берези лежать на різній висоті.
+uniform float cap_lo = 0.85;
+uniform float cap_hi = 1.0;
 uniform float sky_floor = 0.9;
 uniform float sky_top = 1.4;
 // Найменше затінення пучка: глибока тінь крони (crown_floor) разом із низом пучка й неба давала цілі крони
@@ -226,7 +230,7 @@ void vertex() {
 	// глибина пучка мала (lobe_depth), і перехід лишається плавним.
 	float crown = clamp((COLOR.r - 0.55) / 0.45, 0.0, 1.0);
 	float lobe = clamp(0.5 + 0.5 * UV2.y / max(card_half * 0.7071, 1e-4), 0.0, 1.0);
-	float occ_c = mix(crown_floor, 1.0, smoothstep(crown_lo, 1.0, crown)) * (1.0 + cap_gain * smoothstep(0.85, 1.0, crown));
+	float occ_c = mix(crown_floor, 1.0, smoothstep(crown_lo, 1.0, crown)) * (1.0 + cap_gain * smoothstep(cap_lo, cap_hi, COLOR.g));
 	float sky = clamp(dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.5 + 0.5, 0.0, 1.0);
 	shade = is_card > 0.5 ? max(mix(1.0 - lobe_depth, 1.0, lobe) * occ_c * mix(sky_floor, sky_top, sky), shade_min) : bark_dark;
 }

@@ -652,3 +652,56 @@ func test_foliage_light_reaches_every_crown_and_survives_a_rebuild() -> void:
 	for m: ShaderMaterial in mats:
 		assert_eq(m.get_shader_parameter("crown_floor"), 0.25, "%s: тінь крони" % m.resource_name)
 		assert_eq(m.get_shader_parameter("wrap"), 0.5, "%s: огортання світлом" % m.resource_name)
+
+
+## Листяна крона читається куполом: верхні пучки світліші (cap_gain від cap_lo до cap_hi місця пучка в кроні) на кожному
+## матеріалі атласу листяних — злитих сітках і розчиненні; хвоя без шапки (її пучки сягають верху крони й так).
+func test_broadleaf_crowns_have_a_lit_top() -> void:
+	var f := _ring_layer(&"late")
+	f.set_reveal_cells([Vector2i(5, 3), Vector2i(4, 4)] as Array[Vector2i])
+	var broad: int = 0
+	var conifer: int = 0
+	var mats: Array = f._fade_mat.values() + f._fade_color.values()
+	for n: Node in f.get_children():
+		if n is GeometryInstance3D and (n as GeometryInstance3D).material_override is ShaderMaterial:
+			mats.append((n as GeometryInstance3D).material_override)
+	for m: ShaderMaterial in mats:
+		var atlas: Texture2D = m.get_shader_parameter("albedo_tex")
+		if atlas == null:
+			continue
+		if atlas.resource_path.contains("broadleaf"):
+			broad += 1
+			assert_eq(m.get_shader_parameter("cap_gain"), ForestLayer.BROADLEAF_CAP.x, "листяна: шапка")
+			assert_eq(m.get_shader_parameter("cap_lo"), ForestLayer.BROADLEAF_CAP.y)
+			assert_eq(m.get_shader_parameter("cap_hi"), ForestLayer.BROADLEAF_CAP.z)
+		else:
+			conifer += 1
+			assert_eq(m.get_shader_parameter("cap_gain"), 0.0, "хвоя без шапки")
+	assert_gt(broad, 2, "передумова: матеріали листяних")
+	assert_gt(conifer, 2, "передумова: матеріали хвої")
+
+
+
+## Шапка листяної крони йде за власною висотою форми: у COLOR.g вершин картки — місце пучка в кроні (COLOR.r), поділене
+## на найвище в цій формі. Без цього вікно шапки, спільне для атласу, світлило верх берези на ~45 %, а дуба (пучки до 0,5
+## крони) — ледве на 12 %. Кора (вершини без UV2) не змінюється.
+func test_crown_cap_height_is_relative_to_each_form() -> void:
+	var f := _ring_layer(&"late")
+	for name: String in ["Oak_A", "Birch_A", "Shrub_Hazel"]:
+		var src: Array = (f._mesh[name] as Mesh).surface_get_arrays(0)
+		var got: Array = ForestLayer.with_cap_height(src)
+		var col: PackedColorArray = src[Mesh.ARRAY_COLOR]
+		var uv2: PackedVector2Array = src[Mesh.ARRAY_TEX_UV2]
+		var top: float = 0.0
+		for i in col.size():
+			if uv2[i] != Vector2.ZERO:
+				top = maxf(top, clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0))
+		assert_gt(top, 0.0, "передумова: %s має картки" % name)
+		var out: PackedColorArray = got[Mesh.ARRAY_COLOR]
+		for i in col.size():
+			var want: Color = col[i]
+			if uv2[i] != Vector2.ZERO:
+				want.g = clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0) / top
+			assert_eq(out[i], want, "%s: вершина %d" % [name, i])
+	var shader: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	assert_true(shader.contains("smoothstep(cap_lo, cap_hi, COLOR.g)"), "шапка читає відносну висоту")
