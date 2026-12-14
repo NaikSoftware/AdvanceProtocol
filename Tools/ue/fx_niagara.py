@@ -30,7 +30,7 @@ CURL_FORCE = "/Niagara/Modules/Update/Forces/V2/CurlNoiseForce.CurlNoiseForce"
 DRAG = "/Niagara/Modules/Update/Forces/Drag.Drag"
 SPAWN_BURST = "/Niagara/Modules/Emitter/SpawnBurst_Instantaneous.SpawnBurst_Instantaneous"
 SOLVER = "/Niagara/Modules/Solvers/SolveForcesAndVelocity.SolveForcesAndVelocity"
-LEVEL_ACTORS = {"NS_WreckFire": ("Wreck_Fire",), "NS_WreckFirePhone": (), "NS_Rain": ("River_Rain", "Rain")}
+LEVEL_ACTORS = {"NS_WreckFire": ("Wreck_Fire",), "NS_Rain": ("River_Rain", "Rain")}
 FORCE_MODULES = ("LinearForce", "CurlNoiseForce", "Drag")
 WIND_CM_S = (240.0, -240.0)     # 3.4 m/s toward the north-east: reads as a sideways lean from the yaw-45 camera
 T = {
@@ -59,6 +59,8 @@ class System:
     def __init__(self, name):
         self.name = name
         self.path = "/Game/FX/%s.%s" % (name, name)
+        if "_v" in name and "True" in py("import unreal\nstr(unreal.EditorAssetLibrary.does_asset_exist('/Game/FX/%s'))" % name):
+            raise RuntimeError("%s exists: a versioned system is never deleted (it may be referenced)" % name)
         py("import unreal\nunreal.EditorAssetLibrary.delete_asset('/Game/FX/%s') if "
            "unreal.EditorAssetLibrary.does_asset_exist('/Game/FX/%s') else None\n'ok'" % (name, name))
         tool(NS + "CreateNiagaraSystem", {"assetName": name, "assetPath": "/Game/FX",
@@ -289,7 +291,7 @@ FIRE_LIGHT_RADIUS = 550.0
 FLAME_VZ = 1.0       # sign picks which end of the card is up
 
 
-def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, light_k=1.0):
+def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, light_k=1.0, phone=False):
     """Burning wreck: a port of the Godot wreck fire the owner approved (wreck_layer.gd, fire.gdshader,
     the column shader), construction and numbers, driven by particle age only (no material time, so
     the sim-time MP4 shows true motion).
@@ -314,7 +316,9 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
     centre = tuple(roots[0][i] * 0.65 + roots[1][i] * 0.35 for i in range(3))
     age = "Particles.Age"
 
-    for j, (root, sd, (_, scale)) in enumerate(zip(roots, FLAME_SEEDS, FLAMES)):
+    if phone:
+        _phone_flames(s, roots, flame)
+    for j, (root, sd, (_, scale)) in enumerate(zip(roots, FLAME_SEEDS, FLAMES) if not phone else ()):
         f = s.emitter("Flame%d" % j)
         tool(NS + "RemoveModule", {"moduleRef": s._ref(f, "EmitterUpdateScript", "SpawnRate")})
         mod = s.add_module(f, "EmitterUpdateScript", SPAWN_BURST)
@@ -343,14 +347,19 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
 
     # -- smoke column: the puffs leave the flame tips evenly, 30 per 9 s, as the Godot slots k/30.
     m = s.emitter("Smoke")
-    s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=PUFFS / PLUME_LIFE)
-    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=PLUME_LIFE - 0.02, Lifetime_Max=PLUME_LIFE + 0.02)
+    # Phone (critic s47: puffs came off detached, 20-40 px of clear air over the flames, some with
+    # straight card edges): a denser, shorter-lived stream from the hull itself, 5 s, 0.7 x the
+    # width growing x3 over its life, 25 m high, the atlas from a fuller frame.
+    life, puffs, col_h = (5.0, 40, 2500.0) if phone else (PLUME_LIFE, PUFFS, COLUMN_HEIGHT)
+    base_w, top_w = (COLUMN_BASE_W * 0.7, COLUMN_BASE_W * 0.7 * 3.0) if phone else (COLUMN_BASE_W, COLUMN_TOP_W)
+    s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=puffs / life)
+    s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=life - 0.02, Lifetime_Max=life + 0.02)
     t = "Particles.NormalizedAge"
     birth = "(1.0f - %s)" % _ss(0.0, 0.08, t)
-    h = "(pow(%s, 0.7f) * %.1ff)" % (t, COLUMN_HEIGHT)
-    w = "(lerp(%.1ff, %.1ff, sqrt(%s)) * (1.0f + 0.6f * %s))" % (COLUMN_BASE_W, COLUMN_TOP_W, t, birth)
+    h = "(pow(%s, 0.7f) * %.1ff)" % (t, col_h)
+    w = "(lerp(%.1ff, %.1ff, sqrt(%s)) * (1.0f + 0.6f * %s))" % (base_w, top_w, t, birth)
     wan = "(%s * 0.3f * %s)" % (w, t)
-    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE * flame)
+    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE * flame * (0.4 if phone else 1.0))
     pos = ("Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)"
            " + float3(%.4ff * %s + sin(%s * 37.0f + %s * 0.35f) * %s, %.4ff * %s + cos(%s * 23.0f + %s * 0.27f) * %s, %s)"
            % (origin + (lean[0], h, SD, age, wan, lean[1], h, SD, age, wan, h)))
@@ -363,7 +372,7 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
         "SpriteRotation": "(%s * 6.2832f + floor((%s - 0.5f) * 40.0f + 0.5f) * 0.01f * %s) * 57.2958f" % (SD, SD, age),
         # R seed, G puff age (the UV wobble's clock), B atlas frame (from frame 2: frames 0-1 are
         # nearly empty and left a gap between the flames and the column), A opacity.
-        "Color": "float4(%s, %s, max(%s * 63.0f, 2.0f), %s)" % (SD, age, t, alpha),
+        "Color": "float4(%s, %s, max(%s * 63.0f, %.1ff), %s)" % (SD, age, t, 14.0 if phone else 2.0, alpha),
     }
     s.set_params(m, "ParticleSpawnScript", smoke)
     s.set_params(m, "ParticleUpdateScript", smoke)
@@ -417,6 +426,46 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
     s.finish()
 
 
+# Phone flames (critic s47: two static teardrop "candles" pulsing at ~0.3 s, where the desktop
+# shows an irregular cluster of licks round the turret). Each site spawns short-lived Flame02
+# cards continuously, each from a random frame, at its own size and lean, with a fade in and
+# out: the cluster changes shape all the time and no card outlives one flipbook loop, so the
+# ensemble does not beat (Memroot: lives shorter than a loop). Sites: the two roots, plus two
+# beside the hatch flame, across the turret ring.
+PHONE_FLAME_SITES = ((0, (0.0, 0.0), 1.0, 4.0), (0, (-55.0, 35.0), 0.75, 3.0),
+                     (0, (50.0, -30.0), 0.7, 3.0), (1, (0.0, 0.0), 0.9, 3.0))
+
+
+def _phone_flames(s, roots, flame):
+    nage = "Particles.NormalizedAge"
+    sd1 = _frac("Particles.Lifetime * 53.17f")
+    sd2 = _frac("Particles.Lifetime * 91.37f")
+    sd3 = _frac("Particles.Lifetime * 27.71f")
+    for j, (ri, (ox, oy), k, rate) in enumerate(PHONE_FLAME_SITES):
+        root = roots[ri]
+        scale = FLAMES[ri][1]
+        f = s.emitter("FlameP%d" % j)
+        s.floats(f, "EmitterUpdateScript", "SpawnRate", SpawnRate=rate)
+        # 0.8-1.3 s: 24-39 frames of the 64-frame loop at 30 fps, never a whole loop
+        s.floats(f, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=0.8, Lifetime_Max=1.3)
+        qw = "(%.3ff * (0.7f + 0.6f * %s) * (0.95f + 0.1f * sin(Particles.Age * 7.0f + %s * 6.28f)))" % (
+            FLAME_W * scale * flame * k / FIRE_FILL, sd2, sd1)
+        frame = "(%s * 64.0f)" % _frac("Particles.Age * %.4ff + %s" % (FLIPBOOK_FPS / 64.0, sd1))
+        # the CPU VM has no smoothstep(): _ss writes it out
+        fade = "(%s * (1.0f - %s))" % (_ss(0.0, 0.15, nage), _ss(0.6, 1.0, nage))
+        pos = ("Engine.Owner.Position + float3(%.1ff + (%s - 0.5f) * 30.0f, %.1ff + (%s - 0.5f) * 30.0f, %.1ff)"
+               % (root[0] + ox, sd3, root[1] + oy, sd2, root[2]))
+        size = "float2(%s, %s * %.1ff)" % (qw, qw, FIRE_CELL_ASPECT)
+        color = "float4(%s, %s * %.1ff, 0.0f, %s)" % (frame, qw, FIRE_CELL_ASPECT, fade)
+        # The lean: velocity only orients the velocity-aligned card, +-20 deg off the vertical.
+        vel = "float3((%s - 0.5f) * 0.7f, (%s - 0.5f) * 0.7f, 1.0f) * %.1ff" % (sd2, sd3, FLAME_VZ)
+        s.set_params(f, "ParticleSpawnScript", {"Position": pos, "SpriteSize": size, "Color": color, "Velocity": vel})
+        s.set_params(f, "ParticleUpdateScript", {"Position": pos, "SpriteSize": size, "Color": color, "Velocity": vel})
+        s.renderer(f, Material={"refPath": "/Game/FX/M_WreckFire.M_WreckFire"}, Alignment="VelocityAligned",
+                   FacingMode="FaceCameraPosition", PivotInUVSpace={"x": 0.5, "y": FIRE_BASE_V},
+                   bCastShadows=False, SortOrderHint=1)
+
+
 def build_rain_phone():
     # The desktop streak (colour 0.8 x Brightness 90 under the 1/217 manual exposure) comes out
     # ~0.33 grey: Lumen's dim overcast ground sits below it. The phone's sunlit ground is about as
@@ -438,4 +487,12 @@ if __name__ == "__main__":
         # and the hull wanted a warm flickering light about a tile across. Niagara lights cast no
         # shadow; phone_map.py links this copy on River_Phone only. At the desktop intensity the
         # phone showed no warm cast at all on the hull or the ground (s41).
-        build_wreck("NS_WreckFirePhone", flame=0.5, light_radius=1.0 * TILE, light_k=4.0)
+        # Round 7: rebuilt at 0.7 x from the desktop structure, a flame cluster and a continuous
+        # stream (phone=True); the light 0.7 tile, it washed the grass brown-orange wider than the
+        # desktop at 1 tile x4.
+        # Each build goes to a new NS_WreckFirePhone_v<N>: deleting the referenced system hung the
+        # editor on a hidden dialog (round 7). phone_map.py takes the highest version.
+        n = 1
+        while py("import unreal\nstr(unreal.EditorAssetLibrary.does_asset_exist('/Game/FX/NS_WreckFirePhone_v%d'))" % n).strip().strip("'") == "True":
+            n += 1
+        build_wreck("NS_WreckFirePhone_v%d" % n, flame=0.7, light_radius=0.7 * TILE, light_k=3.0, phone=True)
