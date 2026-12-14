@@ -32,6 +32,11 @@ var _view: String = ""
 func _ready() -> void:
 	OS.low_processor_usage_mode = false
 	var root: Window = get_tree().root
+	# Масштаб 3D для варіанта «50 %»: --scale=0.5 в ue_args.txt; без нього — типові налаштування гри.
+	var args: String = _args_text()
+	var at: int = args.find("--scale=")
+	if at >= 0:
+		root.scaling_3d_scale = args.substr(at + 8).get_slice(" ", 0).get_slice("\n", 0).to_float()
 	_cams += "settings: renderer %s scaling_3d_scale %.2f scaling_3d_mode %d msaa_3d %d screen_space_aa %d use_taa %s fxaa-n/a vsync %d refresh %.1f Engine.max_fps %d window %s viewport_tex %s os %s model %s\n" % [
 			RenderingServer.get_current_rendering_method(), root.scaling_3d_scale, root.scaling_3d_mode, root.msaa_3d,
 			root.screen_space_aa, str(root.use_taa), DisplayServer.window_get_vsync_mode(), DisplayServer.screen_get_refresh_rate(),
@@ -65,9 +70,15 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _sweep_arg() -> bool:
+func _args_text() -> String:
 	var path: String = SAVE_DIR + "/ue_args.txt"
-	return OS.get_name() == "Android" and FileAccess.file_exists(path) and FileAccess.get_file_as_string(path).contains("--sweep")
+	if OS.get_name() != "Android" or not FileAccess.file_exists(path):
+		return ""
+	return FileAccess.get_file_as_string(path)
+
+
+func _sweep_arg() -> bool:
+	return _args_text().contains("--sweep")
 
 
 ## Для відеозапису екрана: дотиковий пан зуму 12 по всій дошці (кутами й центром), камера веде палець до точки.
