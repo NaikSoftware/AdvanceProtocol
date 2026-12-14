@@ -165,7 +165,7 @@ void fragment() {
 	// що в кроні лісу (near_bias → far_bias від bias_lo до bias_hi): дерево лугу чи двору здаля інакше
 	// рябіло різкішим листям, ніж ліс поруч. Сніп очерету — без зміщення: його стебла на піксель-два, і різкіший
 	// mip робить із них мерехтливі сходинки.
-	float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor));
+	float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor) * is_card);
 	vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));
 	// Сніп — від mip 1,5: волоть і вістря стебел тонші за тексель уже на найближчому зумі, і з
 	// повним порогом верх снопа зрізається рівною лінією.

@@ -625,8 +625,17 @@ func test_meadow_trees_shade_like_the_forest() -> void:
 	for u: String in ["near_bias", "far_bias", "bias_lo", "bias_hi"]:
 		var line: String = crown.substr(crown.find("uniform float %s = " % u)).get_slice("\n", 0)
 		assert_true(veg.contains(line), "рослина: %s" % line)
-	assert_true(veg.contains("float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor));"), "рампа — для дерев")
-	assert_lt(veg.find("float lod ="), veg.find("vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));"), "рівень mip — до вибірки")
+	# Рампа — лише для карток дерев: кора й стовбур (не картки) лишаються на near_bias, як у бібліотеці.
+	var ramp: String = "float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor) * is_card);"
+	assert_true(veg.contains(ramp), "рампа — для карток дерев")
+	# find() дає −1, коли рядка нема, а −1 менше за будь-яку позицію: без цієї перевірки порядок «проходив» би і
+	# тоді, коли рядок зник чи змінився.
+	var at_lod: int = veg.find("float lod =")
+	var at_bias: int = veg.find(ramp)
+	var at_tex: int = veg.find("vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));")
+	assert_true(at_lod >= 0 and at_bias >= 0 and at_tex >= 0, "рядки lod, bias і вибірки на місці")
+	assert_lt(at_lod, at_bias, "рівень mip — до рампи")
+	assert_lt(at_bias, at_tex, "рампа — до вибірки")
 	assert_true(veg.contains("NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));"), "картка — нормаль угору")
 	assert_true(veg.contains("mix(mix(coarse_near, 0.15, no_floor), 0.85,"), "дерево зблизька — більше ширшого mip")
 	assert_true(veg.contains("uniform float coarse_near = 0.35;"))
