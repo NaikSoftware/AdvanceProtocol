@@ -133,6 +133,7 @@ def sun_shadow(h_ground, h_occ, px_cm):
 # rippled mirror smears it, so the reach is stretched.
 REFL_STRETCH = 2.5
 REFL_MAX_CM = 900.0
+BANK_BAND = 0.4                    # B at the waterline; x PhoneBankReflection 0.45 -> -8..10 L
 
 
 def bank_reflection(hl2, ho2, wz_full, n):
@@ -152,6 +153,10 @@ def bank_reflection(hl2, ho2, wz_full, n):
         src = np.roll(np.roll(rel, -k, axis=0), k, axis=1)
         t = k * step
         out = np.maximum(out, np.clip((src * REFL_STRETCH - t) / 150.0, 0.0, 1.0) * (1.0 - t / REFL_MAX_CM) ** 0.5)
+    # Plus a darker band along every bank, 2 m wide, the shore's own mirror at any angle: the
+    # stretched occluder term alone did not show at z6 (critic s45: L70 against 72 off the bank).
+    dist = cv2.distanceTransform(water.astype(np.uint8), cv2.DIST_L2, 5) * px
+    out = np.maximum(out, BANK_BAND * np.clip(1.0 - dist / 200.0, 0.0, 1.0))
     out = cv2.GaussianBlur(out * water, (0, 0), 1.5)
     print("bank reflection: water share %.3f, mean on water %.3f" % (water.mean(), out[water].mean()), flush=True)
     return np.clip(out, 0.0, 1.0)

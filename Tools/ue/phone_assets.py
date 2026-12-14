@@ -229,7 +229,7 @@ def build_ground():
     link(kw, spl, "Alpha")
     MEL.connect_material_property(spl, "", unreal.MaterialProperty.MP_SPECULAR)
     abl = node(mat, unreal.MaterialExpressionLinearInterpolate, -250, 600, const_a=1.0)
-    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 600, parameter_name="WetAlbedo", default_value=0.8), abl, "B")
+    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 600, parameter_name="WetAlbedo", default_value=1.0), abl, "B")
     link(kw, abl, "Alpha")
     bc = node(mat, unreal.MaterialExpressionMultiply, -100, -300)
     link(out["C"], bc, "A", "RGB")
@@ -244,7 +244,16 @@ def build_ground():
         ("Exposure", node(mat, unreal.MaterialExpressionScalarParameter, -900, 800, parameter_name="ExposureInv",
                           default_value=fx_materials.SCENE_EXPOSURE_INV))],
         x=-300, y=600, desc="PuddleRain")
-    MEL.connect_material_property(pr, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # Wet asphalt mirrors the overcast sky: the specular cut to 0.21 for the speckle (critic s30)
+    # took that with it and the road went near black (s45: z6 L32 against the desktop's 46, z20
+    # 26 against 61). The sheen comes back as a flat sky-grey lift on the wet mask, which carries
+    # no normal noise and so no speckle.
+    sheen = custom(mat, "return P + float3(0.105, 0.135, 0.150) * E * S * K;", [
+        ("P", pr), ("K", kw),
+        ("S", node(mat, unreal.MaterialExpressionScalarParameter, -450, 900, parameter_name="WetSkySheen", default_value=0.14)),
+        ("E", node(mat, unreal.MaterialExpressionScalarParameter, -450, 950, parameter_name="SheenExposureInv",
+                   default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-150, y=700, desc="WetSkySheen")
+    MEL.connect_material_property(sheen, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)
     log("M_PhoneLandscape built")
     return mat
@@ -522,6 +531,8 @@ RAIN_SNAP = (20.0, 200.0)           # drop centres on a 20 cm grid in x/y and 20
 RAIN_SIDE = (0.7071, -0.7071)       # the camera's right at yaw -135: quads are built facing it
 RAIN_DEBUG = float(os.environ.get("PHONE_RAIN_DEBUG", "0"))   # 1: every drop drawn, still
 
+RAIN_HALF_W = 3.0                       # the drop quad's half width in the mesh (cm), for the soft edge
+
 RAIN_BODY = r"""
 const float TILE = 800.0;
 struct Hs { float h(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); } };
@@ -577,6 +588,10 @@ if (Dbg > 0.5) {
     // world-space motion blur of 33 ms (Godot rain v3): the streak's length and its speed stay in
     // the same ratio at every zoom
     float3 tail = head - vel * 0.033 * lerp(0.8, 1.2, h2);
+    // Near the camera a 33 ms streak ran past 40 device px and read as a stick (critic s45):
+    // clamped to 26 render px (~40 device px) on screen.
+    float lpx = length(head - tail) / max(dot(head - Cam, Fwd) * 2.0 * Tan.y / 720.0, 0.01);
+    tail = head + (tail - head) * min(1.0, 26.0 / max(lpx, 0.01));
     if (age < 0.2 && dot(head - Cam, Fwd) > 100.0) {
         vis = 1.0;
         float3 p = lerp(tail, head, cr.y);
@@ -593,7 +608,7 @@ if (Dbg > 0.5) {
 
 
 def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSLUCENT, dbg=None, probe=False,
-                        depth_test=None, rank_lo=0.0, tint=(0.45, 0.47, 0.50), alpha=0.09):
+                        depth_test=None, rank_lo=0.0, tint=(0.45, 0.47, 0.50), alpha=0.14):
     """Translucent, the Godot look (alpha ~0.08, 1 px soft, 20-30 px strokes), in a fresh asset each
     build. The old M_PhoneRain, reused and only cleared of its expressions, drew nothing translucent
     on the phone (s27/s28), nor did a fresh one with the depth test on (s33); with the depth test
@@ -610,7 +625,8 @@ def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSL
         unreal.EditorAssetLibrary.delete_asset(DIR + "/" + name)
     mat = new_material(name)
     props = {"blend_mode": blend, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True,
-             "write_only_alpha": False, "enable_mobile_separate_translucency": False}
+             "write_only_alpha": False, "enable_mobile_separate_translucency": False,
+             "float_precision_mode": unreal.MaterialFloatPrecisionMode.MFPM_FULL}
     if probe or not depth_test:
         props["disable_depth_test"] = True
     uu.set_props(mat, props, None, name)
@@ -626,9 +642,10 @@ def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSL
     link(camw, cam)
     tm = node(mat, unreal.MaterialExpressionTime, -1200, 300, ignore_pause=True)
     sp = lambda n, v, y: node(mat, unreal.MaterialExpressionScalarParameter, -1200, y, parameter_name=n, default_value=v)
-    px = sp("QuadPx", 1.0 if blend == unreal.BlendMode.BLEND_OPAQUE else 2.0, 500)
+    # 3 render px with the opacity tent below: ~1.5 px of visible stroke with soft edges
+    px = sp("QuadPx", 1.0 if blend == unreal.BlendMode.BLEND_OPAQUE else 3.0, 500)
     ins = [("WP", wp), ("Cam", cam), ("T", tm), ("Px", px), ("G", sp("GroundZ", 0.0, 600)),
-           ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.12, 680)), ("RankLo", sp("RankLo", rank_lo, 690)),
+           ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.10, 680)), ("RankLo", sp("RankLo", rank_lo, 690)),
            ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -1200, 700, parameter_name="WindDir",
                          default_value=unreal.LinearColor(0.7071, -0.7071, 0.0, 0.0))),
            ("Dbg", sp("DebugAllDrops", dbg, 800))]
@@ -636,9 +653,20 @@ def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSL
     MEL.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     # A flat opacity: a streak shaped from the quad's UVs (s34) drew next to nothing on the phone,
     # where the flat-opacity probe of s32 drew; why is not known. A quad 1-1.5 px wide rasterises
-    # as a broken, dotted line (s36 opacity ladder: even opacity 1 read faint), so the stroke is
-    # 2 render px wide at a low opacity; the flash rides on the geometry (hidden drops collapse).
+    # as a broken, dotted line (s36 opacity ladder: even opacity 1 read faint), and a flat 2 px
+    # one has hard edges that break into "stitches" (critic s45). So the quad is wider and the
+    # opacity falls off across it: a tent on the distance from the centreline, taken from the
+    # position before the offset (the actor stands at the origin, so world = local), which the
+    # pixel shader gets in full precision (half floats lose the 20 cm cell at 20000 cm).
     op = sp("Alpha", alpha, 900)
+    if os.environ.get("PHONE_RAIN_FLAT") != "1" and blend != unreal.BlendMode.BLEND_OPAQUE:
+        wp0 = node(mat, unreal.MaterialExpressionWorldPosition, -900, 900,
+                   world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+        op = custom(mat, (
+            "float2 c = round(P.xy / 20.0) * 20.0;\n"
+            "float u = dot(P.xy - c, float2(0.7071, -0.7071)) / %.1f;\n"
+            "return A * saturate(1.0 - abs(u));") % RAIN_HALF_W,
+            [("P", wp0), ("A", op)], x=-300, y=900, desc="RainSoftEdge", otype="CMOT_FLOAT1")
     if probe:
         op = node(mat, unreal.MaterialExpressionConstant, -100, 0, r=1.0)
     if blend != unreal.BlendMode.BLEND_OPAQUE:
@@ -690,7 +718,7 @@ def build_rain_mesh(mat):
     rnd = random.Random(7)
     x0, x1, y0, y1 = RAIN_BOX
     sx, sz = RAIN_SNAP
-    hw, hl = 3.0, 75.0                  # half width along RAIN_SIDE, half length in z
+    hw, hl = RAIN_HALF_W, 75.0          # half width along RAIN_SIDE, half length in z
     nx, ny = RAIN_SIDE[1], -RAIN_SIDE[0]   # horizontal normal, to the camera side
     used = set()
     lines = ["# SM_PhoneRain drop quads, UE cm, z up (phone_assets.build_rain_mesh)",

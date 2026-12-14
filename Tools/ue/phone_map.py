@@ -335,6 +335,15 @@ def main():
     phone_swaps(sub)
     if os.environ.get("PHONE_CAMS") == "1":
         import phone_flyover
+        if os.environ.get("PHONE_CAMS_WRECK") == "1":
+            # One hold on the burning wreck at zoom ~8 for the fire's real-speed clip: the rig at
+            # zoom 8 (camera 52.9 m over the ground, pitch -40.4, yaw -135), aimed at the fire.
+            fire_a = next(a for a in sub.get_all_level_actors() if a.get_actor_label() == "Wreck_Fire")
+            t = fire_a.get_actor_location()
+            h, pr = 5292.0, math.radians(40.4)
+            d = h / math.tan(pr) * 0.7071
+            cams = [{"name": "wreck_z8", "pos": [t.x + d, t.y + d, t.z + h], "rot": [-40.4, -135.0, 0.0]}]
+            log("wreck hold at %s" % cams[0]["pos"])
         phone_flyover.build_cams(actor, sub, cams)
     elif os.environ.get("PHONE_FLY", "1") == "1":
         import phone_flyover

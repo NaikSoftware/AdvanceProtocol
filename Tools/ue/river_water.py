@@ -171,7 +171,11 @@ def build(Graph, materials_mod, log):
     # PHONE_WATER_PROBE=1 paints that fogged base magenta, to see which pixels it covers.
     fog_alb = g.mul(g.const3((0.105, 0.135, 0.150) if os.environ.get("PHONE_WATER_PROBE") != "1" else (1.0, 0.0, 1.0)),
                     g.scalar("PhoneFogAlbedo", 1.95 / 2.3, "Phone"))
-    switch(base, g.lerp(g.mul(base, shade), fog_alb, fog), "MP_BASE_COLOR")
+    # The near water read 17 L under the desktop at z6 (critic s45: 72 against 89): the desktop's
+    # sky reflection, which mobile SLW lacks, comes back as a sky-grey share of the albedo, under
+    # the same baked shade and bank mirror as the body.
+    sheen = g.mul(g.const3((0.105, 0.135, 0.150)), g.scalar("PhoneSkySheen", 0.2, "Phone"))
+    switch(base, g.lerp(g.mul(g.add(base, sheen), shade), fog_alb, fog), "MP_BASE_COLOR")
     switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), fog), "MP_NORMAL")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")

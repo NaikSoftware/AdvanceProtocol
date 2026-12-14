@@ -759,6 +759,12 @@ def build_water_instance():
 
 FOLIAGE_DIR = MAT_DIR + "/Foliage"
 FOLIAGE_PREFIXES = ("forest_", "vegetation_")
+# Phone bare-card albedo per foliage slot (M_FoliageCard PhoneBareAlbedo, default 0.85): one value
+# could not serve both, the meadow and bank bushes read black (s45: L15-20 against the desktop's
+# 28-35) while the yard's bare fruit trees and the forest's bare birches read pale (s46: L44
+# against 29).
+PHONE_BARE_ALBEDO = {"meadow_veg_late": 1.0, "bank_veg_late": 1.0, "yard_veg_late": 0.55,
+                     "forest_broadleaf_late": 0.6}
 
 
 def build_foliage_card():
@@ -868,14 +874,17 @@ def build_foliage_card():
     # Bare twig cards (vertex alpha 0: leafless trees, bushes, reeds) read pale lilac-grey on the
     # phone (critic s12: reeds L71 against the desktop's 49, bare trees bright): darker, and darker
     # still low in the tuft, where the desktop's Lumen shades the inside of a bush.
+    # Since then the crown darkening and the rim darkening below stacked on them too, and the z6
+    # bushes went to black silhouettes (s42: L15-20 against the desktop's grey twigs at L45-55):
+    # bare cards take neither and their own albedo goes back up.
     bare = g.mul(is_card, g.sub(1.0, g.mask(vc, r=True, src_output="A")))
-    phone_base = g.mul(phone_base, g.lerp(1.0, g.mul(g.scalar("PhoneBareAlbedo", 0.5, "Foliage"),
-                                                     g.lerp(0.75, 1.0, crown)), bare))
+    leafy_base = phone_base
+    bare_base = g.mul(base, g.mul(g.scalar("PhoneBareAlbedo", 0.85, "Foliage"), g.lerp(0.8, 1.0, crown)))
     # The pale rim of the cards: the atlas colour beside the leaves is light, and at a distance the
     # mips blend it into the texels just over the clip, which read frosted over the haze and pale
     # and stair-stepped on the reeds (critic s30). Texels near the clip are darkened instead.
     edge = g.sat(g.mul(g.sub(g.mask(tex, r=True, src_output="A"), 0.33), 1.0 / 0.35))
-    phone_base = g.mul(phone_base, g.lerp(0.5, 1.0, edge))
+    phone_base = g.lerp(g.mul(leafy_base, g.lerp(0.5, 1.0, edge)), bare_base, bare)
     sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(base, sw, "Default")
     g.link(phone_base, sw, "ES3_1")
@@ -887,7 +896,14 @@ def build_foliage_card():
     g.link(tree_ao, sw_ao, "ES3_1")
     g.out(sw_ao, "MP_AMBIENT_OCCLUSION")
     g.out(g.scalar("Roughness", 0.85, "Foliage"), "MP_ROUGHNESS")
-    g.out(g.mask(tex, r=True, src_output="A"), "MP_OPACITY_MASK")
+    # Phone: the cards fade out of their clip in the edge fog. Fogged to the haze colour they still
+    # stood as blocky grey cut-outs against the real height fog behind them (critic s45, reeds on
+    # the far bank at z20): from fog 0.55 to 0.95 the mask drops below the clip.
+    a_card = g.mask(tex, r=True, src_output="A")
+    sw_m = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
+    g.link(a_card, sw_m, "Default")
+    g.link(g.mul(a_card, g.sat(g.mul(g.sub(0.95, g.last_edge_fog), 2.5))), sw_m, "ES3_1")
+    g.out(sw_m, "MP_OPACITY_MASK")
     # Card normal as in the Godot shader: facing the camera, rounded outward by the corner
     # direction (card_round 0.7) and tilted up (card_up 1.2), so a crown lights like a dome.
     # The imported card normals are horizontal and the back faces of the two-sided cards went black.
@@ -939,6 +955,7 @@ def phone_edge_fog(g, base, emissive=None, x=-300):
         "return " + EDGE_FOG_HLSL + " * 0.97;") % (bx0, by0, bx1, by1),
         "CMOT_FLOAT1", [("WP", g.node(unreal.MaterialExpressionWorldPosition, x - 300)),
                         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, x - 300))], x=x)
+    g.last_edge_fog = fog          # for a caller that fades its opacity mask with the fog too
     em0 = emissive if emissive is not None else g.const3((0.0, 0.0, 0.0))
     haze = g.mul(g.mul(g.const3(PHONE_HAZE), PHONE_EXPOSURE_INV), fog)
     out = []
@@ -1019,6 +1036,9 @@ def assign_foliage_materials(card, shade):
                             mi, "FoliageTint", unreal.LinearColor(0.95, 1.05, 0.8, 1.0))
                     if parent == card and key.startswith("vegetation_"):
                         MEL.set_material_instance_scalar_parameter_value(mi, "SwayCm", 20.0)
+                    bare_alb = PHONE_BARE_ALBEDO.get(slot_name)
+                    if parent == card and bare_alb is not None:
+                        MEL.set_material_instance_scalar_parameter_value(mi, "PhoneBareAlbedo", bare_alb)
                     MEL.update_material_instance(mi)
                     uu.save(mi)
                     made[mi_name] = mi

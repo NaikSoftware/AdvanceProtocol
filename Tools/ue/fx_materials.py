@@ -238,9 +238,13 @@ def build_smoke(g_cls, tex):
     # Phone (ES3_1): with no soft depth fade and no TAA the column read as an opaque black pillar
     # hiding the wreck at zoom 12-20 (critic), and near-black and clumpy at 1.6 (critic s20):
     # about L45 on screen.
+    # Near the flames it then read too pale (critic s45: the desktop's column is ~L25 at its root):
+    # darker for the first third of a puff's life, which is its lowest stretch.
+    root = g.lerp(g.scalar("PhoneSmokeRootDark", 0.3, "Smoke"), 1.0,
+                  g.sat(g.mul(g.node(unreal.MaterialExpressionParticleRelativeTime, -900), 1.0 / 0.3)))
     csw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -300)
     g.link(col, csw, "Default")
-    g.link(g.mul(col, g.scalar("PhoneSmokeLight", 2.6, "Smoke")), csw, "ES3_1")
+    g.link(g.mul(g.mul(col, g.scalar("PhoneSmokeLight", 2.6, "Smoke")), root), csw, "ES3_1")
     g.out(_display(g, csw), "MP_EMISSIVE_COLOR")
     # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
     a = g.mask(e, alpha=True)
