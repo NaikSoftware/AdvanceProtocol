@@ -98,7 +98,24 @@ func test_a_tree_beside_the_corridor_is_lowered_not_replaced(p = use_parameters(
 
 
 ## Клітинка лісу під проводом, де дерева стали кущами, лишається вкритою: сума площ кущів і дерев (π·r²) на клітинку
-## не менша за WIRE_COVER. Рідкі кущі на місці рідших тепер дерев лишали світлий ґрунт посеред гаю (Ridge, сонце).
+## не менша за WIRE_COVER. Межа — ознака, а не правило: Ridge і River нині тримають ≥ 1,5, звичайні кущі (r 0,3)
+## на тих самих місцях — ні. Рідкі кущі на місці рідших тепер дерев лишали світлий ґрунт посеред гаю (Ridge, сонце).
+const WIRE_COVER: float = 1.5
+
+
+func test_wire_shrub_is_wider_not_taller() -> void:
+	var view: BoardView = _view("ridge")
+	var n: int = 0
+	for e: Dictionary in view.forest().board_plan:
+		if String(e["node"]).begins_with("Shrub_") and is_equal_approx(float(e["r"]), ForestLayer.WIRE_SHRUB_R):
+			var b: Basis = e["xf"].basis
+			assert_almost_eq(b.get_scale().x, 1.4, 1e-4)
+			assert_almost_eq(b.get_scale().y, 1.0, 1e-4)
+			assert_almost_eq(b.get_scale().z, 1.4, 1e-4)
+			n += 1
+	assert_gt(n, 0, "на Ridge є кущі під проводом")
+
+
 func test_cells_under_the_wire_stay_covered(p = use_parameters(["river", "ridge"])) -> void:
 	var view: BoardView = _view(p)
 	var f: ForestLayer = view.forest()
@@ -113,7 +130,7 @@ func test_cells_under_the_wire_stay_covered(p = use_parameters(["river", "ridge"
 			shrubbed[c] = true
 	var thin: Array[String] = []
 	for c: Vector2i in shrubbed:
-		if float(cover[c]) < ForestLayer.WIRE_COVER:
+		if float(cover[c]) < WIRE_COVER:
 			thin.append("%s %.2f" % [c, cover[c]])
 	assert_gt(shrubbed.size(), 0, "%s: під проводом є клітинки з кущами замість дерев" % p)
 	assert_eq(thin, [] as Array[String], "%s: клітинки під проводом із рідким покривом" % p)
