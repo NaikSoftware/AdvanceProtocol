@@ -225,7 +225,7 @@ def build_ground():
     kw = custom(mat, "return saturate((C.b / max(C.r, 0.004) - 0.75) * 3.0);", [("C", (out["C"], "RGB"))],
                 otype="CMOT_FLOAT1", x=-450, y=450, desc="WetMask")
     spl = node(mat, unreal.MaterialExpressionLinearInterpolate, -250, 450, const_a=0.5)
-    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 520, parameter_name="WetSpecular", default_value=0.3), spl, "B")
+    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 520, parameter_name="WetSpecular", default_value=0.21), spl, "B")
     link(kw, spl, "Alpha")
     MEL.connect_material_property(spl, "", unreal.MaterialProperty.MP_SPECULAR)
     abl = node(mat, unreal.MaterialExpressionLinearInterpolate, -250, 600, const_a=1.0)
@@ -524,59 +524,94 @@ RAIN_DEBUG = float(os.environ.get("PHONE_RAIN_DEBUG", "0"))   # 1: every drop dr
 
 RAIN_BODY = r"""
 const float TILE = 800.0;
-// The drop's centre from the snap grid; the corner from the vertex's side of it.
+struct Hs { float h(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); } };
+Hs hs;
+#define H(p) hs.h(p)
+// The quad's own snap cell only seeds the hashes and tells the corner: the drop itself is placed
+// in the camera's frustum, at a random screen point and depth, so the count, length and speed on
+// screen stay the same at every zoom (the Godot rule the owner approved, rain v3) and the far,
+// upper third of the view gets no more drops than the near one (critic s30: 722 against 65).
 float3 c = float3(round(WP.x / 20.0) * 20.0, round(WP.y / 20.0) * 20.0, round(WP.z / 200.0) * 200.0);
 float2 cr = float2(sign(dot(WP.xy - c.xy, float2(0.7071, -0.7071))), sign(WP.z - c.z)) * 0.5 + 0.5;
-float h1 = frac(sin(dot(c, float3(12.9898, 78.233, 37.719))) * 43758.5453);
-float h2 = frac(h1 * 7.31 + c.z * 0.0137);
-float rank = frac(h1 * 13.17 + h2 * 3.71);
+// Hashes without sin(): the classic frac(sin(x) * 43758.5453) on coordinates in the tens of
+// thousands loses all its bits in a phone's sin(), and only a few percent of the drops ever
+// drew (s32-s37: ~2000 stroke pixels where ~40000 were due). hash13 is Dave Hoskins' "hash
+// without sine" on the drop's cell index.
+float3 ci = float3(c.xy / 20.0, c.z / 200.0);
+float h1 = H(ci);
+float h2 = H(ci + 17.31);
+float rank = H(ci + 41.73);
 float camh = max(Cam.z - G, 100.0);
 float zoom = clamp(6.0 * pow(camh / 3600.0, 0.8), 6.0, 20.0);
-float keep = Density * pow(6.0 / zoom, 2.0);
+// The camera's axes from the rig, not from the view transform: a View -> World transform of
+// the axes gave nothing on the phone's vertex shader (s31: no drop drawn at all). Yaw is fixed at
+// -135; the pitch eases with height as phone_flyover.rig does (-38 at 36 m, -45.3 at 86 m, -55 at
+// 168 m), and the vertical field of view is 42 degrees at the phone's 2.226 aspect.
+float pd = camh < 8641.0 ? lerp(38.0, 45.3, saturate((camh - 3604.0) / 5037.0))
+                         : lerp(45.3, 55.0, saturate((camh - 8641.0) / 8186.0));
+float pr = radians(pd);
+float3 Fwd = float3(-0.7071 * cos(pr), -0.7071 * cos(pr), -sin(pr));
+float3 Right = float3(0.7071, -0.7071, 0.0);
+float3 Up = float3(-0.7071 * sin(pr), -0.7071 * sin(pr), cos(pr));
+float2 Tan = float2(0.384 * 2.226, 0.384);
 float3 outp = c;     // hidden: the quad collapses onto its centre and draws nothing
 float vis = 0.0;
 if (Dbg > 0.5) {
     // Probe: every base quad drawn, bobbing 1 m with Time like the debug cubes.
     outp = WP + float3(0.0, 0.0, sin(T * 3.0) * 100.0); vis = 1.0;
-} else if (rank < keep) {
+} else if (rank >= RankLo && rank < RankLo + Density) {
     float ph = T / 0.25 + h1;
     float k = floor(ph);
     float age = frac(ph) * 0.25;
-    float j1 = frac(sin(dot(c.xy + k, float2(41.3, 289.1))) * 15731.743);
-    float j2 = frac(sin(dot(c.yx + k * 1.7, float2(17.9, 113.7))) * 24634.634);
-    float j3 = frac(sin(c.z * 0.37 + k * 3.1 + h2 * 91.0) * 31337.1);
+    float3 ck = ci + float3(0.0, 0.0, k * 7.0);
+    float j1 = H(ck + 3.17);
+    float j2 = H(ck + 9.41);
+    float j3 = H(ck + 23.9);
+    float2 sc = float2(j1, j2) * 2.2 - 1.1;
+    float3 dir = normalize(Fwd + sc.x * Tan.x * Right + sc.y * Tan.y * Up);
+    float tg = camh / max(-dir.z, 0.05);
+    // world fall speed grows with zoom as the camera distance does: constant on screen
     float fall = 5.6 * pow(zoom / 6.0, 1.28) * TILE;          // cm/s
     float3 vel = float3(Wind.x * 0.25 * fall, Wind.y * 0.25 * fall, -fall);
-    // A 0.2 s flash: the drop slides a third of its fall, which keeps it inside the mesh bounds.
-    float3 head = float3(c.xy + (float2(j1, j2) - 0.5) * 1600.0, G + 300.0 + j3 * (Top - 300.0)) + vel * age * 0.3;
-    // Streak 15-25 px at zoom 6 (critic s22): a short exposure, so a drop reads as a tick, not wire;
-    // the 0.033 s of Godot drew 1.5 m on this taller fall.
-    float3 tail = head - vel * 0.010 * lerp(0.7, 1.3, h2);
-    float dist = length(Cam - head);
-    vis = (age < 0.2 ? sin(3.14159 * age / 0.2) : 0.0) * smoothstep(1.5 * TILE, 4.0 * TILE, dist)
-          * lerp(0.6, 1.5, frac(h2 * 5.17)) * lerp(1.0, 0.55, saturate(dist / (60.0 * TILE)));
-    if (vis > 0.001) {
+    float3 head = Cam + dir * tg * lerp(0.3, 0.9, j3) + vel * age;
+    // world-space motion blur of 33 ms (Godot rain v3): the streak's length and its speed stay in
+    // the same ratio at every zoom
+    float3 tail = head - vel * 0.033 * lerp(0.8, 1.2, h2);
+    if (age < 0.2 && dot(head - Cam, Fwd) > 100.0) {
+        vis = 1.0;
         float3 p = lerp(tail, head, cr.y);
-        // one screen pixel at this distance: the rig's vertical half-fov tan 0.384, 1080 rows
-        float pix = dist * 0.768 / 1080.0;
+        float dist = dot(p - Cam, Fwd);
+        // one render pixel at this depth
+        float pix = dist * 2.0 * Tan.y / 1080.0;
         float3 side = normalize(cross(head - tail, p - Cam));
         outp = p + side * (cr.x - 0.5) * Px * pix;
-    } else {
-        vis = 0.0;
     }
 }
 """
 
 
-def build_rain_material(name="M_PhoneRain", blend=unreal.BlendMode.BLEND_OPAQUE, dbg=None):
-    """Opaque on the phone: no translucent material on SM_PhoneRain draws there (s27/s28 probes: the
-    same drops through an opaque copy drew, the translucent ones did not, a flat opacity included),
-    so a streak is a thin opaque line in the grey a 15% blend would give over the meadow."""
+def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSLUCENT, dbg=None, probe=False,
+                        depth_test=None, rank_lo=0.0, tint=(0.45, 0.47, 0.50), alpha=0.10):
+    """Translucent, the Godot look (alpha ~0.08, 1 px soft, 20-30 px strokes), in a fresh asset each
+    build. The old M_PhoneRain, reused and only cleared of its expressions, drew nothing translucent
+    on the phone (s27/s28), nor did a fresh one with the depth test on (s33); with the depth test
+    off it draws (s32, magenta probe). PHONE_RAIN_DEPTH=1 turns the test back on (a probe); blend
+    OPAQUE (PHONE_RAIN_OPAQUE=1) keeps the fallback: a one-pixel line
+    a little lighter than the ground behind it."""
     dbg = RAIN_DEBUG if dbg is None else dbg
+    if depth_test is None:
+        # s33: the same fresh translucent material with the depth test on drew nothing again; the
+        # drops all stand in front of the ground, so the test buys little.
+        depth_test = os.environ.get("PHONE_RAIN_DEPTH", "0") == "1"
+    if uu.load(DIR + "/" + name) is not None:
+        # a fresh asset, so no flag of an earlier version survives (Codex: write_only_alpha)
+        unreal.EditorAssetLibrary.delete_asset(DIR + "/" + name)
     mat = new_material(name)
-    uu.set_props(mat, {"blend_mode": blend,
-                       "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True},
-                 None, "M_PhoneRain")
+    props = {"blend_mode": blend, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True,
+             "write_only_alpha": False, "enable_mobile_separate_translucency": False}
+    if probe or not depth_test:
+        props["disable_depth_test"] = True
+    uu.set_props(mat, props, None, name)
     import fx_materials
     # Everything in the mesh's local space, which is world space here (the actor stands unscaled at
     # the origin): the absolute World Position in the phone's vertex shader is not the one the
@@ -589,29 +624,57 @@ def build_rain_material(name="M_PhoneRain", blend=unreal.BlendMode.BLEND_OPAQUE,
     link(camw, cam)
     tm = node(mat, unreal.MaterialExpressionTime, -1200, 300, ignore_pause=True)
     sp = lambda n, v, y: node(mat, unreal.MaterialExpressionScalarParameter, -1200, y, parameter_name=n, default_value=v)
-    px = sp("QuadPx", 1.5, 500)
+    px = sp("QuadPx", 1.0 if blend == unreal.BlendMode.BLEND_OPAQUE else 2.5, 500)
     ins = [("WP", wp), ("Cam", cam), ("T", tm), ("Px", px), ("G", sp("GroundZ", 0.0, 600)),
-           ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.25, 680)),
+           ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.085, 680)), ("RankLo", sp("RankLo", rank_lo, 690)),
            ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -1200, 700, parameter_name="WindDir",
                          default_value=unreal.LinearColor(0.7071, -0.7071, 0.0, 0.0))),
            ("Dbg", sp("DebugAllDrops", dbg, 800))]
     wpo = custom(mat, RAIN_BODY + "return outp - WP;", ins, x=-500, y=300, desc="RainDrop")
     MEL.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-    # The streak's shape from the quad's own UVs (U across, V along), not from the interpolator: a
-    # Custom-node VertexInterpolator is not proven on the phone, and a dead one zeroes the opacity.
-    # The flash and the distance dimming ride on the geometry instead (hidden drops collapse).
-    uv0 = node(mat, unreal.MaterialExpressionTextureCoordinate, -300, 0)
-    op = custom(mat, "float across = 1.0 - smoothstep(0.0, 1.0, abs(UV.x - 0.5) * Px);\n"
-                     "return A * across * sin(3.14159 * saturate(UV.y));",
-                [("Px", px), ("UV", uv0), ("A", sp("Alpha", 0.2, 900))],
-                otype="CMOT_FLOAT1", x=-100, y=0, desc="StreakShape")
+    # A flat opacity: a streak shaped from the quad's UVs (s34) drew next to nothing on the phone,
+    # where the flat-opacity probe of s32 drew; why is not known. A quad 1-1.5 px wide rasterises
+    # as a broken, dotted line (s36 opacity ladder: even opacity 1 read faint), so the stroke is
+    # 2.5 px wide at a low opacity; the flash rides on the geometry (hidden drops collapse).
+    op = sp("Alpha", alpha, 900)
+    if probe:
+        op = node(mat, unreal.MaterialExpressionConstant, -100, 0, r=1.0)
     if blend != unreal.BlendMode.BLEND_OPAQUE:
         MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    # Godot's tint (0.66, 0.69, 0.72) read lavender over the olive ground at 4x: a neutral grey
-    # a little above the water and the asphalt, so a streak reads as wet light, not wire.
-    em = custom(mat, "return float3(0.42, 0.43, 0.44) * B * E;",
-                [("B", sp("Brightness", 0.3, 1000)),
-                 ("E", sp("RainExposure", fx_materials.SCENE_EXPOSURE_INV, 1100))], x=-100, y=200, desc="RainColour")
+    # Opaque, so the streak carries the colour of what lies behind it, a few L lighter: the ground
+    # bake where the view ray through this pixel meets the ground (or the river's grey where the
+    # river mask says water), fading to the haze grey under the edge fog. A constant grey read as
+    # dark dashes over the bright water and the facades (critic s30: -42 L), Godot's tint as lilac.
+    camp = node(mat, unreal.MaterialExpressionCameraPositionWS, -900, 400)
+    wpp = node(mat, unreal.MaterialExpressionWorldPosition, -900, 300)
+    gt = node(mat, unreal.MaterialExpressionTextureObject, -900, 500, texture=uu.load(DIR + "/T_PhoneGround_C"))
+    dt = node(mat, unreal.MaterialExpressionTextureObject, -900, 600, texture=uu.load(DIR + "/T_PhoneRiverDepth"))
+    import river_common as _rc
+    bx0, by0, bx1, by1 = _rc.BOARD_EXTENT_CM
+    em = custom(mat, (
+        "float3 d = normalize(P - C);\n"
+        "float3 h = C + d * ((C.z - G) / max(-d.z, 0.05));\n"
+        "float2 uv = saturate(float2((h.y + 10000.0) / 40000.0, (30000.0 - h.x) / 40000.0));\n"
+        "float3 g = Texture2DSample(Gr, GrSampler, uv).rgb * K;\n"
+        "float w = saturate(Texture2DSample(Dp, DpSampler, uv).r * 20.0);\n"
+        "float3 col = lerp(g, Wc, w);\n"
+        "float2 o = max(float2(%.1f, %.1f) - h.xy, h.xy - float2(%.1f, %.1f));\n"
+        "float fog = smoothstep(1.0 * 800.0, 7.0 * 800.0, length(max(o, 0.0))) * 0.9;\n"
+        "return lerp(col, float3(0.105, 0.135, 0.150) * Hz, fog) * E;") % (bx0, by0, bx1, by1),
+        [("P", wpp), ("C", camp), ("G", sp("GroundZ", 0.0, 600)), ("Gr", gt), ("Dp", dt),
+         ("K", sp("GroundLift", 2.9, 1000)),
+         ("Wc", node(mat, unreal.MaterialExpressionVectorParameter, -900, 700, parameter_name="WaterColour",
+                     default_value=unreal.LinearColor(0.27, 0.30, 0.31, 0.0))),
+         ("Hz", sp("HazeLift", 1.08, 1050)),
+         ("E", sp("RainExposure", fx_materials.SCENE_EXPOSURE_INV, 1100))], x=-100, y=200, desc="RainColour")
+    if blend != unreal.BlendMode.BLEND_OPAQUE:
+        # light, neutral grey; at alpha 0.09 a stroke lifts the meadow ~15 L and the water less
+        em = custom(mat, "return float3(%.3f, %.3f, %.3f) * B * E;" % tint,
+                    [("B", sp("Brightness", 1.0, 1150)),
+                     ("E", sp("RainExposureT", fx_materials.SCENE_EXPOSURE_INV, 1200))], x=-100, y=300, desc="RainGrey")
+    if probe:
+        em = custom(mat, "return float3(1.0, 0.0, 1.0) * E;",
+                    [("E", sp("ProbeExposure", fx_materials.SCENE_EXPOSURE_INV, 1150))], x=-100, y=300, desc="Magenta")
     MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)
     return mat
@@ -704,7 +767,16 @@ def build_all():
     res = {"ground": build_ground(), "sky": build_sky(), "haze_floor": build_haze_floor(),
            "water_mat": build_water_material()}
     res["river"] = build_river_mesh()
-    res["rain"] = build_rain_mesh(build_rain_material())
+    res["rain"] = build_rain_mesh(build_rain_material() if os.environ.get("PHONE_RAIN_OPAQUE") != "1"
+                                  else build_rain_material("M_PhoneRain", unreal.BlendMode.BLEND_OPAQUE))
+    if os.environ.get("PHONE_RAIN_PROBE") == "1":
+        # Codex probes 1+2: a fresh translucent material, depth test off, magenta at opacity 1.
+        res["rain_probe"] = build_rain_material("M_PhoneRainProbeT", unreal.BlendMode.BLEND_TRANSLUCENT, 0.0, True)
+    if os.environ.get("PHONE_RAIN_ALPHA_PROBE") == "1":
+        # Opacity ladder on separate drop sets: green at 0.3, red at 1.0 (the grey rain stays 0.08).
+        res["rain_ladder"] = [
+            build_rain_material("M_PhoneRainA30", rank_lo=0.1, tint=(0.0, 0.6, 0.0), alpha=0.3),
+            build_rain_material("M_PhoneRainA100", rank_lo=0.2, tint=(0.6, 0.0, 0.0), alpha=1.0)]
     if os.environ.get("PHONE_TIME_DEBUG") == "1":
         res["time_debug"] = build_time_debug()
     return res

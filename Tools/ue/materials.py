@@ -661,7 +661,11 @@ def build_road_material(tmap, mf):
     joint = g.mul(g.sat(g.div(g.sub(g.scalar("JointU", 0.015), u), 0.004)), cpd)
     base = g.lerp(base, g.mul(base, 0.35), joint)
     rough = g.lerp(rough, 0.35, joint)
-    g.out(base, "MP_BASE_COLOR")
+    # Phone: the west truss's deck stands 10 tiles past the board edge, and with no fog reaching
+    # it there it read as a dark, aliased hull over the haze (critic s22-s30, "far water slab").
+    fbase, fem = phone_edge_fog(g, base)
+    g.out(fbase, "MP_BASE_COLOR")
+    g.out(fem, "MP_EMISSIVE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
     g.out(g.lerp(nm, ripple_normal(g, broad=0.3, rings=0.45), puddle), "MP_NORMAL")
     compile_or_raise(mat)
@@ -856,19 +860,22 @@ def build_foliage_card():
     # mobile scales the sky light, the key light of the overcast River.
     tree_ao = g.lerp(g.scalar("PhoneBarkShade", 0.6, "Foliage"),
                      g.lerp(g.scalar("PhoneCrownInner", 0.5, "Foliage"), 1.0, crown), is_card)
+    # Crown albedo, critic s30: the crowns read pastel and light (p50 47-51 against the desktop's
+    # 34-39): about a quarter darker, more so inside and underneath (a 15% desaturation of s30
+    # went the wrong way and is gone).
     phone_base = g.mul(base, g.lerp(g.scalar("PhoneBarkAlbedo", 0.75, "Foliage"),
-                                    g.lerp(g.scalar("PhoneCrownInnerAlbedo", 0.6, "Foliage"), g.scalar("PhoneCrownAlbedo", 0.95, "Foliage"), crown), is_card))
+                                    g.lerp(g.scalar("PhoneCrownInnerAlbedo", 0.42, "Foliage"), g.scalar("PhoneCrownAlbedo", 0.72, "Foliage"), crown), is_card))
     # Bare twig cards (vertex alpha 0: leafless trees, bushes, reeds) read pale lilac-grey on the
     # phone (critic s12: reeds L71 against the desktop's 49, bare trees bright): darker, and darker
     # still low in the tuft, where the desktop's Lumen shades the inside of a bush.
     bare = g.mul(is_card, g.sub(1.0, g.mask(vc, r=True, src_output="A")))
     phone_base = g.mul(phone_base, g.lerp(1.0, g.mul(g.scalar("PhoneBareAlbedo", 0.5, "Foliage"),
                                                      g.lerp(0.75, 1.0, crown)), bare))
-    # Crowns read cyan-teal against the desktop's dark green-brown (critic s22): 15% toward grey.
-    desat = g.node(unreal.MaterialExpressionDesaturation, -300)
-    g.link(phone_base, desat, "")
-    g.link(g.scalar("PhoneCrownDesat", 0.15, "Foliage"), desat, "Fraction")
-    phone_base = desat
+    # The pale rim of the cards: the atlas colour beside the leaves is light, and at a distance the
+    # mips blend it into the texels just over the clip, which read frosted over the haze and pale
+    # and stair-stepped on the reeds (critic s30). Texels near the clip are darkened instead.
+    edge = g.sat(g.mul(g.sub(g.mask(tex, r=True, src_output="A"), 0.33), 1.0 / 0.35))
+    phone_base = g.mul(phone_base, g.lerp(0.5, 1.0, edge))
     sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(base, sw, "Default")
     g.link(phone_base, sw, "ES3_1")
@@ -908,20 +915,30 @@ PHONE_HAZE = (0.105, 0.135, 0.150)          # the phone's haze grey (phone_asset
 PHONE_EXPOSURE_INV = 1.2 * 2.0 ** (11.0 - 3.5)  # fx_materials.SCENE_EXPOSURE_INV
 
 
+# The phone's edge haze at distance D past the board edge, for a pixel R cm from the camera: the
+# ring's own curve (clear to 2.5 tiles, solid by 11.5), and a steeper one (1 to 7 tiles) only far
+# from the camera, where the view ray runs long through the ring's haze (critic s22: far props and
+# river crisp against it; s30: near off-board crowns frosted by the steep curve alone). Up to 0.97:
+# at 0.9 every far shape (the west truss, s35/s37) still stood ~8 L darker than the haze.
+EDGE_FOG_HLSL = ("max(smoothstep(2.5 * 800.0, 11.5 * 800.0, D), "
+                 "smoothstep(1.0 * 800.0, 7.0 * 800.0, D) * smoothstep(12000.0, 30000.0, R))")
+
+
 def phone_edge_fog(g, base, emissive=None, x=-300):
     """Phone (ES3_1) only: the ring haze past the board edge. The local fog volumes of the ring do
     not reach the phone's opaque props and trees, which stood as coloured blobs over the hazy skirt
     (critic, final2 at ~40 s). A curve steeper than the ring's own (river_common.ring_fog_volumes:
-    clear to 2.5 tiles out, solid by 11.5), clear to 1 tile and solid by 7, because the camera looks
-    through the ring at a grazing angle and the ground's haze builds up along the ray (critic s22:
-    off-board props and the far river still crisp against it); it fades base colour to black and the
-    emissive to the haze grey.
+    clear to 2.5 tiles out, solid by 11.5), steeper far from the camera (EDGE_FOG_HLSL); it fades
+    base colour to black and the emissive to the haze grey.
     Returns (base colour, emissive), each a FeatureLevelSwitch with the desktop pin untouched."""
     bx0, by0, bx1, by1 = rc.BOARD_EXTENT_CM
     fog = custom(g, "PhoneEdgeFog", (
         "float2 o = max(float2(%.1f, %.1f) - WP.xy, WP.xy - float2(%.1f, %.1f));\n"
-        "return smoothstep(1.0 * 800.0, 7.0 * 800.0, length(max(o, 0.0))) * 0.9;") % (bx0, by0, bx1, by1),
-        "CMOT_FLOAT1", [("WP", g.node(unreal.MaterialExpressionWorldPosition, x - 300))], x=x)
+        "float D = length(max(o, 0.0));\n"
+        "float R = length(WP - C);\n"
+        "return " + EDGE_FOG_HLSL + " * 0.97;") % (bx0, by0, bx1, by1),
+        "CMOT_FLOAT1", [("WP", g.node(unreal.MaterialExpressionWorldPosition, x - 300)),
+                        ("C", g.node(unreal.MaterialExpressionCameraPositionWS, x - 300))], x=x)
     em0 = emissive if emissive is not None else g.const3((0.0, 0.0, 0.0))
     haze = g.mul(g.mul(g.const3(PHONE_HAZE), PHONE_EXPOSURE_INV), fog)
     out = []

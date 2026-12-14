@@ -55,6 +55,14 @@ def phone_swaps(sub):
     # shading it drew nothing; PHONE_WATER=ribbon brings back the opaque ribbon mesh instead.
     if os.environ.get("PHONE_WATER", "native") == "native":
         log("water: native WaterBodyRiver kept")
+        # The WaterZone's far-distance mesh (Water_FarMesh, 40 km) carried the river past the zone as a
+        # dark, aliased slab that no fog reaches on the phone and that hid the far truss (critic
+        # s20-s30). The riverbed under the ring's haze carries the river out there instead.
+        for a in actors:
+            if a.get_class().get_name() == "WaterZone":
+                wm = a.get_component_by_class(unreal.WaterMeshComponent)
+                wm.set_editor_property("far_distance_mesh_extent", 0.0)
+                log("water: far-distance mesh off on %s" % a.get_actor_label())
     else:
         for a in actors:
             if a.get_class().get_name() in ("WaterBodyRiver", "WaterZone"):
@@ -130,6 +138,24 @@ def phone_swaps(sub):
         # so the mesh is never drawn from a cached static draw list.
         rm.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
         log("rain -> SM_PhoneRain mesh, material %s" % rm.get_material(0).get_name())
+        for i, lm in enumerate(res.get("rain_ladder", [])):
+            ro = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+            ro.set_actor_label("PhoneRainLadder_%d" % i)
+            om = ro.get_editor_property("static_mesh_component")
+            om.set_static_mesh(res["rain"])
+            om.set_material(0, lm)
+            om.set_editor_property("cast_shadow", False)
+            om.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            log("rain ladder %d -> %s" % (i, om.get_material(0).get_name()))
+        if res.get("rain_probe"):
+            ro = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+            ro.set_actor_label("PhoneRainProbe")
+            om = ro.get_editor_property("static_mesh_component")
+            om.set_static_mesh(res["rain"])
+            om.set_material(0, res["rain_probe"])
+            om.set_editor_property("cast_shadow", False)
+            om.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            log("rain probe -> %s" % om.get_material(0).get_name())
     for i, m in enumerate(res.get("time_debug", [])):
         # Rain-motion probe beside the wreck, in the zoom-6 comparison view (red, green, blue).
         cube = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(9600.0 + 300.0 * i, 11200.0, 200.0),
@@ -139,6 +165,13 @@ def phone_swaps(sub):
         cm.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cube"))
         cm.set_material(0, m)
         log("time debug cube %d: %s" % (i, m.get_name()))
+    hide = [x for x in os.environ.get("PHONE_HIDE_LABELS", "").split(",") if x]
+    if hide:
+        # Probe: drop named actors, to tell which one draws a suspect shape.
+        for a in sub.get_all_level_actors():
+            if a.get_actor_label() in hide:
+                log("probe: removed %s" % a.get_actor_label())
+                sub.destroy_actor(a)
     phone_no_nanite(sub)
     phone_lighting(sub)
 
@@ -231,6 +264,9 @@ def phone_lighting(sub):
                          # (River's own saturation is 0.85: scaled, like the exposure.)
                          "override_color_saturation": True,
                          "color_saturation": unreal.Vector4(0.85 * 1.03, 0.85 * 1.03, 0.85 * 1.03, 1.0),
+                         # s30 blacks 4-8 above the desktop's p5: a slightly deeper toe.
+                         "override_film_toe": True,
+                         "film_toe": st.get_editor_property("film_toe") + 0.02,
                          "override_color_contrast": True,
                          "color_contrast": unreal.Vector4(1.10, 1.10, 1.10, 1.0)}.items():
                 st.set_editor_property(k, v)

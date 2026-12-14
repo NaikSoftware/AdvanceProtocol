@@ -125,8 +125,7 @@ def build(Graph, materials_mod, log):
     # ---- phone (ES3_1) only; the desktop branch above is untouched
     # Mobile single-layer water gets neither the height fog nor the local fog volumes of the haze
     # ring: past the board edge the river drew as tan slabs over the haze (critic s20). The props'
-    # edge haze (materials.phone_edge_fog: clear to 1 tile out, solid by 7) is applied here: the
-    # surface fades to the exposure-compensated haze grey of the phone skirt.
+    # edge haze (materials.EDGE_FOG_HLSL) is applied here: the surface fades to the haze grey.
     # The sun glint on this overcast board read as a hard sparkle patch (village p95 167 vs 90):
     # rougher and dimmer specular. The baked water shade (T_PhoneRiverDepth G, phone_ground_ao.py:
     # bridges, banks, crowns) darkens the body as on the old phone ribbon.
@@ -134,20 +133,20 @@ def build(Graph, materials_mod, log):
     bx0, by0, bx1, by1 = _rc.BOARD_EXTENT_CM
     phone = materials_mod.custom(g, "PhoneWaterFog", (
         "float2 o = max(float2(%.1f, %.1f) - WP.xy, WP.xy - float2(%.1f, %.1f));\n"
-        "float d = length(max(o, 0.0));\n"
-        "float fog = smoothstep(1.0 * 800.0, 7.0 * 800.0, d) * FogMax;\n"
+        "float D = length(max(o, 0.0));\n"
+        "float R = length(WP - C);\n"
+        "float fog = " + materials_mod.EDGE_FOG_HLSL + " * FogMax;\n"
         "float2 uv = float2((WP.y + 10000.0) / 40000.0, (30000.0 - WP.x) / 40000.0);\n"
-        "float sh = Texture2DSample(D, DSampler, saturate(uv)).g;\n"
+        "float sh = Texture2DSample(Dt, DtSampler, saturate(uv)).g;\n"
         "return float3(fog, lerp(1.0, sh, K), 0.0);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
         ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
-        ("D", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
-        ("FogMax", g.scalar("PhoneFogMax", 0.9, "Phone")),
+        ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -1800)),
+        ("Dt", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
+        ("FogMax", g.scalar("PhoneFogMax", 0.97, "Phone")),
         ("K", g.scalar("PhoneWaterShade", 0.5, "Phone"))], x=-600)
     fog = g.mask(phone, r=True)
     keep = g.sub(1.0, fog)
     shade = g.mask(phone, g=True)
-    import fx_materials
-    haze = g.mul(g.const3((0.105, 0.135, 0.150)), g.scalar("PhoneHazeExposure", fx_materials.SCENE_EXPOSURE_INV, "Phone"))
 
     def switch(desktop, mobile, prop):
         sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -100)
@@ -155,22 +154,24 @@ def build(Graph, materials_mod, log):
         g.link(mobile, sw, "ES3_1")
         g.out(sw, prop)
 
-    switch(base, g.mul(g.mul(base, shade), keep), "MP_BASE_COLOR")
+    # The emissive haze does not show on the phone's single-layer water (s38: under the fog the
+    # opaque black volume left the far river a dark hull around the truss, L80 against fog L105),
+    # so the fog colour rides on the base colour instead: the albedo that the overcast light turns
+    # into the haze grey (the phone ground maps albedo to ~2.3x the exposure-compensated emissive).
+    fog_alb = g.mul(g.const3((0.105, 0.135, 0.150)), g.scalar("PhoneFogAlbedo", 1.0 / 2.3, "Phone"))
+    switch(base, g.lerp(g.mul(base, shade), fog_alb, fog), "MP_BASE_COLOR")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
     g.link(g.scalar("PhoneMinRoughness", 0.4, "Phone"), rmax, "B")
     switch(rough, rmax, "MP_ROUGHNESS")
     switch(spec, g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep), "MP_SPECULAR")
-    switch(g.const3((0.0, 0.0, 0.0)), g.mul(haze, fog), "MP_EMISSIVE_COLOR")
 
     # ---- volume: grey-green turbid water, browner (muddy) over the shallows
     so = g.node(unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0)
     scat = g.lerp(g.vector("Scattering", (0.20, 0.22, 0.16), "Water"),
                   g.vector("ShallowScattering", (0.13, 0.11, 0.07), "Shore"), g.mul(shallow, shallow))
-    # Phone: the fog fades base, specular and emissive, but the water volume still scattered its own
-    # dark green and let the unfogged riverbed show through, so past the board edge the river stood as
-    # a dark slab over the haze (critic s22: L80-84 against fog L99). Under the fog the volume goes
-    # black and opaque, leaving the emissive haze alone, as on the props (materials.phone_edge_fog).
+    # Phone: under the fog the water volume goes black and opaque (it scattered its own dark green
+    # and let the unfogged riverbed through, critic s22), leaving the fogged base colour alone.
     absorb = g.vector("Absorption", (0.30, 0.32, 0.46), "Water")
     ssw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -100, 400)
     g.link(scat, ssw, "Default")
