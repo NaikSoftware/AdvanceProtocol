@@ -876,7 +876,7 @@ func _build_ring() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		var it: Dictionary = {"xf": _on_ground(xf), "rgb": e["rgb"], "pos": p, "r": float(e["r"]) * xf.basis.get_scale().x / maxf(e["xf"].basis.get_scale().x, 1e-3),
-				"top": top, "node": node, "own_r": float(e["r"]), "bark": bark_tone(node, e["rgb"]), "lace": 1.0 if _is_bare(node) else 0.0}
+				"top": top, "node": node, "own_r": float(e["r"]), "bark": bark_tone(node, e["rgb"]), "lace": 1.0 if draws_lace(key, _season) else 0.0}
 		(groups[key] as Array).append(it)
 		if crown:
 			_ring_crowns.append(it)
@@ -943,7 +943,7 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 		elif top < UNDER_TOP and ForestScatter.depth(_cells, p) > UNDER_DEPTH:
 			cls = "under"
 		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top,
-				"bark": bark_tone(e["node"], e["rgb"]), "lace": 1.0 if _is_bare(e["node"]) else 0.0}
+				"bark": bark_tone(e["node"], e["rgb"]), "lace": 1.0 if draws_lace(node, _season) else 0.0}
 		placed.append([cls, node, it])
 		if cls != "under" and top >= FADE_MIN_TOP:
 			var c := Vector2i(roundi(p.x), roundi(p.y))
@@ -1021,6 +1021,15 @@ func intact_crowns(bare: bool = false) -> PackedVector3Array:
 ## зроблено з голих джерел (oak_*_bare), тож і тінь під ними — як під голою березою.
 func _is_bare(node: String) -> bool:
 	return _season == "late" and node.get_slice("_", 0) in ["Birch", "Oak", "Shrub"] and not node.ends_with("_R")
+
+
+## Чи сітка `mesh_name` пізньої осені — голі гілки, чиє мереживо тримає bare_lod_shift (forest_crown.gdshader): прапорець —
+## від сітки, яку малюють, а не від дерева плану. Проксі кільця малює й листяне `*_R` голою `*_A_Shadow`, а кущ живоплоту
+## (`Hedge_Shrub`) — ті самі голі гілки, що й кущ підліску. Затінення землі класифікує `_is_bare`, окремо.
+static func draws_lace(mesh_name: String, season: String) -> bool:
+	if season != "late" or mesh_name.ends_with("_R"):
+		return false
+	return mesh_name.get_slice("_", 0) in ["Birch", "Oak", "Shrub"] or mesh_name.begins_with("Hedge_Shrub")
 
 
 ## Усе листя шару одним мешем на атлас, а не MultiMesh на форму: кожна форма була окремим викликом

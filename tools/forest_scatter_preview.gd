@@ -369,6 +369,7 @@ func _add_instance(mesh: Mesh, xf: Transform3D, p: Vector2, r: float, rgb: Color
 func _build_multimeshes() -> void:
 	for mesh: Mesh in _groups:
 		var list: Array = _groups[mesh]
+		var lace: float = 1.0 if ForestLayer.draws_lace(String(_named.find_key(mesh)), _season) else 0.0
 		for pair: Array in [[_material, _mmi], [_soft_material, _soft_mmi]]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -379,8 +380,8 @@ func _build_multimeshes() -> void:
 			for i in list.size():
 				mm.set_instance_transform(i, list[i]["xf"])
 				var c: Color = list[i]["rgb"]
-				# Тон крони — у custom data; у кольорі лише розчинення (альфа).
-				mm.set_instance_custom_data(i, Color(c.r, c.g, c.b, 1.0))
+				# Тон крони — у custom data, альфа там — прапорець голої крони (як у бою); у кольорі лише розчинення.
+				mm.set_instance_custom_data(i, Color(c.r, c.g, c.b, lace))
 				mm.set_instance_color(i, Color(1, 1, 1, 1.0 if pair[1] == _mmi else 0.0))
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = mm

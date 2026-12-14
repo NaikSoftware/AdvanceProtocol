@@ -711,18 +711,84 @@ func test_crown_cap_height_is_relative_to_each_form() -> void:
 	assert_true(shader.contains("smoothstep(cap_lo, cap_hi, COLOR.g)"), "шапка читає відносну висоту")
 
 
+## Мереживо гілок (bare_lod_shift) — властивість сітки, яку малюють, а не дерева з плану: проксі кільця пізньої осені
+## малює й листяне `*_R` голою `*_A_Shadow`, тож і прапорець — голий. Кущ живоплоту (`Hedge_Shrub`) — ті самі голі гілки,
+## що й кущ підліску. Затінення землі (`_is_bare`) — окрема класифікація і від цього не змінюється.
+func test_lace_flag_follows_the_drawn_mesh() -> void:
+	assert_true(ForestLayer.draws_lace("Birch_A_Shadow", &"late"), "проксі берези — голе")
+	assert_true(ForestLayer.draws_lace("Oak_B", &"late"), "голий дуб")
+	assert_true(ForestLayer.draws_lace("Hedge_Shrub", &"late"), "кущ живоплоту — голі гілки")
+	assert_true(ForestLayer.draws_lace("Shrub_Hazel", &"late"), "кущ підліску")
+	assert_false(ForestLayer.draws_lace("Birch_R", &"late"), "листяна береза")
+	assert_false(ForestLayer.draws_lace("Hedge_Spruce", &"late"), "хвойний живопліт")
+	assert_false(ForestLayer.draws_lace("Pine_A_Shadow", &"late"), "хвоя")
+	assert_false(ForestLayer.draws_lace("Hedge_Shrub", &"summer"), "улітку кущ у листі")
+	var f := _ring_layer(&"late")
+	var leafy_on_bare: int = 0
+	for g: Dictionary in f._ring_fadable + f._fadable:
+		var drawn: String = ""
+		for name: String in f._mesh:
+			if f._mesh[name] == g["mesh"]:
+				drawn = name
+		for it: Dictionary in g["list"]:
+			assert_eq(float(it["lace"]), 1.0 if ForestLayer.draws_lace(drawn, &"late") else 0.0, "%s малюється як %s" % [it.get("node", "?"), drawn])
+			if String(it.get("node", "")).ends_with("_R") and drawn.ends_with("_A_Shadow"):
+				leafy_on_bare += 1
+	assert_gt(leafy_on_bare, 0, "передумова: листяну крону кільце малює голим проксі")
+	assert_false(f._is_bare("Hedge_Shrub"), "затінення землі під живоплотом — як було")
+
+
+## Стенд розсадки (tools/forest_scatter_preview.gd) — той самий шейдер крони, і альфа custom data там — прапорець голої
+## крони, а не «ціле дерево»: з 1 у кожного дерева листяні крони стенда бралися б у рампу mip пізніше, ніж у бою.
+func test_scatter_preview_flags_lace_like_the_battle() -> void:
+	var code: String = (load("res://tools/forest_scatter_preview.gd") as GDScript).source_code
+	assert_false(code.contains("Color(c.r, c.g, c.b, 1.0)"), "альфа custom data — не стала 1")
+	assert_true(code.contains("ForestLayer.draws_lace("), "прапорець — тим самим правилом, що в бою")
+
+
 ## Атлас крони читається одним texture() на фрагмент (ліс — найдорожчий за фрагментами шар кадру на телефоні), а
 ## зміщення mip цієї вибірки росте з рівнем mip: зблизька −0,5, здаля +1. Із −0,5 і здаля дрібний малюнок пучка рябів
 ## крапом. Числа точні: зсунута межа розмиває крони z6 або повертає крап на z12.
 func test_crown_samples_the_atlas_once_with_a_bias_rising_with_distance() -> void:
 	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
-	var frag: String = code.substr(code.find("void fragment()"), code.find("void light()") - code.find("void fragment()"))
-	assert_eq(frag.count("texture(albedo_tex"), 1, "одна вибірка атласу")
-	assert_eq(frag.count("textureLod(albedo_tex"), 0, "без другої вибірки")
-	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));"
-	assert_true(frag.contains(FETCH), "зміщення — від рівня mip")
-	assert_lt(frag.find("float lod ="), frag.find(FETCH), "рівень mip — до вибірки")
 	for u: String in ["near_bias = -0.5;", "far_bias = 1.0;", "bias_lo = 1.5;", "bias_hi = 2.5;"]:
 		assert_true(code.contains("uniform float " + u), u)
-	for r: String in ["mobile", "gl_compatibility"]:
-		assert_true(ForestLayer.batch_code(r).contains(FETCH), "%s: злита крона — та сама вибірка" % r)
+	# Кожен код, який збирає шар: злиті крони обох рендерерів, дешеве світло й світло рушія, колір і глибина розчинення.
+	var f := _ring_layer(&"late")
+	var codes: Dictionary = {"файл": code, "batch mobile": ForestLayer.batch_code("mobile"),
+			"batch compatibility": ForestLayer.batch_code("gl_compatibility")}
+	for k in f._light_codes.size():
+		var c: String = f._light_codes[k][1]
+		codes["шар %d, дешеве світло" % k] = ForestLayer.opaque_cut(c)
+		codes["шар %d, світло рушія" % k] = ForestLayer.without_cheap_light(c)
+	for name: String in codes:
+		assert_eq(_fetch_problems(codes[name]), [] as Array[String], name)
+	# Перевірка сама ловить те, від чого береже: рівень mip без похідних, вибірку в допоміжній функції, другу вибірку.
+	var lod_line: String = "float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);"
+	assert_ne(_fetch_problems(code.replace(lod_line, "float lod = 0.0;")), [] as Array[String], "мутант: lod = 0")
+	assert_ne(_fetch_problems(code.replace(lod_line, "")), [] as Array[String], "мутант: lod не оголошено")
+	assert_ne(_fetch_problems(code.replace("void vertex() {", "vec4 peek(vec2 uv) { return texture(albedo_tex, uv); }\n\nvoid vertex() {")),
+			[] as Array[String], "мутант: вибірка в допоміжній функції")
+	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = textureLod(albedo_tex, UV, 4.0).a;")),
+			[] as Array[String], "мутант: друга вибірка")
+
+
+## Чому код крони порушує правило «одна вибірка атласу, зміщення mip від рівня з похідних, рівень — до вибірки».
+func _fetch_problems(code: String) -> Array[String]:
+	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));"
+	const LOD: String = "float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);"
+	var out: Array[String] = []
+	if code.count("texture(albedo_tex") != 1:
+		out.append("вибірок texture(albedo_tex): %d" % code.count("texture(albedo_tex"))
+	if code.count("textureLod(albedo_tex") + code.count("texelFetch(albedo_tex") + code.count("textureGrad(albedo_tex") > 0:
+		out.append("друга вибірка атласу")
+	if code.count(FETCH) != 1:
+		out.append("вибірка не та")
+	if code.count(LOD) != 1:
+		out.append("рівень mip не з похідних")
+	elif code.find(LOD) > code.find(FETCH):
+		out.append("рівень mip після вибірки")
+	var frag: int = code.find("void fragment()")
+	if frag < 0 or code.find(FETCH) < frag or code.find(FETCH) > code.find("void light()"):
+		out.append("вибірка не у fragment()")
+	return out

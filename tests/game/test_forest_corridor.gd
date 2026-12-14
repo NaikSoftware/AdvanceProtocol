@@ -352,6 +352,25 @@ func test_tree_scale_reaches_its_cards_in_the_batch_and_the_fade_copy() -> void:
 	var batch: FoliageBatch = g["batch"]
 	var t: Vector2i = batch._at(int(g["first"]) + int(pick["i"]), 1)
 	assert_almost_eq(batch.image.get_pixelv(t).r, s, 1e-4, "злита сітка: масштаб картки в таблиці")
+	# Сама злита сітка: вершини цього екземпляра (CUSTOM0 = його номер) несуть UV2 форми без масштабу — масштаб додає
+	# шейдер з таблиці. UV2, уже помножений у сітці, шейдер помножив би ще раз.
+	var id: int = int(g["first"]) + int(pick["i"])
+	var merged: Array = ((g["mmi"] as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)
+	var ids: Variant = merged[Mesh.ARRAY_CUSTOM0]
+	if ids is PackedByteArray:
+		ids = (ids as PackedByteArray).to_float32_array()
+	var merged_uv2: PackedVector2Array = merged[Mesh.ARRAY_TEX_UV2]
+	var mine := PackedVector2Array()
+	for k in (ids as PackedFloat32Array).size():
+		if roundi((ids as PackedFloat32Array)[k]) == id:
+			mine.append(merged_uv2[k])
+	var form_uv2: PackedVector2Array = (g["mesh"] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+	assert_eq(mine.size(), form_uv2.size(), "злита сітка: усі вершини екземпляра")
+	var bad: int = 0
+	for k in mine.size():
+		if not mine[k].is_equal_approx(form_uv2[k]):
+			bad += 1
+	assert_eq(bad, 0, "злита сітка: UV2 форми без масштабу")
 	var code: String = ForestLayer.batch_code("mobile")
 	assert_true(code.contains("float s = batch_scale;"), "шейдер бере масштаб картки з таблиці")
 	assert_true(code.contains("v.xy += UV2 * s;"), "картка розгортається на UV2 · масштаб")
