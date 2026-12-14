@@ -2,7 +2,7 @@ class_name FoliageBatch
 extends RefCounted
 ## Злита сітка листя одного атласу: екземпляри всіх форм — один меш на поверхню, а не MultiMesh на
 ## форму (кожна форма була окремим викликом малювання, §8). Дані екземпляра — у таблиці `image`
-## (три текселі на екземпляр: тон і «цілий», масштаб картки, точка постановки), вершина несе лише
+## (три текселі на екземпляр: тон і «цілий», масштаб картки вшир і вгору, точка постановки), вершина несе лише
 ## номер екземпляра в CUSTOM0.x. Розчинення над юнітом — запис у таблицю, а не перебудова меша.
 
 ## Ширина таблиці, текселів.
@@ -47,11 +47,13 @@ func upload() -> void:
 		dirty = false
 
 
-func _put(id: int, xf: Transform3D, rgb: Color) -> void:
+## `card_v` — масштаб картки вгору; від'ємний — той самий, що вшир (рівномірний масштаб екземпляра).
+func _put(id: int, xf: Transform3D, rgb: Color, card_v: float = -1.0) -> void:
 	var a: Vector2i = _at(id, 0)
 	image.set_pixel(a.x, a.y, Color(rgb.r, rgb.g, rgb.b, 1.0))
 	var b: Vector2i = _at(id, 1)
-	image.set_pixel(b.x, b.y, Color(xf.basis.x.length(), 0.0, 0.0, 0.0))
+	var s: float = xf.basis.x.length()
+	image.set_pixel(b.x, b.y, Color(s, card_v if card_v >= 0.0 else s, 0.0, 0.0))
 	var c: Vector2i = _at(id, 2)
 	image.set_pixel(c.x, c.y, Color(xf.origin.x, xf.origin.y, xf.origin.z, 0.0))
 
@@ -61,12 +63,15 @@ static func glsl_decl() -> String:
 	return "uniform sampler2D inst_data : filter_nearest, repeat_disable;"
 
 
-## Початок vertex(): `iid` і доступ до таблиці — `batch_a` (тон, видимість) і `batch_scale`; з
+## Початок vertex(): `iid` і доступ до таблиці — `batch_a` (тон, видимість), `batch_scale` і `batch_card_v` (масштаб
+## картки вшир і вгору); з
 ## `with_origin` ще й `batch_origin` (точка постановки: потрібна лише плямі затінення).
 static func glsl_fetch(with_origin: bool = false) -> String:
 	var code: String = ("int iid = int(CUSTOM0.x + 0.5) * {n};\n"
 			+ "\tvec4 batch_a = texelFetch(inst_data, ivec2(iid % {w}, iid / {w}), 0);\n"
-			+ "\tfloat batch_scale = texelFetch(inst_data, ivec2((iid + 1) % {w}, (iid + 1) / {w}), 0).x;")
+			+ "\tvec2 batch_s2 = texelFetch(inst_data, ivec2((iid + 1) % {w}, (iid + 1) / {w}), 0).xy;\n"
+			+ "\tfloat batch_scale = batch_s2.x;\n"
+			+ "\tfloat batch_card_v = batch_s2.y;")
 	if with_origin:
 		code += "\n\tvec3 batch_origin = texelFetch(inst_data, ivec2((iid + 2) % {w}, (iid + 2) / {w}), 0).xyz;"
 	return code.format({"n": TEXELS, "w": W})
@@ -117,7 +122,7 @@ func merge(entries: Array, register: bool) -> Array:
 			for i: int in src_i:
 				idx.append(base + i)
 			if register:
-				_put(id, xf, it["rgb"])
+				_put(id, xf, it["rgb"], float(it.get("card_v", -1.0)))
 			id += 1
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

@@ -108,17 +108,51 @@ func test_a_tree_beside_the_corridor_is_lowered_not_replaced(p = use_parameters(
 	assert_gt(lowered, 0, "%s: біля просіки є дерева, яким досить стати нижчими" % p)
 
 
+## Кущ на місці дерева під проводом ширший за звичайний лише вшир: і в плані, і в картках, що його малюють. Картка
+## розгортається до камери в шейдері на UV2 · (масштаб вшир, масштаб картки вгору) — у злитій сітці з таблиці батча
+## (текстель 1: R і G), у розчиненій копії — уже в UV2 вершин. Якби картка бралась на масштаб вшир обома осями, кущ на
+## екрані був би на ~0,15 тайла вищим.
 func test_wire_shrub_is_wider_not_taller() -> void:
 	var view: BoardView = _view("ridge")
-	var n: int = 0
-	for e: Dictionary in view.forest().board_plan:
+	var f: ForestLayer = view.forest()
+	var wide: float = ForestLayer.WIRE_SHRUB_R / ForestLayer.SHRUB_R
+	var shrubs: Array[Vector2] = []
+	for e: Dictionary in f.board_plan:
 		if String(e["node"]).begins_with("Shrub_") and is_equal_approx(float(e["r"]), ForestLayer.WIRE_SHRUB_R):
 			var b: Basis = e["xf"].basis
-			assert_almost_eq(b.get_scale().x, 1.4, 1e-4)
+			assert_almost_eq(b.get_scale().x, wide, 1e-4)
 			assert_almost_eq(b.get_scale().y, 1.0, 1e-4)
-			assert_almost_eq(b.get_scale().z, 1.4, 1e-4)
-			n += 1
-	assert_gt(n, 0, "на Ridge є кущі під проводом")
+			assert_almost_eq(b.get_scale().z, wide, 1e-4)
+			shrubs.append(e["pos"])
+	assert_gt(shrubs.size(), 0, "на Ridge є кущі під проводом")
+	# Злита сітка: масштаб картки вшир і вгору в таблиці батча.
+	var seen: int = 0
+	for g: Dictionary in f._fadable:
+		var list: Array = g["list"]
+		for i in list.size():
+			if not shrubs.has(list[i]["pos"]):
+				continue
+			var batch: FoliageBatch = g["batch"]
+			var t: Vector2i = batch._at(int(g["first"]) + i, 1)
+			var px: Color = batch.image.get_pixelv(t)
+			assert_almost_eq(px.r, wide, 1e-4, "картка вшир")
+			assert_almost_eq(px.g, 1.0, 1e-4, "картка вгору — масштаб куща вгору")
+			seen += 1
+	assert_eq(seen, shrubs.size(), "кожен кущ під проводом — у злитій сітці")
+	var code: String = ForestLayer.batch_code("mobile")
+	assert_true(code.contains("v.xy += UV2 * vec2(s, s_v);"), "шейдер розгортає картку двома масштабами")
+	assert_true(code.contains("float s_v = batch_card_v;"), "масштаб картки вгору — з таблиці батча")
+	# Розчинена копія: UV2 вершин уже помножено на масштаб вшир і вгору окремо.
+	var it: Dictionary = {}
+	for g: Dictionary in f._fadable:
+		for x: Dictionary in g["list"]:
+			if x["pos"] == shrubs[0]:
+				it = {"mesh": g["mesh"], "xf": x["xf"], "rgb": x["rgb"], "alpha": 0.35, "card_v": x.get("card_v", -1.0)}
+	assert_false(it.is_empty())
+	var src: PackedVector2Array = (it["mesh"] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+	var got: PackedVector2Array = f._fade_mesh([it]).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+	for i in src.size():
+		assert_almost_eq(got[i], src[i] * Vector2(wide, 1.0), Vector2(1e-4, 1e-4), "розчинена картка %d" % i)
 
 
 ## Кожна клітинка стоячого лісу карти (сезон — як у бою) читається лісом і на типовому зумі, і понад DETAIL_ZOOM, де

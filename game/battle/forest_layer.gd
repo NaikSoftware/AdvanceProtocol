@@ -671,6 +671,8 @@ func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 	var wide: float = WIRE_SHRUB_R / SHRUB_R
 	out["xf"] = Transform3D(Basis(Vector3.UP, u * TAU).scaled(Vector3(wide, 1.0, wide)), (e["xf"] as Transform3D).origin)
 	out["r"] = WIRE_SHRUB_R
+	# Картки куща — на масштаб куща вгору (1), не вшир: кущ ширший, а не вищий і на екрані.
+	out["card_v"] = 1.0
 	return out
 
 
@@ -873,6 +875,8 @@ func _build_ring() -> void:
 			groups[key] = []
 		var it: Dictionary = {"xf": _on_ground(xf), "rgb": e["rgb"], "pos": p, "r": float(e["r"]) * xf.basis.get_scale().x / maxf(e["xf"].basis.get_scale().x, 1e-3),
 				"top": top, "node": node, "own_r": float(e["r"])}
+		if e.has("card_v"):
+			it["card_v"] = e["card_v"]
 		(groups[key] as Array).append(it)
 		if crown:
 			_ring_crowns.append(it)
@@ -939,6 +943,8 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 		elif top < UNDER_TOP and ForestScatter.depth(_cells, p) > UNDER_DEPTH:
 			cls = "under"
 		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top}
+		if e.has("card_v"):
+			it["card_v"] = e["card_v"]
 		placed.append([cls, node, it])
 		if cls != "under" and top >= FADE_MIN_TOP:
 			var c := Vector2i(roundi(p.x), roundi(p.y))
@@ -1253,7 +1259,8 @@ func _apply_fade() -> void:
 				var atlas: Texture2D = _atlas_of[g["mesh"]]
 				if not faded.has(atlas):
 					faded[atlas] = []
-				(faded[atlas] as Array).append({"mesh": g["mesh"], "xf": list[i]["xf"], "rgb": list[i]["rgb"], "alpha": lerpf(FADE_ALPHA, 1.0, k)})
+				(faded[atlas] as Array).append({"mesh": g["mesh"], "xf": list[i]["xf"], "rgb": list[i]["rgb"], "alpha": lerpf(FADE_ALPHA, 1.0, k),
+						"card_v": list[i].get("card_v", -1.0)})
 		g["alpha"] = alpha
 	for g: Dictionary in _ring_fadable + _fadable:
 		(g["batch"] as FoliageBatch).upload()
@@ -1275,7 +1282,8 @@ func warm_fade(near: Vector2i) -> Vector2i:
 				continue
 			var d: float = (it["pos"] as Vector2).distance_squared_to(Vector2(near))
 			if not pick.has(atlas) or d < float(pick[atlas][0]):
-				pick[atlas] = [d, {"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": FADE_ALPHA, "pos": it["pos"]}]
+				pick[atlas] = [d, {"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": FADE_ALPHA, "pos": it["pos"],
+						"card_v": it.get("card_v", -1.0)}]
 	_free(_soft_nodes)
 	var faded: Dictionary = {}
 	var cell := Vector2i(-1, -1)
@@ -1313,7 +1321,7 @@ func _show_fade(faded: Dictionary) -> void:
 
 
 ## Розчинені екземпляри одного атласу — одна сітка у світових координатах: вершини й нормалі
-## перетворені, зсув кута картки (UV2) помножено на горизонтальний масштаб екземпляра (шейдер
+## перетворені, зсув кута картки (UV2) помножено на масштаб картки екземпляра вшир і вгору (шейдер
 ## множить на масштаб моделі, а в злитої сітки він 1), тон — у CUSTOM0, прозорість — в альфі кольору.
 func _fade_mesh(items: Array) -> ArrayMesh:
 	var v := PackedVector3Array()
@@ -1330,6 +1338,8 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 		var a: Array = _arrays[mesh]
 		var xf: Transform3D = it["xf"]
 		var s: float = xf.basis.x.length()
+		var sv: float = float(it.get("card_v", -1.0))
+		var card := Vector2(s, sv if sv >= 0.0 else s)
 		var rgb: Color = it["rgb"]
 		var base: int = v.size()
 		var src_v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -1341,7 +1351,7 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 			v.append(xf * src_v[i])
 			nrm.append((xf.basis * src_n[i]).normalized())
 			uv.append(src_uv[i])
-			uv2.append(src_uv2[i] * s)
+			uv2.append(src_uv2[i] * card)
 			var c: Color = src_c[i] if not src_c.is_empty() else Color.WHITE
 			col.append(Color(c.r, c.g, c.b, float(it["alpha"])))
 			tone.append_array([rgb.r, rgb.g, rgb.b, 1.0])
@@ -1420,7 +1430,8 @@ static func batch_code(renderer: String) -> String:
 	var code: String = _replace_checked(_SHADER.code, [
 			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + FoliageBatch.glsl_decl()],
 			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", fetch],
-			["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"]])
+			["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"],
+			["float s_v = s;", "float s_v = batch_card_v;"]])
 	if renderer != "gl_compatibility":
 		return code
 	# Юніта під кронами відкриває прохід глибини розчинення (FOREST_PRIORITY): за найближчою
