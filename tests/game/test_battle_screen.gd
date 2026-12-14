@@ -2355,4 +2355,3 @@ func test_forest_sun_carries_the_maps_foliage_light() -> void:
 	assert_eq(bv.foliage_wrap, 0.5)
 	assert_eq(BattleLook.new().foliage_floor, 0.12, "типове — похмура River")
 	assert_eq(BattleLook.new().foliage_wrap, 0.3, "типове — похмура River")
-

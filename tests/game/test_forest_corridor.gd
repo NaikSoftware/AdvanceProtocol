@@ -2,6 +2,8 @@ extends GutTest
 ## Просіка ЛЕП у лісі: на справжніх картах жодне дерево не стоїть стовбуром ближче за TRUNK_CLEAR
 ## до прольоту, а клітинка лісу під прольотом лишається лісом.
 
+const WireClearance = preload("res://tests/game/test_wire_clearance.gd")
+
 var _views: Dictionary = {}
 
 
@@ -84,17 +86,24 @@ func test_a_tree_beside_the_corridor_is_lowered_not_replaced(p = use_parameters(
 			continue
 		if ForestLayer.screen_gap(pos, top, float(e["r"]), f.spans, node) >= ForestLayer.CROWN_MARGIN:
 			continue
-		var k: float = ForestLayer.WIRE_LOW_MIN
-		if ForestLayer.screen_gap(pos, top * k, float(e["r"]) * k, f.spans, node) < ForestLayer.CROWN_MARGIN:
+		# Найвищий із кроків зниження, на якому крона вже не лягає на дріт: дерево нижчає рівно настільки, а не до межі.
+		var want: float = -1.0
+		for k: float in [0.85, 0.7, ForestLayer.WIRE_LOW_MIN]:
+			if ForestLayer.screen_gap(pos, top * k, float(e["r"]) * k, f.spans, node) >= ForestLayer.CROWN_MARGIN:
+				want = k
+				break
+		if want < 0.0:
 			continue
+		if f.fences.any(func(r: Rect2) -> bool: return VegetationLayer._rect_dist(r, pos) < float(e["r"]) + VegetationLayer.FENCE_CROWN_PAD):
+			continue  # біля паркану рослина меншає ще й за іншим правилом
 		var c: Dictionary = f._cleared(e)
-		if c.is_empty():
-			continue  # знята біля паркану — то інше правило
 		assert_eq(c["node"], node, "%s: дерево в %s стало %s" % [p, pos, c["node"]])
 		var s: float = (c["xf"] as Transform3D).basis.get_scale().y / (e["xf"] as Transform3D).basis.get_scale().y
-		assert_between(s, ForestLayer.WIRE_LOW_MIN - 1e-4, 1.0 - 1e-4, "%s: дерево в %s нижче, ніж було" % [p, pos])
+		assert_almost_eq(s, want, 1e-4, "%s: дерево в %s нижчає до %.2f" % [p, pos, want])
 		var ctop: float = float(f._lib[node]["h"]) * (c["xf"] as Transform3D).basis.get_scale().y
-		assert_gte(ForestLayer.screen_gap(pos, ctop, float(c["r"]), f.spans, node), ForestLayer.CROWN_MARGIN, "%s: нижче дерево в %s ще лягає на дріт" % [p, pos])
+		# Зазор — незалежною проєкцією камери (test_wire_clearance), а не тією, якою його рахує просіка.
+		var g: float = WireClearance.camera_gap(pos, WireClearance._foot(node, ctop), ctop, float(c["r"]), f.spans)
+		assert_gte(g, ForestLayer.CROWN_MARGIN - 0.03, "%s: нижче дерево в %s ще лягає на дріт" % [p, pos])
 		lowered += 1
 	assert_gt(lowered, 0, "%s: біля просіки є дерева, яким досить стати нижчими" % p)
 
