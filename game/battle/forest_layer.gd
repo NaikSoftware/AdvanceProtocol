@@ -93,6 +93,8 @@ const WIRE_LOW_MIN: float = 0.5
 const SHRUB_R: float = 0.3
 ## Рослина біля паркану меншає до цієї частки, щоб крона не нависала над ним; ще менша — знімається.
 const FENCE_SHRINK_MIN: float = 0.4
+## Найближча до камери глибина (тайли), до якої проєкція `screen_gap` відсікає проліт.
+const NEAR_DEPTH: float = 0.1
 const WIRE_SHRUB_R: float = 0.42
 ## Висота проводу над землею (тайли) й додатковий зазор до опори: траверса, розтяжка й гілки, що виходять за радіус крони.
 const POLE_PAD: float = 0.5
@@ -713,14 +715,17 @@ static func screen_gap(p: Vector2, top: float, r: float, span_list: Array, node:
 		var a: Vector2 = _project(v, Vector3(0.0, 0.0, foot))
 		var b: Vector2 = _project(v, Vector3(0.0, 0.0, top))
 		for i in range(0, near.size(), 2):
-			var c0: Vector2 = _project(v, Vector3(near[i].x, near[i].y, 0.0))
-			var c1: Vector2 = _project(v, Vector3(near[i].x, near[i].y, WIRE_HEIGHT))
-			var d0: Vector2 = _project(v, Vector3(near[i + 1].x, near[i + 1].y, 0.0))
-			var d1: Vector2 = _project(v, Vector3(near[i + 1].x, near[i + 1].y, WIRE_HEIGHT))
-			best = minf(best, _seg_dist(a, b, c1, d1))
+			var c0 := Vector3(near[i].x, near[i].y, 0.0)
+			var c1 := Vector3(near[i].x, near[i].y, WIRE_HEIGHT)
+			var d0 := Vector3(near[i + 1].x, near[i + 1].y, 0.0)
+			var d1 := Vector3(near[i + 1].x, near[i + 1].y, WIRE_HEIGHT)
+			var wire: PackedVector2Array = _project_seg(v, c1, d1)
+			if not wire.is_empty():
+				best = minf(best, _seg_dist(a, b, wire[0], wire[1]))
 			# Стовп — вертикаль від землі до дроту на кінцях прольоту: крона не лягає й на нього.
-			best = minf(best, _seg_dist(a, b, c0, c1) - POLE_PAD)
-			best = minf(best, _seg_dist(a, b, d0, d1) - POLE_PAD)
+			for pole: PackedVector2Array in [_project_seg(v, c0, c1), _project_seg(v, d0, d1)]:
+				if not pole.is_empty():
+					best = minf(best, _seg_dist(a, b, pole[0], pole[1]) - POLE_PAD)
 		if best - r < stop_below:
 			break
 	return best - r
@@ -731,6 +736,20 @@ static func _project(v: PackedVector3Array, q: Vector3) -> Vector2:
 	var rel: Vector3 = v[0] + q
 	var depth: float = rel.dot(v[1])
 	return Vector2(rel.x, rel.dot(v[2])) / (depth * v[3].x)
+
+
+## Відрізок a–b (як у `_project`) на екрані, відсічений площиною перед камерою: точка за камерою не має проєкції, і без
+## відсікання проліт, що тягнеться за камеру (кільце), перекидався через увесь кадр. Порожній — відрізок цілком за камерою.
+static func _project_seg(v: PackedVector3Array, a: Vector3, b: Vector3) -> PackedVector2Array:
+	var da: float = (v[0] + a).dot(v[1]) - NEAR_DEPTH
+	var db: float = (v[0] + b).dot(v[1]) - NEAR_DEPTH
+	if da <= 0.0 and db <= 0.0:
+		return PackedVector2Array()
+	if da < 0.0:
+		a = a.lerp(b, da / (da - db))
+	elif db < 0.0:
+		b = b.lerp(a, db / (db - da))
+	return PackedVector2Array([_project(v, a), _project(v, b)])
 
 
 ## Камера гри на зумі `zoom`, коли рослина стоїть на екрані в (u, v) (половини висоти кадру від центру, v угору):

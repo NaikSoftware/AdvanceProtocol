@@ -144,6 +144,21 @@ func test_lowered_spruce_behind_the_wire_is_clear_on_far_zoom() -> void:
 	assert_eq(bad, [] as Array[String], "знижена ялина за дротом лягає на дріт")
 
 
+## Проліт, що тягнеться за камеру (кільце Ridge: дріт іде далеко за край дошки), не перекидається на екрані: точка за
+## камерою не має проєкції, і без відсікання площиною камери проліт за 6 тайлів убік перетинав кадр через кущ 0,27.
+## Найближче до куща на екрані — далекий кінець прольоту (убік 6 / глибина спадає з глибиною), тож довгий проліт дає
+## рівно той зазор, що й його частина перед камерою.
+func test_span_behind_the_camera_does_not_wrap_onto_the_plant() -> void:
+	var fwd: Vector2 = ForestLayer._view_fwd()
+	var side := Vector2(-fwd.y, fwd.x)
+	var p := Vector2(30.0, 12.0)
+	var far_end: Vector2 = p + side * 6.0 + fwd * 40.0
+	var long_gap: float = ForestLayer.screen_gap(p, 0.27, 0.3, [[p + side * 6.0 - fwd * 40.0, far_end]], "Shrub_Thorn")
+	var front_gap: float = ForestLayer.screen_gap(p, 0.27, 0.3, [[p + side * 6.0 - fwd * 2.0, far_end]], "Shrub_Thorn")
+	assert_gt(front_gap, 0.5, "передумова: кущ за 6 тайлів від дроту вільний")
+	assert_almost_eq(long_gap, front_gap, 1e-4, "частина прольоту за камерою лягла на кущ")
+
+
 ## На справжніх картах (сезон — як у бою) жодна крона дошки вища за LOW_KEEP не лягає на дріт на жодному зумі гри.
 func test_no_board_crown_on_a_wire_on_any_zoom(p = use_parameters(["river", "ridge", "crossroads"])) -> void:
 	var m: MapData = load("res://maps/%s.tres" % p) as MapData
