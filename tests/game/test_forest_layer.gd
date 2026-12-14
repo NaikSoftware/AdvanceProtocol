@@ -744,8 +744,12 @@ func test_crown_shade_follows_height_in_the_crown_not_the_card_normal() -> void:
 ## колір після source_color; кора (не картка) не стискається.
 func test_leaf_brightness_is_compressed_toward_the_atlas_median() -> void:
 	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
-	assert_true(code.contains("t.rgb *= mix(1.0, mix(1.0, leaf_mid / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);"),
+	assert_true(code.contains("t.rgb *= mix(1.0, mix(1.0, leaf_mid_tex / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);"),
 			"стискання яскравості картки, лише здаля")
+	# Mobile — лінійна медіана як є; Compatibility не переводить вибірку в лінійний простір, тож ціль там у sRGB.
+	assert_true(code.contains("#else\n\tfloat leaf_mid_tex = leaf_mid;\n#endif"), "Mobile: ціль — лінійна leaf_mid")
+	assert_true(code.contains("#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\n") and code.contains("1.055 * pow(leaf_mid, 1.0 / 2.4) - 0.055"),
+			"Compatibility: ціль — sRGB-кодування leaf_mid")
 	# Зблизька (z6, mip ≈ 1,6) малюнок листя — деталь, а не крап: стискання вмикається від mip 1,6 до повного на 2,2 (z12).
 	for u: String in ["leaf_contrast = 0.65;", "leaf_lo = 1.6;", "leaf_hi = 2.2;"]:
 		assert_true(code.contains("uniform float " + u), u)
