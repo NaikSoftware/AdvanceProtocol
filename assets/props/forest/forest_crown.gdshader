@@ -63,11 +63,15 @@ uniform float cut_far = 0.4;
 // Зміщення mip вибірки атласу: зблизька near_bias (ближні крони на мінімальному зумі інакше розмиті), від рівня mip
 // bias_lo до bias_hi воно росте до far_bias. Із −0,5 і здаля (z12 — mip ≈ 2,2) дрібний малюнок і дірки альфи пучка
 // брались із надто різкого рівня, і на межі світлої й темної картки крона рябіла крапом (частка |Лапласіан| > 40 на
-// Ridge z12 — 20 % проти 4 % зі старим грубим кольором). Ближня межа 1,5 лишає різкими крони z6 (mip ≈ 1,6).
+// Ridge z12 — 20 % проти 4 % зі старим грубим кольором). Листяна крона z6 (mip ≈ 1,6, p90 2,5) уже трохи в рампі: її
+// листя від цього лише м'якшає.
 uniform float near_bias = -0.5;
 uniform float far_bias = 1.0;
 uniform float bias_lo = 1.5;
 uniform float bias_hi = 2.5;
+// Гола крона (прапорець екземпляра) іде в рампу на стільки рівнів mip пізніше: мереживо гілок на z6 у рампі
+// розпливалось у бурі грудки, а здаля (z20, mip ≈ 3,7) зміщення гасить і її крап.
+uniform float bare_lod_shift = 1.0;
 // Ширина краю alpha-to-coverage (у частках альфи).
 uniform float a2c_edge = 0.3;
 // Кора й стовбури темніші: стовбур стоїть у тіні крони, а розсіяне світло неба на нього
@@ -132,6 +136,8 @@ varying float is_card;
 varying flat float card_half;
 varying vec3 inst_tone;
 varying flat float piece_hash;
+// Зсув рампи зміщення mip для голої крони (bare_lod_shift або 0).
+varying flat float lace;
 // Висота землі під деревом: на ній шукаються лінії під кроною.
 varying flat float base_y;
 // Затінення пучка (пучок × крона × небо) — у вершинах, а не на піксель: усе це гладке в межах картки.
@@ -208,6 +214,7 @@ void vertex() {
 	base_y = MODEL_MATRIX[3].y;
 	// Без custom data (поодинокий MeshInstance3D) INSTANCE_CUSTOM — нулі: тон 1.
 	inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);
+	lace = INSTANCE_CUSTOM.a * bare_lod_shift;
 	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	is_card = dot(UV2, UV2) > 0.0 ? 1.0 : 0.0;
 	// Півдіагональ картки (усі 4 кути однаково далекі від центру) — для градієнта пучка.
@@ -246,7 +253,7 @@ void fragment() {
 	// зміщення mip, і поріг альфи.
 	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
 	float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);
-	vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod)));
+	vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));
 	// Тінь напрямленого світла рендериться ортографічно, а камера гри — у перспективі.
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;
 	// На далеких mip-рівнях тонкі гілки усереднюються з прозорим тлом і тануть під порогом:

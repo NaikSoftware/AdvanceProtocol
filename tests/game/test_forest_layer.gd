@@ -719,7 +719,7 @@ func test_crown_samples_the_atlas_once_with_a_bias_rising_with_distance() -> voi
 	var frag: String = code.substr(code.find("void fragment()"), code.find("void light()") - code.find("void fragment()"))
 	assert_eq(frag.count("texture(albedo_tex"), 1, "одна вибірка атласу")
 	assert_eq(frag.count("textureLod(albedo_tex"), 0, "без другої вибірки")
-	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod)));"
+	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));"
 	assert_true(frag.contains(FETCH), "зміщення — від рівня mip")
 	assert_lt(frag.find("float lod ="), frag.find(FETCH), "рівень mip — до вибірки")
 	for u: String in ["near_bias = -0.5;", "far_bias = 1.0;", "bias_lo = 1.5;", "bias_hi = 2.5;"]:

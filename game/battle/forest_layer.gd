@@ -571,7 +571,8 @@ func _load_library() -> void:
 			["\t\t\t\tif (over) {\n\t\t\t\t\tabove_mark = 0.0;\n\t\t\t\t}\n", ""],
 			["ROUGHNESS = 1.0;", "ROUGHNESS = 1.0;\n\t" + _FADE_ALPHA_LINE],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"],
-			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", "inst_tone = CUSTOM0.rgb;"]])
+			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", "inst_tone = CUSTOM0.rgb;"],
+			["lace = INSTANCE_CUSTOM.a * bare_lod_shift;", "lace = CUSTOM0.a * bare_lod_shift;"]])
 	var depth_code: String = _replace_checked(color_code, [
 			["render_mode cull_disabled, skip_vertex_transform", "render_mode cull_disabled, depth_draw_always, skip_vertex_transform"],
 			[_FADE_ALPHA_LINE, "ALPHA = 0.0;"]])
@@ -875,7 +876,7 @@ func _build_ring() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		var it: Dictionary = {"xf": _on_ground(xf), "rgb": e["rgb"], "pos": p, "r": float(e["r"]) * xf.basis.get_scale().x / maxf(e["xf"].basis.get_scale().x, 1e-3),
-				"top": top, "node": node, "own_r": float(e["r"])}
+				"top": top, "node": node, "own_r": float(e["r"]), "bark": bark_tone(node, e["rgb"]), "lace": 1.0 if _is_bare(node) else 0.0}
 		(groups[key] as Array).append(it)
 		if crown:
 			_ring_crowns.append(it)
@@ -941,7 +942,8 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 			cls = "canopy"
 		elif top < UNDER_TOP and ForestScatter.depth(_cells, p) > UNDER_DEPTH:
 			cls = "under"
-		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top}
+		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top,
+				"bark": bark_tone(e["node"], e["rgb"]), "lace": 1.0 if _is_bare(e["node"]) else 0.0}
 		placed.append([cls, node, it])
 		if cls != "under" and top >= FADE_MIN_TOP:
 			var c := Vector2i(roundi(p.x), roundi(p.y))
@@ -1284,7 +1286,7 @@ func _apply_fade() -> void:
 				var atlas: Texture2D = _atlas_of[g["mesh"]]
 				if not faded.has(atlas):
 					faded[atlas] = []
-				(faded[atlas] as Array).append({"mesh": g["mesh"], "xf": list[i]["xf"], "rgb": list[i]["rgb"], "alpha": lerpf(FADE_ALPHA, 1.0, k)})
+				(faded[atlas] as Array).append(_fade_item(g["mesh"], list[i], lerpf(FADE_ALPHA, 1.0, k)))
 		g["alpha"] = alpha
 	for g: Dictionary in _ring_fadable + _fadable:
 		(g["batch"] as FoliageBatch).upload()
@@ -1306,7 +1308,7 @@ func warm_fade(near: Vector2i) -> Vector2i:
 				continue
 			var d: float = (it["pos"] as Vector2).distance_squared_to(Vector2(near))
 			if not pick.has(atlas) or d < float(pick[atlas][0]):
-				pick[atlas] = [d, {"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": FADE_ALPHA, "pos": it["pos"]}]
+				pick[atlas] = [d, _fade_item(g["mesh"], it, FADE_ALPHA)]
 	_free(_soft_nodes)
 	var faded: Dictionary = {}
 	var cell := Vector2i(-1, -1)
@@ -1343,9 +1345,22 @@ func _show_fade(faded: Dictionary) -> void:
 		_soft_nodes.append(c)
 
 
+## Запис розчиненої копії для `_fade_mesh`: екземпляр `it` форми `mesh` із прозорістю `alpha`.
+func _fade_item(mesh: Mesh, it: Dictionary, alpha: float) -> Dictionary:
+	return {"mesh": mesh, "xf": it["xf"], "rgb": it["rgb"], "bark": it["bark"], "lace": it["lace"], "alpha": alpha, "pos": it["pos"]}
+
+
+## Тон кори екземпляра з тоном `rgb` від розсадки: відтінок тону (бура гола крона, жовтий чи помаранчевий лист) —
+## колір листя, а кора бере лише його яскравість (G): інакше стовбури голих беріз River лягали лососевими смугами.
+## Колода — сама кора, і її бурий тон (ForestScatter.LATE_LOG_WARM) задуманий для кори.
+static func bark_tone(node: String, rgb: Color) -> Color:
+	return Color(rgb.r, rgb.g, rgb.b) if node.begins_with("Log") else Color(rgb.g, rgb.g, rgb.g)
+
+
 ## Розчинені екземпляри одного атласу — одна сітка у світових координатах: вершини й нормалі
 ## перетворені, зсув кута картки (UV2) помножено на горизонтальний масштаб екземпляра (шейдер
-## множить на масштаб моделі, а в злитої сітки він 1), тон — у CUSTOM0, прозорість — в альфі кольору.
+## множить на масштаб моделі, а в злитої сітки він 1), тон — у CUSTOM0 (у вершин кори — тон кори), прапорець голої
+## крони — у CUSTOM0.a, прозорість — в альфі кольору.
 func _fade_mesh(items: Array) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var nrm := PackedVector3Array()
@@ -1362,6 +1377,8 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 		var xf: Transform3D = it["xf"]
 		var s: float = xf.basis.x.length()
 		var rgb: Color = it["rgb"]
+		var bark: Color = it.get("bark", rgb)
+		var lace: float = float(it.get("lace", 0.0))
 		var base: int = v.size()
 		var src_v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var src_n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
@@ -1375,7 +1392,8 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 			uv2.append(src_uv2[i] * s)
 			var c: Color = src_c[i] if not src_c.is_empty() else Color.WHITE
 			col.append(Color(c.r, c.g, c.b, float(it["alpha"])))
-			tone.append_array([rgb.r, rgb.g, rgb.b, 1.0])
+			var c_tone: Color = rgb if src_uv2[i] != Vector2.ZERO else bark
+			tone.append_array([c_tone.r, c_tone.g, c_tone.b, lace])
 		for i: int in a[Mesh.ARRAY_INDEX]:
 			idx.append(base + i)
 	var arrays: Array = []
@@ -1447,10 +1465,12 @@ static func engine_light(code: String, renderer: String) -> String:
 static func batch_code(renderer: String) -> String:
 	# Злита сітка: тон, масштаб картки й видимість екземпляра беруться з таблиці за номером у
 	# CUSTOM0.x (у MultiMesh це були б INSTANCE_CUSTOM і масштаб матриці).
-	var fetch: String = FoliageBatch.glsl_fetch(true) + "\n\tinst_tone = batch_a.rgb;\n\tCOLOR.a *= batch_a.a;\n\tbase_y = batch_origin.y;"
+	var fetch: String = (FoliageBatch.glsl_fetch(true) + "\n\tinst_tone = dot(UV2, UV2) > 0.0 ? batch_a.rgb : batch_b.gba;"
+			+ "\n\tCOLOR.a *= batch_a.a;\n\tbase_y = batch_origin.y;")
 	var code: String = _replace_checked(_SHADER.code, [
 			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + FoliageBatch.glsl_decl()],
 			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", fetch],
+			["lace = INSTANCE_CUSTOM.a * bare_lod_shift;", "lace = batch_c.a * bare_lod_shift;"],
 			["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"]])
 	if renderer != "gl_compatibility":
 		return code

@@ -363,3 +363,86 @@ func test_tree_scale_reaches_its_cards_in_the_batch_and_the_fade_copy() -> void:
 		if not got[i].is_equal_approx(src[i] * s):
 			off += 1
 	assert_eq(off, 0, "розчинена копія: UV2 вершин помножено на масштаб")
+
+
+## Група батча з мешем форми `node` і екземпляр у ній, що задовольняє `ok`; порожній словник — нема.
+func _pick_in(f: ForestLayer, node: String, ok: Callable = func(_it: Dictionary) -> bool: return true) -> Dictionary:
+	for g: Dictionary in f._fadable:
+		if g["mesh"] != f._mesh.get(node):
+			continue
+		var list: Array = g["list"]
+		for i in list.size():
+			if ok.call(list[i]):
+				return {"g": g, "i": i, "it": list[i]}
+	return {}
+
+
+## Тон кори в таблиці батча (текстель 1, GBA) і прапорець голої крони (текстель 2, A) екземпляра з `_pick_in`.
+func _texels(pick: Dictionary) -> Array[Color]:
+	var g: Dictionary = pick["g"]
+	var batch: FoliageBatch = g["batch"]
+	var id: int = int(g["first"]) + int(pick["i"])
+	return [batch.image.get_pixelv(batch._at(id, 0)), batch.image.get_pixelv(batch._at(id, 1)), batch.image.get_pixelv(batch._at(id, 2))]
+
+
+## Бурий тон голої крони пізньої осені (LATE_BARE_CROWN) — лише для карток, кора лишається нейтральною: на River z6
+## стовбури голих беріз інакше лягали лососево-рудими смугами. Нейтральна кора — яскравість тону (G) без відтінку, і в
+## злитій сітці (таблиця батча), і в розчиненій копії (CUSTOM0 вершин кори). Колода — сама кора, і її бурий відтінок
+## (LATE_LOG_WARM) — задуманий, тож лишається.
+func test_bark_of_a_late_bare_birch_takes_no_tint() -> void:
+	var f: ForestLayer = _view("river").forest()
+	var pick: Dictionary = _pick_in(f, "Birch_A")
+	assert_false(pick.is_empty(), "передумова: на River є гола береза Birch_A")
+	if pick.is_empty():
+		return
+	var it: Dictionary = pick["it"]
+	var rgb: Color = it["rgb"]
+	assert_gt(rgb.r / rgb.g, 1.3, "передумова: крона голої берези бура")
+	var t: Array[Color] = _texels(pick)
+	assert_almost_eq(t[0].r, rgb.r, 1e-4, "картки — бурий тон")
+	for ch: float in [t[1].g, t[1].b, t[1].a]:
+		assert_almost_eq(ch, rgb.g, 1e-4, "кора в таблиці — сіра, яскравості тону")
+	var code: String = ForestLayer.batch_code("mobile")
+	assert_true(code.contains("inst_tone = dot(UV2, UV2) > 0.0 ? batch_a.rgb : batch_b.gba;"), "кора бере свій тон із таблиці")
+	var src: Array = (pick["g"]["mesh"] as Mesh).surface_get_arrays(0)
+	var got: Array = f._fade_mesh([f._fade_item(pick["g"]["mesh"], it, 0.35)]).surface_get_arrays(0)
+	var uv2: PackedVector2Array = src[Mesh.ARRAY_TEX_UV2]
+	var tone: PackedFloat32Array = got[Mesh.ARRAY_CUSTOM0]
+	var bark: int = 0
+	var bad: int = 0
+	for i in uv2.size():
+		var want: Color = rgb if uv2[i] != Vector2.ZERO else Color(rgb.g, rgb.g, rgb.g)
+		bark += 1 if uv2[i] == Vector2.ZERO else 0
+		if not Color(tone[i * 4], tone[i * 4 + 1], tone[i * 4 + 2]).is_equal_approx(want):
+			bad += 1
+	assert_gt(bark, 0, "передумова: у берези є кора")
+	assert_eq(bad, 0, "розчинена копія: кора сіра, картки бурі")
+	var log: Dictionary = _pick_in(f, "Log_B")
+	if log.is_empty():
+		log = _pick_in(f, "Log_A")
+	assert_false(log.is_empty(), "передумова: на River є колода")
+	if log.is_empty():
+		return
+	var lr: Color = log["it"]["rgb"]
+	var lt: Array[Color] = _texels(log)
+	assert_true(Color(lt[1].g, lt[1].b, lt[1].a).is_equal_approx(Color(lr.r, lr.g, lr.b)), "колода лишає бурий тон кори: %s / %s" % [lt[1], lr])
+
+
+## Гола крона пізньої осені на ближньому зумі тримає мереживо гілок: зміщення mip у неї росте пізніше, на lace рівнів
+## mip (bare_lod_shift), і z6 (mip ≈ 1,6, p90 2,5) лишається різким. Листяна крона (`*_R`) — без зсуву: її рябіння
+## здаля зміщення й гасить. Прапорець — у таблиці батча (текстель 2, A) і в CUSTOM0.a розчиненої копії.
+func test_bare_crowns_keep_their_twig_lace_near() -> void:
+	var f: ForestLayer = _view("river").forest()
+	var bare: Dictionary = _pick_in(f, "Birch_A")
+	var leafy: Dictionary = _pick_in(f, "Birch_R")
+	assert_false(bare.is_empty() or leafy.is_empty(), "передумова: на River є і гола, і листяна береза")
+	if bare.is_empty() or leafy.is_empty():
+		return
+	assert_eq(_texels(bare)[2].a, 1.0, "гола крона позначена в таблиці")
+	assert_eq(_texels(leafy)[2].a, 0.0, "листяна — ні")
+	var tone: PackedFloat32Array = f._fade_mesh([f._fade_item(bare["g"]["mesh"], bare["it"], 0.35)]).surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+	assert_eq(tone[3], 1.0, "розчинена копія голої крони теж позначена")
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	assert_true(code.contains("uniform float bare_lod_shift = 1.0;"), "зсув голої крони — 1 рівень mip")
+	assert_true(code.contains("smoothstep(bias_lo, bias_hi, lod - lace)"), "зсув віднімається від рівня mip")
+	assert_true(ForestLayer.batch_code("mobile").contains("lace = batch_c.a * bare_lod_shift;"), "злита сітка — з таблиці")
