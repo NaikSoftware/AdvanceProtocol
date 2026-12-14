@@ -75,30 +75,8 @@ func test_fed_homes_per_map() -> void:
 		assert_eq([g.fed.size(), g.skipped.size(), g.transformers.size()], want[p], "%s: живлені хати, пропущені, ТП" % p)
 
 
-## Крони дерев (вищих за LOW_KEEP) дошки й кільця лежать на екрані поза дротом: тіло крони й дріт на висоті опори
-## проєктуються вздовж погляду, і зазор між ними не менший за CROWN_MARGIN. Низький підлісок під дротом лишається.
-func test_no_tree_crown_under_a_power_line_on_screen(p = use_parameters(MAPS)) -> void:
-	_props(p)
-	var view: BoardView = _views[p]
-	var spans: Array = view.props().span_lines()
-	var f: ForestLayer = view.forest()
-	var items: Array[Dictionary] = []
-	for e: Dictionary in f.board_plan:
-		var species: String = str(e["node"]).get_slice("_", 0)
-		if e["ground"] or not f._lib.has(e["node"]) or not species in ForestLayer.TREES:
-			continue
-		var top: float = float(f._lib[e["node"]]["h"]) * e["xf"].basis.get_scale().y
-		if top > ForestLayer.LOW_KEEP:
-			items.append({"pos": e["pos"], "r": e["r"], "top": top, "node": e["node"]})
-	for e: Dictionary in f._ring_crowns:
-		items.append({"pos": e["pos"], "r": e["r"], "top": e["top"], "node": e["node"]})
-	assert_gt(items.size(), 0, "%s: передумова — крони є" % p)
-	for it: Dictionary in items:
-		var gap: float = ForestLayer.screen_gap(it["pos"], it["top"], it["r"], spans, it["node"])
-		assert_gte(gap, ForestLayer.CROWN_MARGIN - 1e-4, "%s: %s (h=%.2f) %s на екрані за %.2f від дроту" % [p, it["node"], it["top"], it["pos"], gap])
-
-
-## Підлісок під проводом лишається: просіка не знімає низьких кущів і живоплоту — вони тримають клітину лісом. Скільки
+## Підлісок під проводом лишається: просіка не знімає низьких кущів і живоплоту — вони тримають клітину лісом (у смузі
+## просіки їх лишається понад нуль). Скільки
 ## рослин лишилось у лісовій клітині під прольотом (на екрані тут видно, що ліс не лисіє), тест лише друкує.
 func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> void:
 	_props(p)
@@ -114,12 +92,12 @@ func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> voi
 		var c := Vector2i(roundi(e["pos"].x), roundi(e["pos"].y))
 		count[c] = int(count.get(c, 0)) + 1
 		var top: float = float(f._lib[e["node"]]["h"]) * e["xf"].basis.get_scale().y
-		if top <= ForestLayer.LOW_KEEP and ForestLayer.screen_gap(e["pos"], top, e["r"], spans, e["node"]) < 0.0:
+		if top <= ForestLayer.LOW_KEEP and f._ground_gap(e["pos"]) - float(e["r"]) < ForestLayer.WIRE_STRIP:
 			low_under += 1
 	for c: Vector2i in f._cells:
 		if f._in_board(Vector2(c)) and int(count.get(c, 0)) < 3 and f._ground_gap(Vector2(c)) < 1.5:
 			bare.append(c)
-	gut.p("%s: низького підліску на дроті %d; лісових клітин під прольотом майже без рослин: %s" % [p, low_under, bare])
+	gut.p("%s: низького підліску в смузі просіки %d; лісових клітин під прольотом майже без рослин: %s" % [p, low_under, bare])
 	if p == "river":
 		var tall: Dictionary = {}
 		for e: Dictionary in f.board_plan:
@@ -130,27 +108,16 @@ func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> voi
 		gut.p("river, лісосмуга x=13: рослин (13,0) %d, (13,1) %d, (13,2) %d; високих дерев (13,0) %d, (13,1) %d, (13,2) %d" % [count.get(Vector2i(13, 0), 0), count.get(Vector2i(13, 1), 0), count.get(Vector2i(13, 2), 0), tall.get(Vector2i(13, 0), 0), tall.get(Vector2i(13, 1), 0), tall.get(Vector2i(13, 2), 0)])
 	assert_eq(bare, [] as Array[Vector2i], "%s: лісові клітини під прольотом без рослин" % p)
 	if p != "crossroads":
-		assert_gt(low_under, 0, "%s: низький підлісок під дротом лишається" % p)
+		assert_gt(low_under, 0, "%s: низький підлісок у смузі просіки лишається" % p)
 
 
-## Група дерев Ріки біля (17, 1) стоїть за дротом (13.9, 3.51)–(20.51, 3.51) на 2.5 тайла вглиб, але на екрані дріт
-## на висоті опори лягає їй на крони: камера гри зсуває точку на K тайлів вглиб (ForestLayer.view_k) на кожен тайл висоти. Такого
-## дерева в плані немає, а штучне — лягає на дріт.
+## Дерево лугу за дротом на 2,5 тайла вглиб на екрані лежить на ньому: камера гри зсуває точку на K тайлів вглиб
+## (ForestLayer.view_k) на кожен тайл висоти. Цим зазором VegetationLayer не ставить дерев біля ЛЕП.
 func test_tree_behind_the_wire_lies_on_it_on_screen() -> void:
 	var wire: Array = [[Vector2(13.9, 3.51), Vector2(20.51, 3.51)]]
 	assert_lt(ForestLayer.screen_gap(Vector2(17.0, 1.0), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "крона 1.4 тайла за дротом на екрані лежить на ньому")
 	# За 5 тайлів перед дротом (17, 8.5) крона на зумі 6 угорі кадру ще лягає на низ стовпа (13.9, 3.51); за 6,5 — ні.
 	assert_gt(ForestLayer.screen_gap(Vector2(17.0, 10.0), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "а далеко перед дротом (ближче до камери) — ні")
-	_props("river")
-	var f: ForestLayer = (_views["river"] as BoardView).forest()
-	for e: Dictionary in f.board_plan:
-		var h: float = float(f._lib[e["node"]]["h"]) * e["xf"].basis.get_scale().y if f._lib.has(e["node"]) else 0.0
-		# Ялини групи, на чиї крони лягали три дроти.
-		for at: Vector2 in [Vector2(16.8126, 1.02538), Vector2(17.00087, 1.391728), Vector2(17.43409, 1.265139)]:
-			if h > 1.0 and (e["pos"] as Vector2).distance_to(at) < 0.05:
-				fail_test("дерево %s %s за дротом лишилось" % [e["node"], e["pos"]])
-				return
-	pass_test("ok")
 
 
 ## Береза Ріки (20.35, 1.68) біля дроту у пізню осінь стоїть без листя: це одне ціле дерево з однієї сітки (стовбур і крона — один

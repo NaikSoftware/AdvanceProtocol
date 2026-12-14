@@ -1,13 +1,14 @@
 extends GutTest
-## Крона поза дротом на кожному зумі гри й у кожній точці кадру. Проєкція тут незалежна від ForestLayer.view_k: справжня
+## Зазор на екрані між кроною й дротом (ForestLayer.screen_gap, ним VegetationLayer не ставить дерев лугів і дворів біля
+## ЛЕП) — на кожному зумі гри й у кожній точці кадру. Проєкція тут незалежна від ForestLayer.view_k: справжня
 ## перспектива камери (Projection з констант IsoCameraRig) і піксельна відстань між кроною й дротом на висоті опори,
-## перерахована в тайли вшир. Опорний зум самої просіки (8, верх кадру) пропускав крону, що лягала на дріт на далекому
+## перерахована в тайли вшир. Один опорний зум (8, верх кадру) пропускав крону, що лягала на дріт на далекому
 ## зумі в центрі кадру: на крутішому нахилі дріт проєктується ближче до низьких крон за ним.
 
 ## Співвідношення сторін кадру телефона (Pixel 10 Pro XL, ландшафт).
 const ASPECT: float = 2992.0 / 1344.0
 const H: float = 900.0
-## Зуми гри від 8 (нижче просіка не дивиться — shortcut у ForestLayer.VIEW_ZOOMS) до найдальшого, кроком 1.
+## Зуми гри від 8 (нижче `screen_gap` не дивиться — shortcut у ForestLayer.VIEW_ZOOMS) до найдальшого, кроком 1.
 const ZOOMS: Array[float] = [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0]
 
 
@@ -56,7 +57,7 @@ static func _seg(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> float:
 
 
 ## Найменший зазор (тайли вшир) між кроною й дротами на всіх зумах гри, з деревом угорі, посередині й унизу середньої
-## вертикалі кадру (краї кадру просіка не бере — ForestLayer.VIEW_ZOOMS). Тіло рослини —
+## вертикалі кадру (краї кадру `screen_gap` не бере — ForestLayer.VIEW_ZOOMS). Тіло рослини —
 ## вертикаль від `foot` до `top`, товщиною r; дріт — на WIRE_HEIGHT між опорами, опора — вертикаль мінус POLE_PAD.
 static func camera_gap(p: Vector2, foot: float, top: float, r: float, spans: Array) -> float:
 	var fwd := -Vector2(sin(deg_to_rad(IsoCameraRig.YAW_DEGREES)), cos(deg_to_rad(IsoCameraRig.YAW_DEGREES)))
@@ -90,12 +91,12 @@ static func camera_gap(p: Vector2, foot: float, top: float, r: float, spans: Arr
 	return best
 
 
-## Нижня межа тіла рослини, як у правилі просіки: крона листяного починається з CROWN_FOOT висоти, хвоя сягає землі.
+## Нижня межа тіла рослини, як у `screen_gap`: крона листяного починається з CROWN_FOOT висоти, хвоя сягає землі.
 static func _foot(node: String, top: float) -> float:
 	return ForestLayer.CROWN_FOOT * top if node.get_slice("_", 0) in ForestLayer.BROADLEAF and top > ForestLayer.LOW_KEEP else 0.0
 
 
-## Просіка не пропускає жодної крони, що на якомусь зумі гри лягає на дріт: де ForestLayer.screen_gap каже «чисто», камера
+## `screen_gap` не пропускає жодної крони, що на якомусь зумі гри лягає на дріт: де ForestLayer.screen_gap каже «чисто», камера
 ## теж бачить зазор (з допуском на крок вибірки кадру). Дерева за дротом і перед ним, високі й нижчі.
 func test_screen_gap_is_clear_on_every_zoom() -> void:
 	var missed: Array[String] = []
@@ -116,32 +117,8 @@ func test_screen_gap_is_clear_on_every_zoom() -> void:
 						if g < ForestLayer.CROWN_MARGIN - 0.03:
 							missed.append("%s %s h %.1f %s: %.2f impl %.2f" % [dir, node, top, p, g, ForestLayer.screen_gap(p, top, r, span, node)])
 	gut.p("\n".join(missed))
-	assert_gt(checked, 10, "передумова: є крони, які просіка лишає")
+	assert_gt(checked, 10, "передумова: є крони, які зазор лишає")
 	assert_eq(missed, [] as Array[String], "крона на дроті на якомусь зумі")
-
-
-## Ялина 1,2 тайла, знижена до половини за дротом: на зумі 20 у центрі кадру дріт лягав їй на крону (~0,46 тайла над
-## землею при верху 0,6). Після просіки — або чиста на кожному зумі, або нижча за LOW_KEEP (підлісок лишається).
-func test_lowered_spruce_behind_the_wire_is_clear_on_far_zoom() -> void:
-	var f := ForestLayer.new()
-	f.spans = [[Vector2(0.0, 0.0), Vector2(8.0, -8.0)]]
-	f._lib = {"Spruce_A": {"h": 1.2, "half": 0.5}, "Shrub_Hazel": {"h": 0.35, "half": 0.3}}
-	var bad: Array[String] = []
-	for off: float in [-1.5, -1.2, -1.0, -0.8, -0.7, -0.6, -0.5]:
-		var p := Vector2(4.0, -4.0) + Vector2(0.7071, 0.7071) * off
-		var e: Dictionary = {"node": "Spruce_A", "pos": p, "r": 0.5, "ground": false, "rgb": Color.WHITE,
-				"xf": Transform3D(Basis(), Vector3(p.x, 0.0, p.y))}
-		var c: Dictionary = f._cleared(e)
-		if c.is_empty():
-			continue
-		var top: float = float(f._lib[c["node"]]["h"]) * (c["xf"] as Transform3D).basis.get_scale().y
-		if top <= ForestLayer.LOW_KEEP:
-			continue
-		var g: float = camera_gap(p, 0.0, top, float(c["r"]), f.spans)
-		if g < ForestLayer.CROWN_MARGIN - 0.03:
-			bad.append("%s top %.2f: %.2f" % [p, top, g])
-	f.free()
-	assert_eq(bad, [] as Array[String], "знижена ялина за дротом лягає на дріт")
 
 
 ## Проліт, що тягнеться за камеру (кільце Ridge: дріт іде далеко за край дошки), не перекидається на екрані: точка за
@@ -157,32 +134,3 @@ func test_span_behind_the_camera_does_not_wrap_onto_the_plant() -> void:
 	var front_gap: float = ForestLayer.screen_gap(p, 0.27, 0.3, [[p + side * 6.0 - fwd * 2.0, far_end]], "Shrub_Thorn")
 	assert_gt(front_gap, 0.5, "передумова: кущ за 6 тайлів від дроту вільний")
 	assert_almost_eq(long_gap, front_gap, 1e-4, "частина прольоту за камерою лягла на кущ")
-
-
-## На справжніх картах (сезон — як у бою) жодна крона дошки вища за LOW_KEEP не лягає на дріт на жодному зумі гри.
-func test_no_board_crown_on_a_wire_on_any_zoom(p = use_parameters(["river", "ridge", "crossroads"])) -> void:
-	var m: MapData = load("res://maps/%s.tres" % p) as MapData
-	var view: BoardView = (load("res://game/battle/board_view.tscn") as PackedScene).instantiate()
-	add_child(view)
-	view.ring_map = m
-	view.surface = m.surface
-	view.relief_seed = m.name_key.hash()
-	view.season = BattleLook.for_map_path(m.resource_path).season
-	view.build(m.to_board())
-	var f: ForestLayer = view.forest()
-	var bad: Array[String] = []
-	var near: int = 0
-	for e: Dictionary in f.board_plan:
-		if e["ground"] or not f._lib.has(e["node"]):
-			continue
-		var top: float = float(f._lib[e["node"]]["h"]) * (e["xf"] as Transform3D).basis.get_scale().y
-		if top <= ForestLayer.LOW_KEEP or f._ground_gap(e["pos"]) > 5.0:
-			continue
-		near += 1
-		var g: float = camera_gap(e["pos"], _foot(e["node"], top), top, float(e["r"]), f.spans)
-		if g < ForestLayer.CROWN_MARGIN - 0.03:
-			bad.append("%s %s h %.2f: %.2f impl %.2f" % [e["node"], e["pos"], top, g, ForestLayer.screen_gap(e["pos"], top, float(e["r"]), f.spans, e["node"])])
-	view.free()
-	gut.p("%s: крон за 5 тайлів від прольоту %d\n%s" % [p, near, "\n".join(bad)])
-	assert_gt(near, 0, "%s: передумова — біля прольотів є крони" % p)
-	assert_eq(bad, [] as Array[String], "%s: крона на дроті" % p)

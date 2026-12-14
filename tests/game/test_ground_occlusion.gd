@@ -305,9 +305,9 @@ func test_late_birches_and_shrubs_are_bare_and_logs_shade_nothing() -> void:
 	var f: ForestLayer = _cached("river").forest()
 	var leafy: PackedVector3Array = f.intact_crowns()
 	var bare: PackedVector3Array = f.intact_crowns(true)
-	# Голих крон на Ріці 565 (берези, дуби й кущі без листя та підлісок до LOW_KEEP): ±10 ловить і зниклі голі дуби, і
-	# зайвий підріст.
-	assert_almost_eq(bare.size(), 565, 10)
+	# Голих крон на Ріці 531 (берези, дуби й кущі без листя та підлісок до LOW_KEEP): точне число ловить і зниклі голі
+	# дуби, і зайвий підріст.
+	assert_eq(bare.size(), 531)
 	for c: Vector3 in bare:
 		assert_false(c in leafy)
 	assert_true(f._is_bare("Birch_A"), "гола береза")

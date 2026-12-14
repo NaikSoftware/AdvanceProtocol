@@ -86,21 +86,17 @@ const RING_DETAIL: float = 1.5
 ## (1,42 м), а нижчий підріст — ні; кожна група розчинення — виклик малювання.
 const FADE_MIN_TOP: float = 0.1
 ## Новий пролам перепланує лише клітинки в межах стількох від зміни (ForestScatter.LANE_NEAR + крона).
-## Стовбур дерева не ближче за стільки до проліту (тайли): сама просіка вільна від стовбурів.
-const TRUNK_CLEAR: float = 0.45
-## Зазор на екрані між краєм рослини й проводом (тайли): просіка рубає лише те, що лягає на дріт.
+## Просіка ЛЕП у лісі — смуга на землі завширшки 2 × WIRE_STRIP тайла вздовж прольоту: високе дерево, чий край крони
+## заходить у неї, знято. Смуга на землі, а не зазор на екрані: зазор залежить від зуму й місця в кадрі, а дріт на
+## висоті опори лягає на основу всього, що стоїть до ~3 тайлів за ним, тож просіка за екраном рубала б гаї до лугу, і
+## жодне зниження дерева за дротом не рятує. Дріт над кронами за смугою видно, як і в справжньому лісі.
+const WIRE_STRIP: float = 0.75
+## Зазор на екрані між краєм рослини й проводом (тайли) для дерев лугів і дворів (VegetationLayer.power_on_screen).
 const CROWN_MARGIN: float = 0.1
-## Дерево поза просікою, що на екрані лягає на дріт, нижчає (крона з ним) до цієї частки висоти, перш ніж стати кущем.
-const WIRE_LOW_MIN: float = 0.5
-## Кущ на місці дерева під проводом: радіус у плані (тайли). Кущ
-## ширший за звичайний (SHRUB_R, масштаб 1) лише вшир, не вгору: дерев на клітинку тепер менше, ніж їх було, і стільки
-## ж звичайних кущів на їхніх місцях лишали посеред гаю світлі плями ґрунту.
-const SHRUB_R: float = 0.3
 ## Рослина біля паркану меншає до цієї частки, щоб крона не нависала над ним; ще менша — знімається.
 const FENCE_SHRINK_MIN: float = 0.4
 ## Найближча до камери глибина (тайли), до якої проєкція `screen_gap` відсікає проліт.
 const NEAR_DEPTH: float = 0.1
-const WIRE_SHRUB_R: float = 0.42
 ## Висота проводу над землею (тайли) й додатковий зазор до опори: траверса, розтяжка й гілки, що виходять за радіус крони.
 const POLE_PAD: float = 0.5
 const WIRE_HEIGHT: float = 1.2
@@ -108,7 +104,7 @@ const WIRE_HEIGHT: float = 1.2
 const CROWN_FOOT: float = 0.25
 ## Низьким вважається підлісок не вищий за стільки (тайли): просіка його не чіпає, він тримає клітину лісом під проводом.
 const LOW_KEEP: float = 0.4
-## Проєкції, на яких просіка шукає крону на дроті: зуми гри до IsoCameraRig.MAX_ZOOM і дерево вгорі, посередині й унизу
+## Проєкції, на яких `screen_gap` шукає крону на дроті: зуми гри до IsoCameraRig.MAX_ZOOM і дерево вгорі, посередині й унизу
 ## кадру (`view_samples`). Найгірший випадок не один: дерево перед дротом лягає на нього на ближньому зумі вгорі кадру
 ## (зсув висоти найбільший), а низьке дерево за дротом — на далекому зумі внизу кадру (нахил крутіший, і дріт
 ## проєктується ближче до крони). Одна опорна проєкція (зум 8, верх кадру) пропускала друге.
@@ -628,10 +624,9 @@ func _in_board(p: Vector2) -> bool:
 	return p.x >= -0.5 and p.y >= -0.5 and p.x < _board.size.x - 0.5 and p.y < _board.size.y - 0.5
 
 
-## Запис плану після просіки під прольотом ЛЕП: дерево із стовбуром у самій просіці (TRUNK_CLEAR)
-## чи з кроною на дроті заміщене низьким кущем (смуга не лисіє), решта —
-## як було, низький підлісок теж лишається. Порожній словник — запису нема. Відводи до хат сюди не входять.
-## widen — у скільки разів проксі розширить крону пізніше (кільце): просіка рахується за кроною, яку побачать.
+## Запис плану після просіки під прольотом ЛЕП: високе дерево, чий край крони заходить у смугу WIRE_STRIP, знято;
+## решта — як була, підлісок (до LOW_KEEP) і кущі лишаються й у смузі. Порожній словник — запису нема. Відводи до хат сюди
+## не входять. widen — у скільки разів проксі розширить крону пізніше (кільце): смуга міряє крону, яку побачать.
 func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 	var node: String = e["node"]
 	if not e["ground"] and not fences.is_empty():
@@ -648,45 +643,14 @@ func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 			e = e.duplicate()
 			e["xf"] = Transform3D(xf.basis.scaled(Vector3(k, k, k)), xf.origin)
 			e["r"] = float(e["r"]) * k
-	var species: String = node.get_slice("_", 0)
-	if spans.is_empty() or e["ground"] or not (species in TREES or species == "Shrub" or species == "Hedge") or not _lib.has(node):
+	if spans.is_empty() or e["ground"] or not node.get_slice("_", 0) in TREES or not _lib.has(node):
 		return e
-	var p: Vector2 = e["pos"]
-	var top: float = float(_lib[node]["h"]) * e["xf"].basis.get_scale().y
-	# Просіка в лісі тримає низький підлісок під проводом: без нього клітина лісу читалась би лугом.
-	if top <= LOW_KEEP:
+	# Підлісок лишається й під самим проводом: без нього клітина лісу при смузі читалась би лугом.
+	if float(_lib[node]["h"]) * e["xf"].basis.get_scale().y <= LOW_KEEP:
 		return e
-	# Стовбур не стоїть у самій просіці; далі від дроту дерево лишається, поки його крона не лягає на дріт на екрані.
-	if _ground_gap(p) >= TRUNK_CLEAR:
-		if screen_gap(p, top, float(e["r"]) * widen, spans, node, CROWN_MARGIN) >= CROWN_MARGIN:
-			return e
-		# Стовбур поза просікою, а висока крона на екрані лягає на дріт: дерево нижчає (крона з ним) кроками до
-		# WIRE_LOW_MIN. Кущ на його місці лишав гай лисим: на сонці просвіти світлого ґрунту, а просіка на екрані
-		# розросталась далеко за сам проліт.
-		for k: float in [0.85, 0.7, WIRE_LOW_MIN]:
-			if screen_gap(p, top * k, float(e["r"]) * k * widen, spans, node, CROWN_MARGIN) >= CROWN_MARGIN:
-				var low: Dictionary = e.duplicate()
-				var xf: Transform3D = e["xf"]
-				low["xf"] = Transform3D(xf.basis.scaled(Vector3(k, k, k)), xf.origin)
-				low["r"] = float(e["r"]) * k
-				return low
-	# Знято дерево — на його місці низький кущ: ліс під проводом не лисіє.
-	var shrubs: Array[String] = []
-	for k: String in _lib:
-		if k.begins_with("Shrub_") and float(_lib[k]["h"]) <= LOW_KEEP:
-			shrubs.append(k)
-	if shrubs.is_empty():
+	if _ground_gap(e["pos"]) - float(e["r"]) * widen < WIRE_STRIP:
 		return {}
-	shrubs.sort()
-	var u: float = float(absi(hash(p)) % 1000) / 1000.0
-	var out: Dictionary = e.duplicate()
-	out["node"] = shrubs[int(u * 997.0) % shrubs.size()]
-	var wide: float = WIRE_SHRUB_R / SHRUB_R
-	out["xf"] = Transform3D(Basis(Vector3.UP, u * TAU).scaled(Vector3(wide, 1.0, wide)), (e["xf"] as Transform3D).origin)
-	out["r"] = WIRE_SHRUB_R
-	# Картки куща — на масштаб куща вгору (1), не вшир: кущ ширший, а не вищий і на екрані.
-	out["card_v"] = 1.0
-	return out
+	return e
 
 
 ## Відстань у плані від точки до найближчого проліту.
@@ -697,12 +661,12 @@ func _ground_gap(p: Vector2) -> float:
 	return d
 
 
-## Рослині основою в p, заввишки top і завширшки r (тайли) — зазор на екрані до найближчого дроту з spans на найгіршій із
-## проєкцій `view_samples()`: тіло (від землі до верхівки: ялини сягають землі) й дріт на висоті опори проєктуються
-## перспективою камери гри, відстань — в екранних ширинах тайла вшир біля рослини, мінус радіус. Від'ємний — рослина
-## лежить на дроті. Перспектива, а не лінійне наближення: збоку кадру вертикаль нахиляється вбік, і стовп за кілька
-## тайлів від дерева нахилений інакше, ніж воно. `stop_below` — щойно зазор менший, далі не шукати (просіці досить знати,
-## що крона на дроті): тоді повертається не найменший зазор, а перший менший за межу.
+## Рослині лугу чи двору (VegetationLayer) основою в p, заввишки top і завширшки r (тайли) — зазор на екрані до
+## найближчого дроту з spans на найгіршій із проєкцій `view_samples()`: тіло (від землі до верхівки: ялини сягають
+## землі) й дріт на висоті опори проєктуються перспективою камери гри, відстань — в екранних ширинах тайла вшир біля
+## рослини, мінус радіус. Від'ємний — рослина лежить на дроті. Перспектива, а не лінійне наближення: збоку кадру
+## вертикаль нахиляється вбік, і стовп за кілька тайлів від дерева нахилений інакше, ніж воно. `stop_below` — щойно
+## зазор менший, далі не шукати: тоді повертається не найменший зазор, а перший менший за межу.
 static func screen_gap(p: Vector2, top: float, r: float, span_list: Array, node: String = "", stop_below: float = -INF) -> float:
 	var fwd: Vector2 = _view_fwd()
 	var side := Vector2(-fwd.y, fwd.x)
@@ -805,7 +769,7 @@ static func view_k(zoom: float, v: float) -> Vector2:
 	return Vector2(dy / dd, dd)
 
 
-## Проєкції просіки (VIEW_ZOOMS × VIEW_V), один раз.
+## Проєкції `screen_gap` (VIEW_ZOOMS × VIEW_V), один раз.
 ## Найбільший K і найменший S серед них — межа, далі за яку дріт до крони не дотягується.
 static var _samples: Array[PackedVector3Array] = []
 static var _k_max: float = 0.0
@@ -905,8 +869,6 @@ func _build_ring() -> void:
 			groups[key] = []
 		var it: Dictionary = {"xf": _on_ground(xf), "rgb": e["rgb"], "pos": p, "r": float(e["r"]) * xf.basis.get_scale().x / maxf(e["xf"].basis.get_scale().x, 1e-3),
 				"top": top, "node": node, "own_r": float(e["r"])}
-		if e.has("card_v"):
-			it["card_v"] = e["card_v"]
 		(groups[key] as Array).append(it)
 		if crown:
 			_ring_crowns.append(it)
@@ -973,8 +935,6 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 		elif top < UNDER_TOP and ForestScatter.depth(_cells, p) > UNDER_DEPTH:
 			cls = "under"
 		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top}
-		if e.has("card_v"):
-			it["card_v"] = e["card_v"]
 		placed.append([cls, node, it])
 		if cls != "under" and top >= FADE_MIN_TOP:
 			var c := Vector2i(roundi(p.x), roundi(p.y))
@@ -982,7 +942,7 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 	for pl: Array in placed:
 		var cls: String = pl[0]
 		var it: Dictionary = pl[2]
-		# Клітинка, яку без підліску намет не вкриває (дерева під проводом стали кущами чи нижчими), тримає підлісок і
+		# Клітинка, яку без підліску намет не вкриває (дерева при смузі просіки ЛЕП знято), тримає підлісок і
 		# понад DETAIL_ZOOM: інакше на далекому зумі вона лисіла б до ґрунту.
 		if cls == "under" and float(main_cover.get(Vector2i(roundi(it["pos"].x), roundi(it["pos"].y)), 0.0)) < UNDER_COVER:
 			cls = "other"
@@ -1037,8 +997,8 @@ func intact_crowns(bare: bool = false) -> PackedVector3Array:
 		if _is_bare(c["node"]) == bare:
 			out.append(Vector3(c["pos"].x, c["pos"].y, float(c["own_r"])))
 	for e: Dictionary in plan:
-		# Колода лежить на землі й неба не закриває. Підлісок (до LOW_KEEP) закриває його не більше за голе дерево: де дерево
-		# біля дроту стало кущем, глибина намету лягала б чорною дірою посеред лісу.
+		# Колода лежить на землі й неба не закриває. Підлісок (до LOW_KEEP) закриває його не більше за голе дерево: де високі
+		# дерева знято (смуга просіки), глибина намету під самим підліском лягала б чорною дірою посеред лісу.
 		if e["ground"] or String(e["node"]).begins_with("Log"):
 			continue
 		var low: bool = float(_lib[e["node"]]["h"]) * (e["xf"] as Transform3D).basis.get_scale().y <= LOW_KEEP
@@ -1317,8 +1277,7 @@ func _apply_fade() -> void:
 				var atlas: Texture2D = _atlas_of[g["mesh"]]
 				if not faded.has(atlas):
 					faded[atlas] = []
-				(faded[atlas] as Array).append({"mesh": g["mesh"], "xf": list[i]["xf"], "rgb": list[i]["rgb"], "alpha": lerpf(FADE_ALPHA, 1.0, k),
-						"card_v": list[i].get("card_v", -1.0)})
+				(faded[atlas] as Array).append({"mesh": g["mesh"], "xf": list[i]["xf"], "rgb": list[i]["rgb"], "alpha": lerpf(FADE_ALPHA, 1.0, k)})
 		g["alpha"] = alpha
 	for g: Dictionary in _ring_fadable + _fadable:
 		(g["batch"] as FoliageBatch).upload()
@@ -1340,8 +1299,7 @@ func warm_fade(near: Vector2i) -> Vector2i:
 				continue
 			var d: float = (it["pos"] as Vector2).distance_squared_to(Vector2(near))
 			if not pick.has(atlas) or d < float(pick[atlas][0]):
-				pick[atlas] = [d, {"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": FADE_ALPHA, "pos": it["pos"],
-						"card_v": it.get("card_v", -1.0)}]
+				pick[atlas] = [d, {"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": FADE_ALPHA, "pos": it["pos"]}]
 	_free(_soft_nodes)
 	var faded: Dictionary = {}
 	var cell := Vector2i(-1, -1)
@@ -1379,7 +1337,7 @@ func _show_fade(faded: Dictionary) -> void:
 
 
 ## Розчинені екземпляри одного атласу — одна сітка у світових координатах: вершини й нормалі
-## перетворені, зсув кута картки (UV2) помножено на масштаб картки екземпляра вшир і вгору (шейдер
+## перетворені, зсув кута картки (UV2) помножено на горизонтальний масштаб екземпляра (шейдер
 ## множить на масштаб моделі, а в злитої сітки він 1), тон — у CUSTOM0, прозорість — в альфі кольору.
 func _fade_mesh(items: Array) -> ArrayMesh:
 	var v := PackedVector3Array()
@@ -1396,8 +1354,6 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 		var a: Array = _arrays[mesh]
 		var xf: Transform3D = it["xf"]
 		var s: float = xf.basis.x.length()
-		var sv: float = float(it.get("card_v", -1.0))
-		var card := Vector2(s, sv if sv >= 0.0 else s)
 		var rgb: Color = it["rgb"]
 		var base: int = v.size()
 		var src_v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -1409,7 +1365,7 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 			v.append(xf * src_v[i])
 			nrm.append((xf.basis * src_n[i]).normalized())
 			uv.append(src_uv[i])
-			uv2.append(src_uv2[i] * card)
+			uv2.append(src_uv2[i] * s)
 			var c: Color = src_c[i] if not src_c.is_empty() else Color.WHITE
 			col.append(Color(c.r, c.g, c.b, float(it["alpha"])))
 			tone.append_array([rgb.r, rgb.g, rgb.b, 1.0])
@@ -1488,8 +1444,7 @@ static func batch_code(renderer: String) -> String:
 	var code: String = _replace_checked(_SHADER.code, [
 			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + FoliageBatch.glsl_decl()],
 			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", fetch],
-			["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"],
-			["float s_v = s;", "float s_v = batch_card_v;"]])
+			["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"]])
 	if renderer != "gl_compatibility":
 		return code
 	# Юніта під кронами відкриває прохід глибини розчинення (FOREST_PRIORITY): за найближчою
