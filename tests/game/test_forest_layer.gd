@@ -22,6 +22,25 @@ func _layer(season: StringName = &"summer") -> ForestLayer:
 	return f
 
 
+## Клітинка в глибині лісу, найближча до (5, 5), чий центр під деревом: без камери крону розчиняє лише стовбур
+## ближче за FADE_MARGIN + UNIT_HALF, а дерева стоять із відстанню (ForestScatter.SPACING_*), не в кожній клітинці.
+func _under_tree(f: ForestLayer) -> Vector2i:
+	var best := Vector2i(5, 5)
+	var best_d: float = INF
+	for e: Dictionary in f.board_plan:
+		var p: Vector2 = e["pos"]
+		var c := Vector2i(roundi(p.x), roundi(p.y))
+		if e["ground"] or p.distance_to(Vector2(c)) > ForestLayer.FADE_MARGIN + ForestLayer.UNIT_HALF - ForestLayer.FADE_SOFT:
+			continue
+		if c.x < 3 or c.x > 8 or c.y < 3 or c.y > 6:
+			continue
+		var d: float = Vector2(c).distance_to(Vector2(5, 5))
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
 func _keys(plan: Array[Dictionary]) -> Array[String]:
 	var out: Array[String] = []
 	for e: Dictionary in plan:
@@ -98,7 +117,7 @@ func test_fade_only_over_shown_units() -> void:
 		var tag: String = "з камерою" if with_camera else "без камери"
 		f.set_reveal_cells([])
 		assert_eq(_fade_alphas(f).size(), 0, "%s: нікого не показано — жодна крона не розчиняється" % tag)
-		var u := Vector2i(5, 5)
+		var u := _under_tree(f)
 		f.set_reveal_cells([u] as Array[Vector2i])
 		assert_gt(_fade_alphas(f).size(), 0, "%s: над показаним юнітом крони розчиняються" % tag)
 		# Далекі крони (далі 4 клітинок від юніта) лишаються цілими.
@@ -285,13 +304,14 @@ func test_crown_on_higher_ground_covers_a_slot_it_would_miss_on_flat() -> void:
 ## висоті середини фігури) — лише тих, над ким крону справді розчинено; юніт у полі точки не займає.
 func test_fade_colour_gets_only_the_units_under_a_faded_crown() -> void:
 	var f := _layer(&"summer")
-	f.set_reveal_cells([Vector2i(5, 5), Vector2i(-40, -40)] as Array[Vector2i])
-	assert_true(f._fading.has(Vector2i(5, 5)), "передумова: над (5, 5) крону розчинено")
+	var u := _under_tree(f)
+	f.set_reveal_cells([u, Vector2i(-40, -40)] as Array[Vector2i])
+	assert_true(f._fading.has(u), "передумова: над %s крону розчинено" % u)
 	assert_false(f._fading.has(Vector2i(-40, -40)), "далеко від лісу — нічого не розчинено")
 	for m: ShaderMaterial in f._fade_color.values():
 		assert_eq(m.get_shader_parameter("fade_count"), f._fading.size())
 		var pts: PackedVector4Array = m.get_shader_parameter("fade_points")
-		assert_eq(pts[0], Vector4(5.0, ForestLayer.FIGURE_MID_Y, 5.0, 0.0), "середина фігури над клітинкою")
+		assert_eq(pts[0], Vector4(u.x, ForestLayer.FIGURE_MID_Y, u.y, 0.0), "середина фігури над клітинкою")
 	f.set_reveal_cells([] as Array[Vector2i])
 	for m: ShaderMaterial in f._fade_color.values():
 		assert_eq(m.get_shader_parameter("fade_count"), 0)

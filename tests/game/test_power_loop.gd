@@ -150,7 +150,7 @@ func test_tree_behind_the_wire_lies_on_it_on_screen() -> void:
 	pass_test("ok")
 
 
-## Береза Ріки (16.71, 0.58) у пізню осінь стоїть без листя: це одне ціле дерево з однієї сітки (стовбур і крона — один
+## Береза Ріки (21.66, 2.34) біля дроту у пізню осінь стоїть без листя: це одне ціле дерево з однієї сітки (стовбур і крона — один
 ## екземпляр), просіка знімає рослину цілою, а не крону окремо від стовбура. Тож білий стовбур без крони — голе дерево.
 func test_plants_are_culled_whole() -> void:
 	_props("river")
@@ -160,9 +160,9 @@ func test_plants_are_culled_whole() -> void:
 		assert_eq((f._mesh[name] as Mesh).get_surface_count(), 1, "%s: стовбур і крона — одна поверхня" % name)
 	var kept: bool = false
 	for e: Dictionary in f.board_plan:
-		if e["node"] == "Birch_A" and (e["pos"] as Vector2).distance_to(Vector2(16.71053, 0.58127)) < 0.01:
+		if e["node"] == "Birch_A" and (e["pos"] as Vector2).distance_to(Vector2(21.65833, 2.34123)) < 0.01:
 			kept = true
-	assert_true(kept, "береза (16.71, 0.58) лишилась цілою: на дроті її крони нема")
+	assert_true(kept, "береза (21.66, 2.34) лишилась цілою: на дроті її крони нема")
 
 
 

@@ -896,9 +896,9 @@ func intact_crowns(bare: bool = false) -> PackedVector3Array:
 
 
 ## Пізньої осені береза й кущі підліску стоять без листя (дуб ще в бурому листі, хвоя й живопліт —
-## завжди): сірі голі гілки, крізь які видно землю, а не намет.
+## завжди): сірі голі гілки, крізь які видно землю, а не намет. Форма `*_R` ще тримає листя.
 func _is_bare(node: String) -> bool:
-	return _season == "late" and node.get_slice("_", 0) in ["Birch", "Shrub"]
+	return _season == "late" and node.get_slice("_", 0) in ["Birch", "Shrub"] and not node.ends_with("_R")
 
 
 ## Усе листя шару одним мешем на атлас, а не MultiMesh на форму: кожна форма була окремим викликом

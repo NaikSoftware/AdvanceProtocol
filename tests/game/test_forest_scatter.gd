@@ -128,3 +128,94 @@ func test_break_clears_only_its_own_cells() -> void:
 					near[c] += 1
 			var wooded: int = near.values().filter(func(n: int) -> bool: return n > 0).size()
 			assert_gte(wooded, 4, "%s/%d: клітинок з деревами обабіч просіки %s" % [season, seed, near])
+
+
+## Дерева намету й узлісся (не кущі й не підріст): прапорець `tree` у записі плану.
+func _trees(plan: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e: Dictionary in plan:
+		if e.get("tree", false):
+			out.append(e)
+	return out
+
+
+func test_trees_keep_their_spacing() -> void:
+	# Крони стоять окремими деревами, а не зливаються шарами: стовбури не ближче за відстань породи (хвойні
+	# ширші), і пару розводить більша з двох. Проламаний ліс лише прибирає дерева, тож і з проломом так само.
+	var cells := _cells(12, 10)
+	for season: String in ["late", "summer", "early"]:
+		for broken: Dictionary in [{}, {Vector2i(5, 5): true, Vector2i(6, 5): true}]:
+			var trees := _trees(_plan(cells, broken, season))
+			assert_gt(trees.size(), 0, "%s: дерева є" % season)
+			var bad: int = 0
+			for i in trees.size():
+				for j in range(i + 1, trees.size()):
+					var a: Dictionary = trees[i]
+					var b: Dictionary = trees[j]
+					var need: float = maxf(ForestScatter.spacing_of(a["node"]), ForestScatter.spacing_of(b["node"]))
+					if (a["pos"] as Vector2).distance_to(b["pos"]) < need - 1e-5:
+						bad += 1
+			assert_eq(bad, 0, "%s, проломів %d: пар дерев ближче за відстань породи" % [season, broken.size()])
+
+
+func test_spacing_by_species() -> void:
+	# Відстані з UE-референсу: листяні 4 м, хвойні 4,5 м (тайл — 8 м).
+	assert_eq(ForestScatter.spacing_of("Birch_A"), 0.5)
+	assert_eq(ForestScatter.spacing_of("Oak_R"), 0.5)
+	assert_eq(ForestScatter.spacing_of("Spruce_B"), 0.5625)
+	assert_eq(ForestScatter.spacing_of("Pine_A"), 0.5625)
+
+
+func test_area_plan_matches_whole() -> void:
+	# Перепланування ділянки (новий пролам) мусить дати рівно ту частину лісу, що й план цілого, інакше
+	# на межі ділянки дерева мінялися б, і різниця видала б, де пройшов ворог. План ділянки ширший на клітинку,
+	# як у ForestLayer._rebuild_board: точки з-за краю, що зсунулись у неї, — теж її.
+	var cells := _cells(14, 10)
+	var broken: Dictionary = {Vector2i(7, 5): true}
+	var area := Rect2i(4, 2, 6, 5)
+	var rr := Rect2(Vector2(area.position) - Vector2(0.5, 0.5), Vector2(area.size))
+	for season: String in ["late", "summer", "early"]:
+		var whole: Array[Dictionary] = []
+		for e: Dictionary in _plan(cells, broken, season):
+			if rr.has_point(e["pos"]):
+				whole.append(e)
+		var part: Array[Dictionary] = []
+		for e: Dictionary in ForestScatter.plan(cells, func(_p: Vector2) -> String: return "mixed", broken, season, 7, LIB, [], area.grow(1)):
+			if rr.has_point(e["pos"]):
+				part.append(e)
+		assert_eq(_keys(part), _keys(whole), "%s: план ділянки — та сама частина плану цілого" % season)
+
+
+func test_late_broadleaf_mostly_keeps_leaves() -> void:
+	# Пізня осінь у референсі: три чверті листяних крон ще з листям (`*_R`), решта голі — ліс не сірий.
+	var lib: Dictionary = LIB.duplicate()
+	lib["Birch_R"] = {"h": 1.15, "half": 0.15}
+	lib["Oak_R"] = {"h": 1.2, "half": 0.22}
+	var leafy: int = 0
+	var broad: int = 0
+	for e: Dictionary in ForestScatter.plan(_cells(24, 20), func(_p: Vector2) -> String: return "mixed", {}, "late", 7, lib):
+		if e.get("tree", false) and String(e["node"]).get_slice("_", 0) in ["Birch", "Oak"]:
+			broad += 1
+			if String(e["node"]).ends_with("_R"):
+				leafy += 1
+	assert_gt(broad, 200, "листяних досить для частки")
+	assert_almost_eq(float(leafy) / broad, ForestScatter.LATE_LEAFY, 0.06, "частка крон із листям")
+
+
+func test_late_leafy_tints() -> void:
+	# Крони з листям пізньої осені — трьома тонами цілими деревами (помаранчеві, вохристі, оливкові), хвойні — без.
+	var lib: Dictionary = LIB.duplicate()
+	lib["Birch_R"] = {"h": 1.15, "half": 0.15}
+	lib["Oak_R"] = {"h": 1.2, "half": 0.22}
+	var counts: Dictionary = {}
+	var total: float = 0.0
+	for e: Dictionary in ForestScatter.plan(_cells(24, 20), func(_p: Vector2) -> String: return "mixed", {}, "late", 7, lib):
+		var node: String = e["node"]
+		if node.get_slice("_", 0) in ForestScatter.CONIFERS:
+			assert_eq(e["turn"], "", "хвоя без осіннього тону")
+		elif node.ends_with("_R") and e.get("tree", false):
+			counts[e["turn"]] = int(counts.get(e["turn"], 0)) + 1
+			total += 1.0
+	assert_gt(total, 150.0)
+	for tone: String in ForestScatter.LATE_TINTS:
+		assert_almost_eq(float(counts.get(tone, 0)) / total, float(ForestScatter.LATE_TINTS[tone]["share"]), 0.08, "частка тону %s" % tone)

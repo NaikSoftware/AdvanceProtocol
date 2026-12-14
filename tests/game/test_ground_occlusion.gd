@@ -299,15 +299,17 @@ func test_bare_trees_shade_lightly() -> void:
 	assert_lt(GroundOcclusion.BARE_K, GroundOcclusion.FOREST_K)
 
 
-## Пізньої осені береза й кущі підліску голі: їх крони — окремо від листяних і хвойних, і на River їх
-## більшість (~700 кущів, ~130 беріз). Колоди лежать на землі й неба не закривають — їх нема в жодному.
+## Пізньої осені береза й кущі підліску голі (береза з листям, `Birch_R`, — ні): їх крони — окремо від листяних
+## і хвойних, і на River їх приблизно стільки ж, скільки решти (~680 проти ~720). Колоди лежать на землі й неба не закривають — їх нема в жодному.
 func test_late_birches_and_shrubs_are_bare_and_logs_shade_nothing() -> void:
 	var f: ForestLayer = _cached("river").forest()
 	var leafy: PackedVector3Array = f.intact_crowns()
 	var bare: PackedVector3Array = f.intact_crowns(true)
-	assert_gt(bare.size(), 800)
+	assert_gt(bare.size(), 600)
 	for c: Vector3 in bare:
 		assert_false(c in leafy)
+	assert_true(f._is_bare("Birch_A"), "гола береза")
+	assert_false(f._is_bare("Birch_R"), "береза з листям не гола: під нею тінь намету")
 	for e: Dictionary in f.board_plan:
 		if String(e["node"]).begins_with("Log"):
 			var at := Vector3(e["pos"].x, e["pos"].y, float(e["r"]))
