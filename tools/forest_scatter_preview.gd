@@ -330,6 +330,11 @@ func _load_library(season: String) -> void:
 				m.set_shader_parameter("alpha_cutoff", src.alpha_scissor_threshold)
 				# Медіана атласу, до якої шейдер стискає яскравість листя (ForestLayer._wire_light).
 				m.set_shader_parameter("leaf_mid", float(ForestLayer.ATLAS_LEAF_MID.get(src.albedo_texture.resource_path.get_file().get_basename(), 0.08)))
+				# Освітлений верх листяної крони — як у ForestLayer._wire_light, із типовою силою (без карти).
+				if src.albedo_texture.resource_path.contains("broadleaf"):
+					m.set_shader_parameter("cap_gain", ForestLayer.BROADLEAF_CAP.x)
+					m.set_shader_parameter("cap_lo", ForestLayer.BROADLEAF_CAP.y)
+					m.set_shader_parameter("cap_hi", ForestLayer.BROADLEAF_CAP.z)
 				# Червоний — хвойні, зелений — листяні дерева, синій — решта (кущі, узлісся, гілля).
 				var conifer: bool = prefix in ["Pine", "Spruce"]
 				var broad: bool = prefix in ["Birch", "Oak", "Hero"]
