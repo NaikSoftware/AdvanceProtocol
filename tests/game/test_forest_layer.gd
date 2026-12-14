@@ -709,3 +709,20 @@ func test_crown_cap_height_is_relative_to_each_form() -> void:
 			assert_eq(out[i], want, "%s: вершина %d" % [name, i])
 	var shader: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
 	assert_true(shader.contains("smoothstep(cap_lo, cap_hi, COLOR.g)"), "шапка читає відносну висоту")
+
+
+## Атлас крони читається одним texture() на фрагмент (ліс — найдорожчий за фрагментами шар кадру на телефоні), а
+## зміщення mip цієї вибірки росте з рівнем mip: зблизька −0,5, здаля +1. Із −0,5 і здаля дрібний малюнок пучка рябів
+## крапом. Числа точні: зсунута межа розмиває крони z6 або повертає крап на z12.
+func test_crown_samples_the_atlas_once_with_a_bias_rising_with_distance() -> void:
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	var frag: String = code.substr(code.find("void fragment()"), code.find("void light()") - code.find("void fragment()"))
+	assert_eq(frag.count("texture(albedo_tex"), 1, "одна вибірка атласу")
+	assert_eq(frag.count("textureLod(albedo_tex"), 0, "без другої вибірки")
+	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod)));"
+	assert_true(frag.contains(FETCH), "зміщення — від рівня mip")
+	assert_lt(frag.find("float lod ="), frag.find(FETCH), "рівень mip — до вибірки")
+	for u: String in ["near_bias = -0.5;", "far_bias = 1.0;", "bias_lo = 1.5;", "bias_hi = 2.5;"]:
+		assert_true(code.contains("uniform float " + u), u)
+	for r: String in ["mobile", "gl_compatibility"]:
+		assert_true(ForestLayer.batch_code(r).contains(FETCH), "%s: злита крона — та сама вибірка" % r)

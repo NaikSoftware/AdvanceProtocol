@@ -60,6 +60,14 @@ uniform float shade_min = 0.2;
 // Поріг альфи здаля (частка alpha_cutoff від mip 4,5): тонкі гілки голих крон не тануть, а нижчий поріг
 // роздував пучки листяних крон у пласкі плями. Вищий (0,55) лишав крапчасту альфу на цілих кронах River z6.
 uniform float cut_far = 0.4;
+// Зміщення mip вибірки атласу: зблизька near_bias (ближні крони на мінімальному зумі інакше розмиті), від рівня mip
+// bias_lo до bias_hi воно росте до far_bias. Із −0,5 і здаля (z12 — mip ≈ 2,2) дрібний малюнок і дірки альфи пучка
+// брались із надто різкого рівня, і на межі світлої й темної картки крона рябіла крапом (частка |Лапласіан| > 40 на
+// Ridge z12 — 20 % проти 4 % зі старим грубим кольором). Ближня межа 1,5 лишає різкими крони z6 (mip ≈ 1,6).
+uniform float near_bias = -0.5;
+uniform float far_bias = 1.0;
+uniform float bias_lo = 1.5;
+uniform float bias_hi = 2.5;
 // Ширина краю alpha-to-coverage (у частках альфи).
 uniform float a2c_edge = 0.3;
 // Кора й стовбури темніші: стовбур стоїть у тіні крони, а розсіяне світло неба на нього
@@ -234,20 +242,20 @@ void vertex() {
 }
 
 void fragment() {
-	// Зміщення mip на −0,5: ближні крони на мінімальному зумі інакше розмиті.
-	vec4 t = texture(albedo_tex, UV, -0.5);
+	// Рівень mip із похідних UV (textureQueryLod немає в gl_compatibility, GLES3) — до вибірки: від нього залежать і
+	// зміщення mip, і поріг альфи.
+	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
+	float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);
+	vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod)));
 	// Тінь напрямленого світла рендериться ортографічно, а камера гри — у перспективі.
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;
 	// На далеких mip-рівнях тонкі гілки усереднюються з прозорим тлом і тануть під порогом:
 	// голе дерево здаля лишилось би самим стовбуром. Тож поріг знижується з рівнем mip, але лише
 	// здаля (від mip 2,5): на ближньому зумі знижений поріг на розмитому mip роздував обрис
 	// пучка в кілька гладких лопатей. І не в тіні: там гола крона зливалась у пляму.
-	// Рівень mip із похідних UV: textureQueryLod немає в gl_compatibility (GLES3).
-	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
-	float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);
 	float cut = shadow_pass ? alpha_cutoff : alpha_cutoff * mix(1.0, cut_far, clamp((lod - 2.5) / 2.0, 0.0, 1.0));
-	// Силует — з різкого рівня: обрис пучка — дрібне листя. Розмитіший mip для порогу
-	// робив із пучка кілька великих лопатей — «листки» по метру на ближньому зумі.
+	// Силует — з тієї самої вибірки, що й колір: зблизька (near_bias) обрис пучка — дрібне листя, розмитіший mip
+	// там робив із пучка кілька великих лопатей — «листки» по метру. Здаля far_bias згладжує й обрис.
 	if ((shadow_pass && t.a < cut) || COLOR.a < (shadow_pass ? 0.5 : 0.001) || (!shadow_pass && piece_hash > COLOR.a)) {
 		discard;
 	}
