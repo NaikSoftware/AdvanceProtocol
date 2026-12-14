@@ -130,7 +130,7 @@ const CONIFERS: PackedStringArray = ["Pine", "Spruce"]
 const SPACED: Array[int] = [Layer.CANOPY, Layer.EDGE]
 
 ## Номери шарів для зерна точки: однакова точка різних шарів не має однакових кидків.
-enum Layer { CANOPY, EDGE, BELT, LOGS, UNDER, FLOOR, LANE, HEDGE, BROKEN, FIXED }
+enum Layer { CANOPY, EDGE, BELT, LOGS, UNDER, FLOOR, LANE, HEDGE, BROKEN, FIXED, FALLBACK }
 
 var _cells: Dictionary
 var _wood_at: Callable
@@ -157,6 +157,8 @@ var _cand: Dictionary = {}
 var _minimum: Dictionary = {}
 var _kept: Dictionary = {}
 var _conf: Dictionary = {}
+## Клітинки, у яких уже стоїть дерево (Vector2i -> true).
+var _crowned: Dictionary = {}
 
 
 ## План лісу.
@@ -290,6 +292,12 @@ func _scatter() -> void:
 	_layer(Layer.CANOPY, CANOPY_GRID * OVERSAMPLE, canopy, func(p: Vector2) -> Dictionary: return LATE_CANOPY if late else WOODS[_wood_at.call(p)]["canopy"],
 			CANOPY_SCALE, true, func(p: Vector2) -> float: return LATE_DENSITY if late else float(WOODS[_wood_at.call(p)]["density"]))
 	_layer(Layer.EDGE, EDGE_DENSITY * OVERSAMPLE, edge, edge_species, EDGE_SCALE, true)
+	_fallback()
+	# Пам'ять розріджування потрібна лише намету й узліссю: на карті 100×100 вона тримала б сотні тисяч записів.
+	_cand.clear()
+	_conf.clear()
+	_minimum.clear()
+	_kept.clear()
 	_layer(Layer.BELT, SHRUB_DENSITY, shrub, func(p: Vector2) -> Dictionary: return LATE_UNDER if late else WOODS[_wood_at.call(p)]["belt"], SHRUB_H, false)
 	if _prefixes.has("Log"):
 		_layer(Layer.LOGS, LOG_DENSITY, func(d: float) -> bool: return d > 0.3, func(_p: Vector2) -> Dictionary: return {"Log": 1.0}, Vector2.ONE, true)
@@ -321,7 +329,7 @@ func _layer(layer: int, density: float, band: Callable, species_at: Callable, si
 			var c: Dictionary = _candidate(key)
 			if c.is_empty() or (spaced and not _is_kept(key)):
 				continue
-			_place(c["name"], c["p"], c["s"], c["rng"], false, spaced)
+			_place(c["name"], c["p"], c["s"], _resume(c), false, spaced)
 
 
 func _register(layer: int, density: float, band: Callable, species_at: Callable, sizes: Vector2, by_scale: bool, density_at: Callable = Callable()) -> void:
@@ -334,13 +342,14 @@ func _register(layer: int, density: float, band: Callable, species_at: Callable,
 func _candidate(key: Vector3i) -> Dictionary:
 	if _cand.has(key):
 		return _cand[key]
+	var spaced: bool = key.x in SPACED
 	var sp: Dictionary = _spec[key.x]
 	var step: float = sp["step"]
 	var rng := _rng(key.x, key.y, key.z)
 	var p := Vector2(key.y * step, key.z * step) + Vector2(rng.randf_range(-JITTER, JITTER), rng.randf_range(-JITTER, JITTER)) * step
 	var out: Dictionary = {}
 	# Дерево з відстанню стоїть лише на клітинці лісу (як у _place): поза нею глибину й вид не рахуємо.
-	if key.x in SPACED and not _cells.has(Vector2i(roundi(p.x), roundi(p.y))):
+	if spaced and not _cells.has(Vector2i(roundi(p.x), roundi(p.y))):
 		_cand[key] = out
 		return out
 	var d: float = depth(_cells, p) + _noise.get_noise_2d(p.x, p.y) * EDGE_NOISE
@@ -353,11 +362,90 @@ func _candidate(key: Vector3i) -> Dictionary:
 			var sizes: Vector2 = sp["sizes"]
 			var v: float = rng.randf_range(sizes.x, sizes.y)
 			var s: float = v if sp["by_scale"] else v / TILE_M / float(_lib[name]["h"])
-			out = {"name": name, "p": p, "s": s, "rng": rng, "space": spacing_of(name), "mark": hash([_seed, key, 77])}
-			if key.x in SPACED and _near_fixed(p, out["space"]):
+			# Не сам генератор, а його стан: _place продовжує ту саму послідовність (_resume).
+			out = {"name": name, "p": p, "s": s, "seed": rng.seed, "state": rng.state, "space": spacing_of(name), "mark": hash([_seed, key, 77])}
+			if spaced and _near_fixed(p, out["space"]):
 				out = {}
-	_cand[key] = out
+	# Пам'ятаємо лише шари з відстанню: розріджування питає ті самі точки багато разів, решту — по разу.
+	if spaced:
+		_cand[key] = out
 	return out
+
+
+func _resume(c: Dictionary) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = c["seed"]
+	r.state = c["state"]
+	return r
+
+
+## Клітинка лісу, яку не проламано, лишається лісом на око (§8): без жодного дерева — бо його витіснила
+## відстань, а сусіда — просіка, — вона читалась би галявиною. Тоді в ній стає одне дерево там, де
+## найдалі від просіки й сусідніх дерев, і не більше, ніж вміщається до просіки. Рішення залежить лише від
+## самої клітинки й сусідів, тож план ділянки й план цілого дають те саме.
+func _fallback() -> void:
+	for c: Vector2i in _cells:
+		if (_limit.has_area() and not _limit.has_point(c)) or _broken.has(c) or _crowned.has(c) or _has_crown(c):
+			continue
+		var best := Vector2(c)
+		var score: float = -1.0
+		for k in 9:
+			var q := Vector2(c) + Vector2(k % 3 - 1, k / 3 - 1) * 0.3
+			var v: float = minf(broken_distance(_broken, q), _clearance(q))
+			if v > score + 1e-6:
+				score = v
+				best = q
+		var rng := _rng(Layer.FALLBACK, c.x, c.y)
+		var d: float = depth(_cells, best)
+		var at: Dictionary = (_spec[Layer.EDGE if d <= EDGE_TO else Layer.CANOPY]["species_at"] as Callable).call(best)
+		var k: String = _pick(at, best, rng)
+		if k.is_empty():
+			continue
+		var name: String = _form(k, rng, true)
+		var s: float = rng.randf_range(CANOPY_SCALE.x, CANOPY_SCALE.y)
+		var bd: float = broken_distance(_broken, best)
+		var f: Vector3 = _fit(name, best, s, bd)
+		if f.z > bd:
+			# Менше дерево, а не жодного: крона стає впритул до просіки, але не над нею.
+			s *= (bd - 0.26) / (f.z - 0.25)
+			f = _fit(name, best, s, bd)
+		_emit(name, best, f.x, f.y, f.z, rng, false, true)
+		_out.back()["fallback"] = true
+
+
+## Чи стоїть у клітинці дерево намету чи узлісся (або поставлене вручну): те саме рішення, що й _place,
+## але з кандидатів, а не з уже поставленого — дерево з-поза ділянки плану теж рахується.
+func _has_crown(c: Vector2i) -> bool:
+	for f: Array in _fixed:
+		if _lib.has(f[0]) and Vector2i(roundi(f[1].x), roundi(f[1].y)) == c:
+			return true
+	for layer: int in SPACED:
+		var step: float = _spec[layer]["step"]
+		for iy in range(floori((c.y - 0.5) / step - JITTER) - 1, ceili((c.y + 0.5) / step + JITTER) + 2):
+			for ix in range(floori((c.x - 0.5) / step - JITTER) - 1, ceili((c.x + 0.5) / step + JITTER) + 2):
+				var key := Vector3i(layer, ix, iy)
+				var a: Dictionary = _candidate(key)
+				if a.is_empty() or Vector2i(roundi(a["p"].x), roundi(a["p"].y)) != c or not _is_kept(key):
+					continue
+				var bd: float = broken_distance(_broken, a["p"])
+				var gap: float = bd - _fit(a["name"], a["p"], a["s"], bd).z
+				if gap >= 0.0 and _resume(a).randf() <= smoothstep(0.0, LANE_THIN, gap):
+					return true
+	return false
+
+
+## Відстань від точки до найближчого дерева, що лишилось після розріджування (до 1 тайла).
+func _clearance(q: Vector2) -> float:
+	var best: float = 1.0
+	for layer: int in SPACED:
+		var step: float = _spec[layer]["step"]
+		for iy in range(floori((q.y - 1.0) / step - JITTER), ceili((q.y + 1.0) / step + JITTER) + 1):
+			for ix in range(floori((q.x - 1.0) / step - JITTER), ceili((q.x + 1.0) / step + JITTER) + 1):
+				var key := Vector3i(layer, ix, iy)
+				var a: Dictionary = _candidate(key)
+				if not a.is_empty() and _is_kept(key):
+					best = minf(best, q.distance_to(a["p"]))
+	return best
 
 
 ## Форма виду `k` (префікс чи ім'я вузла). Дерево намету чи узлісся пізньої осені з листям — з частиною LATE_LEAFY.
@@ -477,9 +565,19 @@ func _place(name: String, p: Vector2, s: float, rng: RandomNumberGenerator, fixe
 	# дерево стояло б на чужій клітинці й плутало б, де ліс за правилами.
 	if not fixed and not _cells.has(Vector2i(roundi(p.x), roundi(p.y))):
 		return
+	var bd: float = broken_distance(_broken, p)
+	var f: Vector3 = _fit(name, p, s, bd)
+	# Нічого в коридорі просіки; далі дерева рідшають поступово, а не обриваються по межі клітинки.
+	var gap: float = bd - f.z
+	if gap < 0.0 or rng.randf() > smoothstep(0.0, LANE_THIN, gap):
+		return
+	_emit(name, p, f.x, f.y, f.z, rng, fixed, tree)
+
+
+## Масштаб по висоті, ширина й радіус крони вузла в точці з відстанню `bd` до просіки.
+func _fit(name: String, p: Vector2, s: float, bd: float) -> Vector3:
 	var species: String = name.get_slice("_", 0)
 	var w: float = 1.0
-	var bd: float = broken_distance(_broken, p)
 	if bd < LANE_NEAR:
 		s *= LANE_SCALE
 	elif species == "Spruce" and _season == "late":
@@ -489,11 +587,14 @@ func _place(name: String, p: Vector2, s: float, rng: RandomNumberGenerator, fixe
 	elif species == "Shrub":
 		w = 1.3
 	# AABB меша — центри карток; пучки виходять за нього ще на ~1,2 м угору й до 2 м убік.
-	var r: float = float(_lib[name]["half"]) * s * w + 0.25
-	# Нічого в коридорі просіки; далі дерева рідшають поступово, а не обриваються по межі клітинки.
-	var gap: float = bd - r
-	if gap < 0.0 or rng.randf() > smoothstep(0.0, LANE_THIN, gap):
-		return
+	return Vector3(s, w, float(_lib[name]["half"]) * s * w + 0.25)
+
+
+func _emit(name: String, p: Vector2, s: float, w: float, r: float, rng: RandomNumberGenerator, fixed: bool, tree: bool) -> void:
+	var species: String = name.get_slice("_", 0)
+	var bd: float = broken_distance(_broken, p)
+	if tree or fixed:
+		_crowned[Vector2i(roundi(p.x), roundi(p.y))] = true
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * w, s, s * w)), Vector3(p.x, 0.0, p.y))
 	var tone: float = 1.0 + TONE_VAR * _tone.get_noise_2d(p.x, p.y)
 	# Кожне дерево трохи світліше чи темніше й тепліше чи холодніше за сусіда: інакше крони зливаються в одну

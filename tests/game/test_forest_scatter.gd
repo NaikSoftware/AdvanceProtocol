@@ -145,7 +145,8 @@ func test_trees_keep_their_spacing() -> void:
 	var cells := _cells(12, 10)
 	for season: String in ["late", "summer", "early"]:
 		for broken: Dictionary in [{}, {Vector2i(5, 5): true, Vector2i(6, 5): true}]:
-			var trees := _trees(_plan(cells, broken, season))
+			# Запасне дерево клітинки (fallback) стає там, де відстань уже нікого не пустила, і тримає її, як може.
+			var trees := _trees(_plan(cells, broken, season)).filter(func(e: Dictionary) -> bool: return not e.get("fallback", false))
 			assert_gt(trees.size(), 0, "%s: дерева є" % season)
 			var bad: int = 0
 			for i in trees.size():
@@ -234,3 +235,29 @@ func test_late_bare_trees_darker() -> void:
 		assert_almost_eq(g, ForestScatter.LATE_BARE_TONE, ForestScatter.TONE_VAR * ForestScatter.LATE_BARE_TONE + 1e-4, "тон голої берези")
 		n += 1
 	assert_gt(n, 20)
+
+
+func test_every_standing_forest_cell_has_a_tree() -> void:
+	# §8: кожна клітинка лісу читається лісом. Відстань між деревами й просіка разом могли лишити клітинку
+	# без жодного дерева — тоді в ній стає запасне, менше, але не над просікою. Дві паралельні просіки
+	# лишають між собою смугу в одну клітинку.
+	var cells := _cells(14, 12)
+	var lanes: Array[Dictionary] = [{}, {}, {}]
+	for x in range(2, 12):
+		lanes[1][Vector2i(x, 5)] = true
+		lanes[2][Vector2i(x, 4)] = true
+		lanes[2][Vector2i(x, 6)] = true
+	for season: String in ["late", "summer", "early"]:
+		for seed in [3, 7, 11, 19]:
+			for broken: Dictionary in lanes:
+				var crowned: Dictionary = {}
+				for e: Dictionary in _plan(cells, broken, season, seed):
+					if e.get("tree", false):
+						var p: Vector2 = e["pos"]
+						crowned[Vector2i(roundi(p.x), roundi(p.y))] = true
+						assert_true(ForestScatter.broken_distance(broken, p) >= float(e["r"]) - 1e-4, "%s/%d: крона %s над просікою" % [season, seed, p])
+				var empty: Array[Vector2i] = []
+				for c: Vector2i in cells:
+					if not broken.has(c) and not crowned.has(c):
+						empty.append(c)
+				assert_eq(empty, [] as Array[Vector2i], "%s/%d, просік %d: клітинки лісу без дерева" % [season, seed, broken.size()])
