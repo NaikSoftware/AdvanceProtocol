@@ -859,7 +859,7 @@ def build_foliage_card():
     # phone (critic s12: reeds L71 against the desktop's 49, bare trees bright): darker, and darker
     # still low in the tuft, where the desktop's Lumen shades the inside of a bush.
     bare = g.mul(is_card, g.sub(1.0, g.mask(vc, r=True, src_output="A")))
-    phone_base = g.mul(phone_base, g.lerp(1.0, g.mul(g.scalar("PhoneBareAlbedo", 0.62, "Foliage"),
+    phone_base = g.mul(phone_base, g.lerp(1.0, g.mul(g.scalar("PhoneBareAlbedo", 0.5, "Foliage"),
                                                      g.lerp(0.75, 1.0, crown)), bare))
     sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(base, sw, "Default")

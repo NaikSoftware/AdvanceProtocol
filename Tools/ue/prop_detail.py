@@ -538,8 +538,15 @@ def build_master(defaults, tmap, masked):
                   "return float2((WP.y - %.1f) / %.1f, (%.1f - WP.x) / %.1f);"
                   % (BOARD[1], BOARD[2], BOARD[0] + BOARD[2], BOARD[2]),
                   "CMOT_FLOAT2", [("WP", wp)], x=-900)
+    # Depends on the phone ground bake (phone_assets.build_ground). Without it (a desktop-only
+    # checkout) a white texture stands in: the phone branch then applies no ground occlusion, and
+    # the desktop branch never samples it.
+    gtex = unreal.load_asset("/Game/Phone/T_PhoneGround_C")
+    if gtex is None:
+        unreal.log_warning("prop_detail: /Game/Phone/T_PhoneGround_C missing; phone prop occlusion off")
+        gtex = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
     gao = g.node(unreal.MaterialExpressionTextureSample, -700,
-                 texture=unreal.load_asset("/Game/Phone/T_PhoneGround_C"),
+                 texture=gtex,
                  sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
     g.link(buv, gao, "UVs")
     phone_ao = _custom(g, "PD_PhoneSkyOcc",

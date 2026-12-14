@@ -126,6 +126,9 @@ def phone_swaps(sub):
         rm = rain.get_editor_property("static_mesh_component")
         rm.set_static_mesh(res["rain"])
         rm.set_editor_property("cast_shadow", False)
+        # s21 real-speed video: the streaks stood still frame to frame (Static mobility). Movable,
+        # so the mesh is never drawn from a cached static draw list.
+        rm.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
         log("rain -> SM_PhoneRain mesh")
     phone_no_nanite(sub)
     phone_lighting(sub)

@@ -173,7 +173,9 @@ def build_ground():
         if tx is not None and tx.get_editor_property("compression_quality") != unreal.TextureCompressionQuality.TCQ_HIGHEST:
             uu.set_props(tx, {"compression_quality": unreal.TextureCompressionQuality.TCQ_HIGHEST}, None, t)
             uu.save(tx)
-    if os.environ.get("PHONE_REIMPORT_GROUND") == "1" or uu.load(DIR + "/T_PhoneRiverDepth") is None:
+    # Any of the three missing re-imports all three, so they always come from one bake.
+    if os.environ.get("PHONE_REIMPORT_GROUND") == "1" or any(
+            uu.load(DIR + "/" + t) is None for t in ("T_PhoneGround_C", "T_PhoneGround_N", "T_PhoneRiverDepth")):
         # CA: base colour, sky occlusion in alpha (phone_ground_ao.py).
         import_png(src["CA"], "T_PhoneGround_C", True, "TC_DEFAULT")
         import_png(src["N"], "T_PhoneGround_N", False, "TC_NORMALMAP")
@@ -530,7 +532,9 @@ if (Dbg > 0.5) {
     float3 vel = float3(Wind.x * 0.25 * fall, Wind.y * 0.25 * fall, -fall);
     // A 0.2 s flash: the drop slides a third of its fall, which keeps it inside the mesh bounds.
     float3 head = float3(c.xy + (float2(j1, j2) - 0.5) * 1600.0, G + 300.0 + j3 * (Top - 300.0)) + vel * age * 0.3;
-    float3 tail = head - vel * 0.033 * lerp(0.75, 1.35, h2);
+    // Streak 0.5-1 m at zoom 6 (critic s20: 40 px scratches read as lavender wire): a shorter
+    // exposure than Godot's 0.033 s, which on this taller fall drew 1.5 m.
+    float3 tail = head - vel * 0.018 * lerp(0.7, 1.3, h2);
     float dist = length(Cam - head);
     vis = (age < 0.2 ? sin(3.14159 * age / 0.2) : 0.0) * smoothstep(1.5 * TILE, 4.0 * TILE, dist)
           * lerp(0.6, 1.5, frac(h2 * 5.17)) * lerp(1.0, 0.55, saturate(dist / (60.0 * TILE)));
@@ -564,7 +568,7 @@ def build_rain_material(name="M_PhoneRain"):
     link(camw, cam)
     tm = node(mat, unreal.MaterialExpressionTime, -1200, 300, ignore_pause=True)
     sp = lambda n, v, y: node(mat, unreal.MaterialExpressionScalarParameter, -1200, y, parameter_name=n, default_value=v)
-    px = sp("QuadPx", 3.0, 500)
+    px = sp("QuadPx", 2.0, 500)
     ins = [("WP", wp), ("Cam", cam), ("T", tm), ("Px", px), ("G", sp("GroundZ", 0.0, 600)),
            ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.25, 680)),
            ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -1200, 700, parameter_name="WindDir",
@@ -576,14 +580,15 @@ def build_rain_material(name="M_PhoneRain"):
     visn = custom(mat, RAIN_BODY + "return float3(cr, vis);", ins, x=-500, y=600, desc="RainVis")
     interp = node(mat, unreal.MaterialExpressionVertexInterpolator, -300, 600)
     link(visn, interp, "VS")
-    op = custom(mat, "float across = 1.0 - smoothstep(0.0, 1.25, abs(V.x - 0.5) * Px);\n"
+    op = custom(mat, "float across = 1.0 - smoothstep(0.0, 1.0, abs(V.x - 0.5) * Px);\n"
                      "return A * across * sin(3.14159 * saturate(V.y)) * saturate(V.z);",
-                [("Px", px), ("V", interp), ("A", sp("Alpha", 0.3, 900))],
+                [("Px", px), ("V", interp), ("A", sp("Alpha", 0.2, 900))],
                 otype="CMOT_FLOAT1", x=-100, y=0, desc="StreakShape")
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    # Godot's tint (0.66, 0.69, 0.72) is sRGB on an unshaded surface: linear x the scene's exposure.
-    em = custom(mat, "return float3(0.393, 0.434, 0.477) * B * E * max(V.z, 1.0);",
-                [("B", sp("Brightness", 4.0, 1000)), ("V", interp),
+    # Godot's tint (0.66, 0.69, 0.72) read lavender over the olive ground at 4x: a neutral grey
+    # a little above the water and the asphalt, so a streak reads as wet light, not wire.
+    em = custom(mat, "return float3(0.42, 0.43, 0.44) * B * E * max(V.z, 1.0);",
+                [("B", sp("Brightness", 2.5, 1000)), ("V", interp),
                  ("E", sp("RainExposure", fx_materials.SCENE_EXPOSURE_INV, 1100))], x=-100, y=200, desc="RainColour")
     MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)

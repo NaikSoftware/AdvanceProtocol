@@ -10,7 +10,8 @@ On the desktop that grounding comes from Lumen sky occlusion. A height field giv
 How: run in the editor that has /Game/Maps/River open (run_in_editor.py phone_height_bake.py).
 Same tile rig as phone_ground_bake.py (orthographic SceneCapture2D straight down, 4 x 4 tiles of
 100 m, image right = world +Y, image down = world -X), capture source SCS_SCENE_DEPTH into an RGBA16F
-target exported as EXR, so height = CAM_Z - depth. Nothing in the level is changed.
+target exported as EXR, so height = CAM_Z - depth. The level is left as it was: the temporary
+PhoneHeightBakeCapture actor is removed and the two LOD cvars are restored to their previous values.
 
 Env: RIVER_HBAKE_TILE_PX (1024), RIVER_HBAKE_MODES (land,all), RIVER_HBAKE_ONLY=i_j.
 """
@@ -45,6 +46,9 @@ def say(msg):
 def main():
     os.makedirs(OUT, exist_ok=True)
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    pkg = world.get_outermost().get_name()
+    if pkg != "/Game/Maps/River":
+        raise RuntimeError("open /Game/Maps/River first (open map: %s)" % pkg)
     sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     actors = sub.get_all_level_actors()
     land = [a for a in actors if a.get_class().get_name() == "Landscape"]
@@ -73,6 +77,7 @@ def main():
         cc.set_editor_property("primitive_render_mode", unreal.SceneCapturePrimitiveRenderMode.PRM_USE_SHOW_ONLY_LIST)
         cc.set_editor_property("capture_every_frame", False)
         cc.set_editor_property("capture_on_movement", False)
+        prev = {c: ses.get_console_variable_int_value(c) for c in ("r.ForceLOD", "foliage.ForceLOD")}
         ses.execute_console_command(world, "r.ForceLOD 0")
         ses.execute_console_command(world, "foliage.ForceLOD 0")
         for mode in MODES:
@@ -94,8 +99,8 @@ def main():
                     unreal.RenderingLibrary.export_render_target(world, rt, OUT, fn)
                     say("wrote %s" % fn)
     finally:
-        ses.execute_console_command(world, "r.ForceLOD -1")
-        ses.execute_console_command(world, "foliage.ForceLOD -1")
+        for c, v in locals().get("prev", {}).items():
+            ses.execute_console_command(world, "%s %d" % (c, v))
         sub.destroy_actor(cap)
     say("DONE")
 

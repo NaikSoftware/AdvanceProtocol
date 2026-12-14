@@ -118,12 +118,50 @@ def build(Graph, materials_mod, log):
     tone = materials_mod.custom(g, "FlowTone", "return 1.0 + K * (F.x * 0.6 + F.y * 0.8);", "CMOT_FLOAT1",
                                 [("F", flow), ("K", g.scalar("FlowTone", 1.6, "Water"))], x=-300)
     body = g.mul(body, tone)
-    g.out(g.lerp(body, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore"))),
-          "MP_BASE_COLOR")
-    g.out(g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line),
-          "MP_ROUGHNESS")
-    g.out(g.lerp(g.scalar("Specular", 0.2, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade),
-          "MP_SPECULAR")
+    base = g.lerp(body, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore")))
+    rough = g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line)
+    spec = g.lerp(g.scalar("Specular", 0.2, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade)
+
+    # ---- phone (ES3_1) only; the desktop branch above is untouched
+    # Mobile single-layer water gets neither the height fog nor the local fog volumes of the haze
+    # ring: past the board edge the river drew as tan slabs over the haze (critic s20). The haze
+    # model of the ring (river_common.ring_fog_volumes: none to 2.5 tiles out, solid by 11.5) is
+    # applied here: the surface fades to the exposure-compensated haze grey of the phone skirt.
+    # The sun glint on this overcast board read as a hard sparkle patch (village p95 167 vs 90):
+    # rougher and dimmer specular. The baked water shade (T_PhoneRiverDepth G, phone_ground_ao.py:
+    # bridges, banks, crowns) darkens the body as on the old phone ribbon.
+    import river_common as _rc
+    bx0, by0, bx1, by1 = _rc.BOARD_EXTENT_CM
+    phone = materials_mod.custom(g, "PhoneWaterFog", (
+        "float2 o = max(float2(%.1f, %.1f) - WP.xy, WP.xy - float2(%.1f, %.1f));\n"
+        "float d = length(max(o, 0.0));\n"
+        "float fog = smoothstep(2.5 * 800.0, 11.5 * 800.0, d) * FogMax;\n"
+        "float2 uv = float2((WP.y + 10000.0) / 40000.0, (30000.0 - WP.x) / 40000.0);\n"
+        "float sh = Texture2DSample(D, DSampler, saturate(uv)).g;\n"
+        "return float3(fog, lerp(1.0, sh, K), 0.0);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
+        ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
+        ("D", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
+        ("FogMax", g.scalar("PhoneFogMax", 0.9, "Phone")),
+        ("K", g.scalar("PhoneWaterShade", 0.75, "Phone"))], x=-600)
+    fog = g.mask(phone, r=True)
+    keep = g.sub(1.0, fog)
+    shade = g.mask(phone, g=True)
+    import fx_materials
+    haze = g.mul(g.const3((0.105, 0.135, 0.150)), g.scalar("PhoneHazeExposure", fx_materials.SCENE_EXPOSURE_INV, "Phone"))
+
+    def switch(desktop, mobile, prop):
+        sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -100)
+        g.link(desktop, sw, "Default")
+        g.link(mobile, sw, "ES3_1")
+        g.out(sw, prop)
+
+    switch(base, g.mul(g.mul(base, shade), keep), "MP_BASE_COLOR")
+    rmax = g.node(unreal.MaterialExpressionMax, -200)
+    g.link(rough, rmax, "A")
+    g.link(g.scalar("PhoneMinRoughness", 0.4, "Phone"), rmax, "B")
+    switch(rough, rmax, "MP_ROUGHNESS")
+    switch(spec, g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.5, "Phone")), keep), "MP_SPECULAR")
+    switch(g.const3((0.0, 0.0, 0.0)), g.mul(haze, fog), "MP_EMISSIVE_COLOR")
 
     # ---- volume: grey-green turbid water, browner (muddy) over the shallows
     so = g.node(unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0)

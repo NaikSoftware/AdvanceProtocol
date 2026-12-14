@@ -141,19 +141,69 @@ def water_surface(n):
     return zs
 
 
+WRECK_R_CM = 650.0          # the scorch decal's reach on the road
+WRECK_DARK = 0.5            # wet burnt asphalt against the bake's pale capture of the decal
+WRECK_GLOW = (34.0, 13.0, 2.0)   # fire light on the ground, sRGB 0..255 added at the hull
+
+
+def wreck_ground(cf):
+    """The scorch decal under the wreck baked as pale grey asphalt in stair-stepped blocks (critic
+    s12-s20: the decal's own mask is coarser than the 5 cm bake), where the desktop shows dark,
+    wet asphalt lit orange by the fire. Around the wreck: the bake blurred over the block size,
+    darkened, and warmed toward the hull."""
+    import river_common as rc
+    w = rc.WRECK
+    n = cf.shape[0]
+    px = SIZE / n
+    r0 = (X0 + SIZE - w["x_cm"]) / px
+    c0 = (w["y_cm"] - Y0) / px
+    rad = WRECK_R_CM / px
+    pad = int(rad * 1.3)
+    ra, rb = int(r0 - pad), int(r0 + pad)
+    ca, cb = int(c0 - pad), int(c0 + pad)
+    win = cf[ra:rb, ca:cb]
+    yy, xx = np.mgrid[ra:rb, ca:cb]
+    d = np.hypot(yy - r0, xx - c0) / rad
+    k = np.clip((1.2 - d) / 0.5, 0.0, 1.0)
+    k = k * k * (3.0 - 2.0 * k)
+    blur = cv2.GaussianBlur(win, (0, 0), 30.0 / px)          # ~30 cm: over the decal's blocks
+    # Asphalt only (grey); the meadow beside the road keeps its colour.
+    mx, mn = blur.max(axis=2), blur.min(axis=2)
+    grey = np.clip((0.22 - (mx - mn) / np.maximum(mx, 1.0)) / 0.08, 0.0, 1.0)
+    k = k * cv2.GaussianBlur(grey.astype(np.float32), (0, 0), 20.0 / px)
+    dark = blur * WRECK_DARK
+    glow = np.clip(1.0 - d / 0.6, 0.0, 1.0) ** 2
+    out = win * (1.0 - k[..., None]) + dark * k[..., None] + glow[..., None] * np.array(WRECK_GLOW, np.float32)
+    cf = cf.copy()
+    cf[ra:rb, ca:cb] = out
+    return cf
+
+
 def main():
     h_land = stitch("land")
     h_all = np.maximum(stitch("all"), h_land)
     n = h_land.shape[0]
     px_cm = SIZE / n
     print("height fields", h_land.shape, "land z %.0f..%.0f" % (h_land.min(), h_land.max()), flush=True)
+    # The occlusion pass takes minutes: cached, keyed on everything it reads (both height fields,
+    # their size and the ray parameters), so a new height bake or a new parameter recomputes it.
+    import hashlib
+    hk = hashlib.sha1()
+    for a in (h_land, h_all):
+        hk.update(np.ascontiguousarray(a, dtype=np.float32).tobytes())
+    hk.update(repr((n, px_cm, DIRS, STEPS_CM, 1.0)).encode())
+    key = hk.hexdigest()
     cache = os.path.join(D, "vis_cache.npy")
-    if os.path.exists(cache) and os.environ.get("PHONE_AO_RECOMPUTE") != "1":
+    key_file = cache + ".key"
+    fresh = (os.path.exists(cache) and os.path.exists(key_file) and open(key_file).read().strip() == key
+             and os.environ.get("PHONE_AO_RECOMPUTE") != "1")
+    if fresh:
         vis = np.load(cache)
     else:
         vis = occlusion(h_land, h_all, px_cm)
         vis = cv2.GaussianBlur(vis, (0, 0), 1.0)
         np.save(cache, vis)
+        open(key_file, "w").write(key)
     # A height field sees a crown as a solid column down to the ground, so under trees the
     # horizon closes completely; real crowns let the side light in underneath. Floor and ease.
     ao = AO_MIN + (1.0 - AO_MIN) * np.power(np.clip(vis, 0.0, 1.0), AO_GAMMA)
@@ -203,6 +253,7 @@ def main():
     wet_b = up(wet)
     shade = 1.0 - (1.0 - SUN_SHADE) * (1.0 - np.clip(up(lit), 0.0, 1.0))
     cf = c.astype(np.float32) * ((1.0 - (1.0 - WET_DARK) * wet_b) * shade)[..., None]
+    cf = wreck_ground(cf)
     a8 = (np.clip(up(ao), 0, 1) * 255 + 0.5).astype(np.uint8)
     rgba = np.dstack([np.clip(cf + 0.5, 0, 255).astype(np.uint8), a8])
     Image.fromarray(rgba, "RGBA").save(os.path.join(D, "T_PhoneGround_CA.png"))

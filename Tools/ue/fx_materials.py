@@ -236,10 +236,11 @@ def build_smoke(g_cls, tex):
     dark = g.lerp(1.0, 0.75, far)
     col = g.mul(g.mul(g.mask(e, r=True, g=True, b=True), dark), g.scalar("Emissive", 1.0, "Smoke"))
     # Phone (ES3_1): with no soft depth fade and no TAA the column read as an opaque black pillar
-    # hiding the wreck at zoom 12-20 (critic). Lighter grey and thinner there.
+    # hiding the wreck at zoom 12-20 (critic), and near-black and clumpy at 1.6 (critic s20):
+    # about L45 on screen.
     csw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -300)
     g.link(col, csw, "Default")
-    g.link(g.mul(col, g.scalar("PhoneSmokeLight", 1.6, "Smoke")), csw, "ES3_1")
+    g.link(g.mul(col, g.scalar("PhoneSmokeLight", 2.6, "Smoke")), csw, "ES3_1")
     g.out(_display(g, csw), "MP_EMISSIVE_COLOR")
     # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
     a = g.mask(e, alpha=True)
@@ -248,7 +249,7 @@ def build_smoke(g_cls, tex):
     # The puff's age stands in for its height (it rises all its life).
     age = g.node(unreal.MaterialExpressionParticleRelativeTime, -900)
     hfade = g.sat(g.sub(1.0, age))
-    p_op = g.mul(g.mul(a, g.scalar("PhoneSmokeOpacity", 1.1, "Smoke")), g.mul(hfade, hfade))
+    p_op = g.mul(g.mul(a, g.scalar("PhoneSmokeOpacity", 0.85, "Smoke")), g.mul(hfade, hfade))
     g.out(_depth_fade(g, a, 120.0, x=-400, phone_opacity=p_op),
           "MP_OPACITY")
     _compile(mat)
