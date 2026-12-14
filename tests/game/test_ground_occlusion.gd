@@ -272,7 +272,7 @@ func test_intact_crowns_follow_a_new_seed_even_with_broken_forest() -> void:
 func test_blur_falloff_texels_are_pinned() -> void:
 	var img: Image = GroundOcclusion.visibility(Vector2i.ZERO, Vector2i(24, 24), _forest_block(Vector2i(6, 6), 11), [Rect2(18.5, 2.5, 3, 3)], [], PackedVector3Array())
 	var got: Array[int] = [_v(img, Vector2(5.4, 11)), _v(img, Vector2(4.5, 11)), _v(img, Vector2(3, 11)), _v(img, Vector2(21.6, 4)), _v(img, Vector2(22, 4))]
-	assert_eq(got, [176, 255, 255, 203, 255] as Array[int])
+	assert_eq(got, [168, 255, 255, 203, 255] as Array[int])
 
 
 ## Дальнє кільце розтягує свої дерева вшир (RING_WIDE), щоб рідший ліс читався зімкнутим; пляма йде за
@@ -305,7 +305,7 @@ func test_late_birches_and_shrubs_are_bare_and_logs_shade_nothing() -> void:
 	var f: ForestLayer = _cached("river").forest()
 	var leafy: PackedVector3Array = f.intact_crowns()
 	var bare: PackedVector3Array = f.intact_crowns(true)
-	assert_gt(bare.size(), 600)
+	assert_gt(bare.size(), 300)
 	for c: Vector3 in bare:
 		assert_false(c in leafy)
 	assert_true(f._is_bare("Birch_A"), "гола береза")

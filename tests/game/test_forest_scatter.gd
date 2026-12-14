@@ -90,7 +90,7 @@ func test_fixed_trees_get_every_autumn_tone() -> void:
 
 
 func test_species_follow_weights() -> void:
-	# Пізня осінь: ~70 % листяних (голих і з бурим листям) у верхньому ярусі (намет і крайовий ряд — дерева з
+	# Пізня осінь: половина листяних (голих і з листям), половина хвої у верхньому ярусі (намет і крайовий ряд — дерева з
 	# масштабом ≥ 0,85; підріст і крони біля просіки менші).
 	var broad: int = 0
 	var all: int = 0
@@ -101,7 +101,7 @@ func test_species_follow_weights() -> void:
 			if species in ["Birch", "Oak"]:
 				broad += 1
 	assert_gt(all, 300, "дерев досить для частки")
-	assert_almost_eq(float(broad) / all, 0.7, 0.1, "частка листяних у верхньому ярусі пізньої осені")
+	assert_almost_eq(float(broad) / all, 0.5, 0.1, "частка листяних у верхньому ярусі пізньої осені")
 
 
 func test_break_clears_only_its_own_cells() -> void:
@@ -219,3 +219,18 @@ func test_late_leafy_tints() -> void:
 	assert_gt(total, 150.0)
 	for tone: String in ForestScatter.LATE_TINTS:
 		assert_almost_eq(float(counts.get(tone, 0)) / total, float(ForestScatter.LATE_TINTS[tone]["share"]), 0.08, "частка тону %s" % tone)
+
+
+func test_late_bare_trees_darker() -> void:
+	# Голі берези пізньої осені — у LATE_BARE_TONE від свого тону: світло-сірі голі гілки читались ряботинням.
+	# Розкид дерева (TREE_GAIN) знімається тим самим хешем позиції; лишається лише великий шум ±TONE_VAR.
+	var n: int = 0
+	for e: Dictionary in ForestScatter.plan(_cells(24, 20), func(_p: Vector2) -> String: return "mixed", {}, "late", 7, LIB):
+		if e["node"] != "Birch_A" and e["node"] != "Birch_B":
+			continue
+		var p: Vector2 = e["pos"]
+		var h: float = fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+		var g: float = (e["rgb"] as Color).g / (1.0 + ForestScatter.TREE_GAIN * (2.0 * h - 1.0))
+		assert_almost_eq(g, ForestScatter.LATE_BARE_TONE, ForestScatter.TONE_VAR * ForestScatter.LATE_BARE_TONE + 1e-4, "тон голої берези")
+		n += 1
+	assert_gt(n, 20)

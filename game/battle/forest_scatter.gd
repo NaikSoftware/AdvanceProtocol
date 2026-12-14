@@ -23,11 +23,13 @@ const CANOPY_GRID: float = 4.8
 ## Кандидатів намету й узлісся в стільки разів густіше, ніж дерев: відстань (`SPACING_*`) проріджує їх до
 ## майже щільного пакування. На рідшій сітці розріджування лишало ~1,3 дерева на клітинку з медіаною 5 м.
 const OVERSAMPLE: float = 2.0
-const CANOPY_SCALE: Vector2 = Vector2(0.9, 1.1)
+## Дерева вищі, а крона вужча за висоту (`WIDE`): окремі крони на 4–5 м одна від одної з видимими стовбурами
+## й темною землею між ними, а не суцільна шапка широких пласких крон.
+const CANOPY_SCALE: Vector2 = Vector2(1.15, 1.4)
 const EDGE_FROM: float = 0.15
 const EDGE_TO: float = 0.4
 const EDGE_DENSITY: float = 3.5
-const EDGE_SCALE: Vector2 = Vector2(0.85, 1.0)
+const EDGE_SCALE: Vector2 = Vector2(1.05, 1.25)
 ## Кущі біля краю (`depth` 0…`SHRUB_BAND`) і підлісок усередині; висоти — у метрах.
 const SHRUB_BAND: float = 0.6
 const SHRUB_DENSITY: float = 4.5
@@ -45,16 +47,19 @@ const TONE_VAR: float = 0.03
 ## Розкид окремих дерев: яскравість ±TREE_GAIN, тепліше чи холодніше на ±TREE_WARM.
 const TREE_GAIN: float = 0.12
 const TREE_WARM: float = 0.06
-## У скільки разів крона ширша за масштаб висоти: зімкнений ліс, ≥85 % закрито згори.
-const WIDE: float = 1.45
+## У скільки разів крона ширша за масштаб висоти. Ширші крони за відстані 4–5 м налягають одна на одну
+## й зливаються в пласку шапку (і множать перекриття фрагментів); вужчі (0,75) — розсипаються конфеті.
+const WIDE: float = 0.9
 ## Біля просіки: крони тоншають до неї поступово (`LANE_THIN`) і не нависають над нею; обабіч —
 ## `LANE_SHRUBS` кущів на тайл (0,3–1,2 тайла від проламу). Танк трощить лише свою клітинку, тож
 ## сусідні клітинки лишаються лісом; крона, що нависала б над проламом, з камери накривала б танк.
 const LANE_THIN: float = 0.15
 const LANE_SHRUBS: float = 4.0
-## Ближче за `LANE_NEAR` тайла до проламу крона вужча й нижча (×0,7): широка не вміщалась між
-## проламом і краєм сусідньої клітинки, і та лишалась порожньою.
+## Ближче за `LANE_NEAR` тайла до проламу крона вужча й нижча (`LANE_SCALE`): широка не вміщалась між
+## проламом і краєм сусідньої клітинки, і та лишалась порожньою. Множник — від вищих дерев намету, тож
+## біля просіки дерева того ж розміру, що й до них.
 const LANE_NEAR: float = 2.0
+const LANE_SCALE: float = 0.55
 ## Тон повалених стовбурів просіки (множник кольору екземпляра) за порою року — кожна пора має
 ## свою карту й своє світло. Під похмурим небом пізньої осені тонкий циліндр світлішав до сірої
 ## жердини; на сонячних картах низьке сонце світить у тіньовий бік, що бере блакитне небо, і
@@ -77,21 +82,25 @@ const LATE_TINTS: Dictionary = {
 	"ochre": {"share": 0.3, "rgb": Color(1.3, 1.12, 0.62)},
 	"olive": {"share": 0.3, "rgb": Color(0.86, 1.1, 0.78)},
 }
-## Наскільки тони пізньої осені (LATE_TINTS) відходять від білого: 1 — повні тони референсу.
-const LATE_TINT_MIX: float = 1.0
+## Наскільки тони пізньої осені (LATE_TINTS) відходять від білого. Повні тони (1) робили верхні картки
+## крон яскраво-помаранчевими наліпками.
+const LATE_TINT_MIX: float = 0.4
 
 ## Пізня осінь: листяний ліс з хвойною домішкою (~30 %): зелені лише хвойні, а листяні на дві
 ## третини голі, решта з бурим листям (форми `*_R` у бібліотеці пізньої осені).
-const LATE_CANOPY: Dictionary = {"Spruce": 0.2, "Pine": 0.1, "Birch": 0.4, "Oak": 0.3}
+const LATE_CANOPY: Dictionary = {"Spruce": 0.3, "Pine": 0.2, "Birch": 0.25, "Oak": 0.25}
 const LATE_DENSITY: float = 5.0
-const LATE_EDGE: Dictionary = {"Spruce_B": 0.3, "Birch": 0.4, "Oak": 0.3}
+const LATE_EDGE: Dictionary = {"Spruce_B": 0.4, "Birch": 0.3, "Oak": 0.3}
 ## Ширина крони ялини пізньої осені (замість WIDE): вужчі шпилі, але без просвітів голої
 ## землі між ними.
 const LATE_SPRUCE_W: float = 0.85
 const LATE_SPRUCE := Color(0.62, 0.68, 0.76)
+## Голі крони, кущі й смуги узлісся пізньої осені темніші: світло-сірі голі гілки й смуга довкола гаю
+## читались сірим ряботинням поверх темної підлоги, а в референсі голе гілля — тьмяно-буре.
+const LATE_BARE_TONE: float = 0.65
 ## Підріст по всій підлозі пізнього лісу (0,1–0,2 тайла заввишки): голі бурі кущі з рідкою
 ## молодою ялиною — земля під голими кронами не світить, а зеленого — лише хвоя.
-const LATE_FLOOR_DENSITY: float = 6.0
+const LATE_FLOOR_DENSITY: float = 1.0
 const LATE_FLOOR_H: Vector2 = Vector2(0.8, 1.6)
 const LATE_FLOOR: Dictionary = {"Shrub": 0.7, "Spruce_B": 0.3}
 ## Пояс узлісся, підлісок і смуга біля просіки пізньої осені.
@@ -472,7 +481,7 @@ func _place(name: String, p: Vector2, s: float, rng: RandomNumberGenerator, fixe
 	var w: float = 1.0
 	var bd: float = broken_distance(_broken, p)
 	if bd < LANE_NEAR:
-		s *= 0.7
+		s *= LANE_SCALE
 	elif species == "Spruce" and _season == "late":
 		w = LATE_SPRUCE_W
 	elif species in ["Pine", "Spruce", "Birch", "Oak", "Hero"]:
@@ -494,6 +503,8 @@ func _place(name: String, p: Vector2, s: float, rng: RandomNumberGenerator, fixe
 	tone *= 1.0 + TREE_GAIN * (2.0 * h - 1.0)
 	var warm: float = TREE_WARM * (2.0 * k - 1.0)
 	var rgb := Color(tone * (1.0 + warm), tone, tone * (1.0 - warm))
+	if _season == "late" and (species in ["Shrub", "Hedge"] or (species in ["Birch", "Oak"] and not name.ends_with("_R"))):
+		rgb *= LATE_BARE_TONE
 	if species == "Shrub" and bd < 1.2:
 		rgb *= 0.7  # темний підлісок біля просіки: світлі кущі читались мазками фарби
 	if _season == "late" and species == "Spruce":
@@ -565,7 +576,9 @@ func _hedges() -> void:
 					p += Vector2(dir) * 0.1
 					yaw += deg_to_rad(rng.randf_range(15.0, 25.0)) * (1.0 if rng.randf() < 0.5 else -1.0)
 			var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(rng.randf_range(0.9, 1.15), rng.randf_range(0.85, 1.15), 1.0))
-			_add(name, Transform3D(basis, Vector3(p.x, 0.0, p.y)), p, 0.45)
+			var tone: Color = Color.WHITE * LATE_BARE_TONE if _season == "late" else Color.WHITE
+			tone.a = 1.0
+			_add(name, Transform3D(basis, Vector3(p.x, 0.0, p.y)), p, 0.45, tone)
 
 
 ## Напрям проламу в клітинці: уздовж сусідньої проламаної клітинки.
