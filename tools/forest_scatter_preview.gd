@@ -306,31 +306,52 @@ func _load_library(season: String) -> void:
 				_proxy[(root.find_child(String(mi.name).trim_suffix("_Shadow"), true, false) as MeshInstance3D).mesh] = mi.mesh
 		for mi: MeshInstance3D in meshes:
 			var prefix: String = String(mi.name).get_slice("_", 0)
-			_named[String(mi.name)] = mi.mesh
-			_species[mi.mesh] = prefix
+			var src: StandardMaterial3D = mi.mesh.surface_get_material(0) as StandardMaterial3D
+			# Як у грі: корона бере висоту кута з `with_cap_height` (COLOR.g/b), без неї шейдер читає
+			# порожні канали й затінює крони інакше, ніж гра. Проксі тіні лишається як є.
+			var mesh: Mesh = mi.mesh
+			if not String(mi.name).ends_with("_Shadow"):
+				mesh = _with_cap_height(mi.mesh)
+				if _proxy.has(mi.mesh):
+					_proxy[mesh] = _proxy[mi.mesh]
+			_named[String(mi.name)] = mesh
+			_species[mesh] = prefix
 			if not _meshes.has(prefix):
 				_meshes[prefix] = []
-			(_meshes[prefix] as Array).append(mi.mesh)
+			(_meshes[prefix] as Array).append(mesh)
 			if String(mi.name).ends_with("_Shadow"):
 				_named.erase(String(mi.name))
-				_species.erase(mi.mesh)
-				(_meshes[prefix] as Array).erase(mi.mesh)
-			var src: StandardMaterial3D = mi.mesh.surface_get_material(0) as StandardMaterial3D
+				_species.erase(mesh)
+				(_meshes[prefix] as Array).erase(mesh)
 			for pair: Array in [[shader, _material], [soft, _soft_material], [mask, _mask_material]]:
 				var m := ShaderMaterial.new()
 				m.shader = pair[0]
 				m.set_shader_parameter("albedo_tex", src.albedo_texture)
 				m.set_shader_parameter("alpha_cutoff", src.alpha_scissor_threshold)
+				# Медіана атласу, до якої шейдер стискає яскравість листя (ForestLayer._wire_light).
+				m.set_shader_parameter("leaf_mid", float(ForestLayer.ATLAS_LEAF_MID.get(src.albedo_texture.resource_path.get_file().get_basename(), 0.08)))
 				# Червоний — хвойні, зелений — листяні дерева, синій — решта (кущі, узлісся, гілля).
 				var conifer: bool = prefix in ["Pine", "Spruce"]
 				var broad: bool = prefix in ["Birch", "Oak", "Hero"]
 				m.set_shader_parameter("mask_col", Color(1, 0, 0) if conifer else (Color(0, 1, 0) if broad else Color(0, 0, 1)))
-				(pair[1] as Dictionary)[mi.mesh] = m
+				(pair[1] as Dictionary)[mesh] = m
 		root.free()
 	var g: Node = (load("res://assets/props/forest/forest_ground.glb") as PackedScene).instantiate()
 	for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
 		_ground_mesh[String(mi.name)] = mi.mesh
 	g.free()
+
+
+## Меш із висотою кута в COLOR.b, як у шарі гри; без карток повертає той самий меш.
+func _with_cap_height(mesh: Mesh) -> Mesh:
+	var a: Array = mesh.surface_get_arrays(0)
+	var b: Array = ForestLayer.with_cap_height(a)
+	if is_same(a, b):
+		return mesh
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(mesh.surface_get_primitive_type(0), b)
+	out.surface_set_material(0, mesh.surface_get_material(0))
+	return out
 
 
 func _rebuild(with_ground: bool) -> void:
