@@ -137,7 +137,8 @@ func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> voi
 func test_tree_behind_the_wire_lies_on_it_on_screen() -> void:
 	var wire: Array = [[Vector2(13.9, 3.51), Vector2(20.51, 3.51)]]
 	assert_lt(ForestLayer.screen_gap(Vector2(17.0, 1.0), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "крона 1.4 тайла за дротом на екрані лежить на ньому")
-	assert_gt(ForestLayer.screen_gap(Vector2(17.0, 8.5), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "а перед дротом (ближче до камери) — ні")
+	# За 5 тайлів перед дротом (17, 8.5) крона на зумі 6 угорі кадру ще лягає на низ стовпа (13.9, 3.51); за 6,5 — ні.
+	assert_gt(ForestLayer.screen_gap(Vector2(17.0, 10.0), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "а далеко перед дротом (ближче до камери) — ні")
 	_props("river")
 	var f: ForestLayer = (_views["river"] as BoardView).forest()
 	for e: Dictionary in f.board_plan:
@@ -183,8 +184,7 @@ func test_view_projection_follows_the_rig() -> void:
 	assert_almost_eq(centre.x, 1.0 / tan(pitch), 0.01, "у центрі кадру K = ctg(нахил)")
 	assert_gt(ForestLayer.view_k(near, 1.0).x, centre.x, "угорі кадру K більший")
 	assert_gt(ForestLayer.view_k(near, 0.9).x, ForestLayer.view_k(IsoCameraRig.MAX_ZOOM, 0.9).x, "на ближчому зумі K більший")
-	var ref: Vector2 = ForestLayer.ref_k()
-	assert_between(ref.x, 1.5, 3.5, "K на опорному зумі в межах виміряного камерою (2.5 на зумі 8 за стовпом, 3.1 на зумі 6)")
+	assert_eq(ForestLayer.VIEW_ZOOMS.back(), IsoCameraRig.MAX_ZOOM, "просіка дивиться й з найдальшого зуму гри")
 
 
 ## Дерева й високі кущі лугів і дворів (VegetationLayer) теж не лежать кроною під дротом на екрані: як і в лісі, зазор між тілом

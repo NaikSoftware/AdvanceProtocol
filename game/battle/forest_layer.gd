@@ -96,11 +96,16 @@ const WIRE_HEIGHT: float = 1.2
 const CROWN_FOOT: float = 0.25
 ## Низьким вважається підлісок не вищий за стільки (тайли): просіка його не чіпає, він тримає клітину лісом під проводом.
 const LOW_KEEP: float = 0.4
-## Зум і екранна висота (−1 низ, +1 верх кадру), за яких просіка рахує, що лежить на дроті: зум, на якому дивиться
-## гравець, і верхня частина кадру — там проводи й крони найдалі (view_k). На ближчому зумі зсув більший, тож край
-## крони там ще може торкнутись дроту; на дальшому — менший, і те, що чисте тут, чисте й там.
-const REF_ZOOM: float = 8.0
-const REF_V: float = 0.9
+## Проєкції, на яких просіка шукає крону на дроті: зуми гри до IsoCameraRig.MAX_ZOOM і дерево вгорі, посередині й унизу
+## кадру (`view_samples`). Найгірший випадок не один: дерево перед дротом лягає на нього на ближньому зумі вгорі кадру
+## (зсув висоти найбільший), а низьке дерево за дротом — на далекому зумі внизу кадру (нахил крутіший, і дріт
+## проєктується ближче до крони). Одна опорна проєкція (зум 8, верх кадру) пропускала друге.
+## shortcut: від зуму 8, а не від MIN_ZOOM 6, і лише в середній вертикалі кадру. Угорі кадру на зумі 6 (K 3,3 проти 2,8
+## на зумі 8) крона перед дротом лягає на нього ще на ~13 клітинках лісу трьох карт, і Ridge лишається без жодного дерева
+## на луках; на краях кадру перспектива нахиляє вертикалі вбік — ще ~40 клітинок. Переробити, якщо дріт на кроні стане
+## видно на зумі 6 чи біля краю кадру.
+const VIEW_ZOOMS: Array[float] = [8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0]
+const VIEW_V: Array[float] = [-1.0, -0.5, 0.0, 0.5, 1.0]
 const REPLAN_MARGIN: int = 3
 const RING_NEAR_WIDE: float = 1.3
 const RING_KEEP: int = 2
@@ -624,13 +629,13 @@ func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 		return e
 	# Стовбур не стоїть у самій просіці; далі від дроту дерево лишається, поки його крона не лягає на дріт на екрані.
 	if _ground_gap(p) >= TRUNK_CLEAR:
-		if screen_gap(p, top, float(e["r"]) * widen, spans, node) >= CROWN_MARGIN:
+		if screen_gap(p, top, float(e["r"]) * widen, spans, node, CROWN_MARGIN) >= CROWN_MARGIN:
 			return e
 		# Стовбур поза просікою, а висока крона на екрані лягає на дріт: дерево нижчає (крона з ним) кроками до
 		# WIRE_LOW_MIN. Кущ на його місці лишав гай лисим: на сонці просвіти світлого ґрунту, а просіка на екрані
 		# розросталась далеко за сам проліт.
 		for k: float in [0.85, 0.7, WIRE_LOW_MIN]:
-			if screen_gap(p, top * k, float(e["r"]) * k * widen, spans, node) >= CROWN_MARGIN:
+			if screen_gap(p, top * k, float(e["r"]) * k * widen, spans, node, CROWN_MARGIN) >= CROWN_MARGIN:
 				var low: Dictionary = e.duplicate()
 				var xf: Transform3D = e["xf"]
 				low["xf"] = Transform3D(xf.basis.scaled(Vector3(k, k, k)), xf.origin)
@@ -661,76 +666,113 @@ func _ground_gap(p: Vector2) -> float:
 	return d
 
 
-## Рослині основою в p, заввишки top і завширшки r (тайли) — зазор на екрані до найближчого дроту з spans: тіло
-## (від землі до верхівки: ялини сягають землі) й дріт на висоті опори проєктуються на землю вздовж погляду, відстань міряється
-## в екранних одиницях (вшир — тайл, вглиб — S тайла, view_k), мінус радіус. Від’ємний — рослина лежить на дроті.
-static func screen_gap(p: Vector2, top: float, r: float, span_list: Array, node: String = "") -> float:
+## Рослині основою в p, заввишки top і завширшки r (тайли) — зазор на екрані до найближчого дроту з spans на найгіршій із
+## проєкцій `view_samples()`: тіло (від землі до верхівки: ялини сягають землі) й дріт на висоті опори проєктуються
+## перспективою камери гри, відстань — в екранних ширинах тайла вшир біля рослини, мінус радіус. Від'ємний — рослина
+## лежить на дроті. Перспектива, а не лінійне наближення: збоку кадру вертикаль нахиляється вбік, і стовп за кілька
+## тайлів від дерева нахилений інакше, ніж воно. `stop_below` — щойно зазор менший, далі не шукати (просіці досить знати,
+## що крона на дроті): тоді повертається не найменший зазор, а перший менший за межу.
+static func screen_gap(p: Vector2, top: float, r: float, span_list: Array, node: String = "", stop_below: float = -INF) -> float:
 	var fwd: Vector2 = _view_fwd()
-	var kv: Vector2 = ref_k()
+	var side := Vector2(-fwd.y, fwd.x)
 	var foot: float = CROWN_FOOT * top if node.get_slice("_", 0) in BROADLEAF and top > LOW_KEEP else 0.0
-	var a: Vector2 = _scr(p + fwd * kv.x * (foot - WIRE_HEIGHT), kv.y)
-	var b: Vector2 = _scr(p + fwd * kv.x * (top - WIRE_HEIGHT), kv.y)
-	var best: float = INF
-	var item_a: Vector2 = _scr(p + fwd * kv.x * foot, kv.y)
-	var item_b: Vector2 = _scr(p + fwd * kv.x * top, kv.y)
+	# Далі за стільки дріт не дотягнеться до крони на жодній проєкції: найбільший зсув висоти вглиб (зум 6, верх кадру) плюс
+	# радіус і запас опори, перераховані з екранних одиниць у тайли вглиб (найкоротший на екрані тайл вглиб — S).
+	view_samples()
+	var reach: float = _k_max * maxf(top, WIRE_HEIGHT) + (r + POLE_PAD + CROWN_MARGIN) / _s_min + 1.0
+	var near: Array[Vector2] = []
 	for w: Array in span_list:
-		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, w[0], w[1])) > 12.0:
-			continue
-		best = minf(best, _seg_dist(a, b, _scr(w[0], kv.y), _scr(w[1], kv.y)))
-		# Стовп — вертикаль від землі до дроту на кінцях прольоту: крона не лягає й на нього.
-		for q: Vector2 in w:
-			best = minf(best, _seg_dist(item_a, item_b, _scr(q, kv.y), _scr(q + fwd * kv.x * WIRE_HEIGHT, kv.y)) - POLE_PAD)
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, w[0], w[1])) <= reach:
+			# Кінці прольоту відносно p у (вшир, вглиб).
+			var q0: Vector2 = w[0] - p
+			var q1: Vector2 = w[1] - p
+			near.append(Vector2(q0.dot(side), q0.dot(fwd)))
+			near.append(Vector2(q1.dot(side), q1.dot(fwd)))
+	if near.is_empty():
+		return INF
+	var best: float = INF
+	for v: PackedVector3Array in view_samples():
+		var a: Vector2 = _project(v, Vector3(0.0, 0.0, foot))
+		var b: Vector2 = _project(v, Vector3(0.0, 0.0, top))
+		for i in range(0, near.size(), 2):
+			var c0: Vector2 = _project(v, Vector3(near[i].x, near[i].y, 0.0))
+			var c1: Vector2 = _project(v, Vector3(near[i].x, near[i].y, WIRE_HEIGHT))
+			var d0: Vector2 = _project(v, Vector3(near[i + 1].x, near[i + 1].y, 0.0))
+			var d1: Vector2 = _project(v, Vector3(near[i + 1].x, near[i + 1].y, WIRE_HEIGHT))
+			best = minf(best, _seg_dist(a, b, c1, d1))
+			# Стовп — вертикаль від землі до дроту на кінцях прольоту: крона не лягає й на нього.
+			best = minf(best, _seg_dist(a, b, c0, c1) - POLE_PAD)
+			best = minf(best, _seg_dist(a, b, d0, d1) - POLE_PAD)
+		if best - r < stop_below:
+			break
 	return best - r
 
 
-## Перспективна проєкція камери гри (IsoCameraRig: нахил pitch_for(zoom), відстань за FOV): для точки землі на екранній
-## висоті v (−1 низ, +1 верх кадру) — Vector2(K, S): K — на скільки тайлів вглиб зсуває точку на екрані тайл її висоти,
-## S — скільки екрана займає тайл вглиб відносно тайла вшир. Верх кадру — найгірший випадок (там K найбільший).
-static func view_k(zoom: float, v: float) -> Vector2:
+## Точка (вшир, вглиб, вгору) відносно рослини → екран проєкції `v` (view_sample): у ширинах тайла вшир біля рослини.
+static func _project(v: PackedVector3Array, q: Vector3) -> Vector2:
+	var rel: Vector3 = v[0] + q
+	var depth: float = rel.dot(v[1])
+	return Vector2(rel.x, rel.dot(v[2])) / (depth * v[3].x)
+
+
+## Камера гри на зумі `zoom`, коли рослина стоїть на екрані в (u, v) (половини висоти кадру від центру, v угору):
+## [рослина відносно камери, вісь погляду, вісь угору, (екранна ширина тайла вшир біля рослини, 0, 0)] у координатах
+## (вшир, вглиб, вгору). Нахил — IsoCameraRig.pitch_for(zoom), відстань — за FOV.
+static func view_sample(zoom: float, u: float, v: float) -> PackedVector3Array:
 	var pitch: float = deg_to_rad(IsoCameraRig.PITCH_NEAR_DEG + (IsoCameraRig.PITCH_FAR_DEG - IsoCameraRig.PITCH_NEAR_DEG) \
 			* inverse_lerp(IsoCameraRig.MIN_ZOOM, IsoCameraRig.MAX_ZOOM, zoom))
 	var tan_half: float = tan(deg_to_rad(IsoCameraRig.FOV_DEG) * 0.5)
 	var dist: float = zoom / (2.0 * tan_half)
-	var cam := Vector3(0.0, -dist * cos(pitch), dist * sin(pitch))  # (вшир, вглиб, вгору)
+	var cam := Vector3(0.0, -dist * cos(pitch), dist * sin(pitch))
 	var fwd := Vector3(0.0, cos(pitch), -sin(pitch))
 	var up := Vector3(0.0, sin(pitch), cos(pitch))
-	var sy := func(u: float, d: float, y: float) -> float:
-		var rel := Vector3(u, d, y) - cam
-		return rel.dot(up) / rel.dot(fwd)
-	var sx := func(u: float, d: float, y: float) -> float:
-		var rel := Vector3(u, d, y) - cam
-		return rel.x / rel.dot(fwd)
-	# Глибина точки землі, що стоїть на висоті екрана v: бісекція по d.
+	# Глибина точки землі на висоті екрана v: бісекція по d (висота на екрані від x не залежить).
 	var lo: float = -dist * 0.5
 	var hi: float = dist * 4.0
 	for i in 40:
 		var mid: float = (lo + hi) * 0.5
-		if sy.call(0.0, mid, 0.0) / tan_half < v:
+		var rel: Vector3 = Vector3(0.0, mid, 0.0) - cam
+		if rel.dot(up) / rel.dot(fwd) / tan_half < v:
 			lo = mid
 		else:
 			hi = mid
 	var d: float = (lo + hi) * 0.5
+	var o: Vector3 = Vector3(0.0, d, 0.0) - cam
+	o.x = u * tan_half * o.dot(fwd)
+	var s := PackedVector3Array([o, fwd, up, Vector3(1.0, 0.0, 0.0)])
+	# Ширина тайла вшир біля рослини — одиниця екрана.
 	var e: float = 0.001
-	var dy: float = (sy.call(0.0, d, e) - sy.call(0.0, d, 0.0)) / e
-	var dd: float = (sy.call(0.0, d + e, 0.0) - sy.call(0.0, d, 0.0)) / e
-	var du: float = (sx.call(e, d, 0.0) - sx.call(0.0, d, 0.0)) / e
-	return Vector2(dy / dd, dd / du)
+	s[3] = Vector3((_project(s, Vector3(e, 0.0, 0.0)) - _project(s, Vector3.ZERO)).length() / e, 0.0, 0.0)
+	return s
 
 
-## K і S камери на REF_ZOOM, REF_V (один раз).
-static var _ref: Vector2 = Vector2.ZERO
+## Перспективна проєкція для точки землі на екранній висоті v (−1 низ, +1 верх кадру) — Vector2(K, S): K — на скільки
+## тайлів вглиб зсуває точку на екрані тайл її висоти, S — скільки екрана займає тайл вглиб відносно тайла вшир.
+static func view_k(zoom: float, v: float) -> Vector2:
+	var s: PackedVector3Array = view_sample(zoom, 0.0, v)
+	var e: float = 0.001
+	var o: Vector2 = _project(s, Vector3.ZERO)
+	var dd: float = (_project(s, Vector3(0.0, e, 0.0)) - o).y / e
+	var dy: float = (_project(s, Vector3(0.0, 0.0, e)) - o).y / e
+	return Vector2(dy / dd, dd)
 
 
-static func ref_k() -> Vector2:
-	if _ref == Vector2.ZERO:
-		_ref = view_k(REF_ZOOM, REF_V)
-	return _ref
+## Проєкції просіки (VIEW_ZOOMS × VIEW_V), один раз.
+## Найбільший K і найменший S серед них — межа, далі за яку дріт до крони не дотягується.
+static var _samples: Array[PackedVector3Array] = []
+static var _k_max: float = 0.0
+static var _s_min: float = 1.0
 
 
-## Точка плану → екранні одиниці (вшир, вглиб·s).
-static func _scr(q: Vector2, s: float) -> Vector2:
-	var fwd: Vector2 = _view_fwd()
-	return Vector2(q.dot(Vector2(-fwd.y, fwd.x)), q.dot(fwd) * s)
+static func view_samples() -> Array[PackedVector3Array]:
+	if _samples.is_empty():
+		for z: float in VIEW_ZOOMS:
+			for v: float in VIEW_V:
+				_samples.append(view_sample(z, 0.0, v))
+				var ks: Vector2 = view_k(z, v)
+				_k_max = maxf(_k_max, ks.x)
+				_s_min = minf(_s_min, ks.y)
+	return _samples
 
 
 ## Напрям погляду камери в плані: від камери вглиб.
