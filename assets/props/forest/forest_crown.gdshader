@@ -266,7 +266,14 @@ void fragment() {
 	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
 	float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);
 	vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));
-	t.rgb *= mix(1.0, mix(1.0, leaf_mid / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Compatibility не переводить source_color-вибірку в лінійний простір (виміряно: стискання до лінійної медіани
+	// темнило листя на ~25 % проти Mobile), тож і ціль — медіана в тому ж просторі: sRGB-кодування leaf_mid.
+	float leaf_mid_tex = leaf_mid <= 0.0031308 ? 12.92 * leaf_mid : 1.055 * pow(leaf_mid, 1.0 / 2.4) - 0.055;
+#else
+	float leaf_mid_tex = leaf_mid;
+#endif
+	t.rgb *= mix(1.0, mix(1.0, leaf_mid_tex / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);
 	// Тінь напрямленого світла рендериться ортографічно, а камера гри — у перспективі.
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;
 	// На далеких mip-рівнях тонкі гілки усереднюються з прозорим тлом і тануть під порогом:
