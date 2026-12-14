@@ -186,7 +186,7 @@ func test_occlusion_strength_is_a_look_global_in_the_bake_signature() -> void:
 	assert_ne(g.bake_signature({&"ground_occlusion": 0.5}), a)
 
 
-const OCCLUSION_OF: Dictionary = {"river": 1.0, "crossroads": 1.0, "ridge": 1.0}
+const OCCLUSION_OF: Dictionary = {"river": 0.9, "crossroads": 1.0, "ridge": 1.0}
 
 
 func test_every_map_look_sets_its_occlusion() -> void:

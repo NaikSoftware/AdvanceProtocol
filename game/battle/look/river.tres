@@ -22,4 +22,4 @@ rain_amount = 6272
 wetness = 0.55
 cloud_shadow_strength = 0.35
 unit_contact_shadow = 0.78
-occlusion = 1.0
+occlusion = 0.9
