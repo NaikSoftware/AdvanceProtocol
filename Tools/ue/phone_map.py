@@ -69,32 +69,88 @@ def phone_swaps(sub):
     sc.set_editor_property("cast_shadow", False)
     sky.set_actor_scale3d(unreal.Vector(400.0, 400.0, 400.0))
     log("river ribbon and sky dome placed")
-    # Rain: NS_Rain's 4 cm streaks are a tenth of a phone pixel at zoom 12 and alias away (no
-    # temporal AA on the phone); NS_RainPhone (fx_niagara.py rain_phone) draws ~1.5 px streaks.
-    rain_phone = unreal.load_asset("/Game/FX/NS_RainPhone")
-    if rain_phone:
+    # The wreck's NiagaraComponent in the saved River map points at nothing: fx_niagara.py deletes
+    # and re-creates NS_WreckFire and relinks the actor only in the open editor world, so the
+    # copy cooked with an empty component (no flame, no smoke on the phone). Link it here.
+    # Relinking the old actor's component saved fine but still loaded as Asset None on the phone
+    # (fx.Niagara.DumpComponents), so the actor is replaced by a fresh one spawned from the system.
+    fire = unreal.load_asset("/Game/FX/NS_WreckFire")
+    for a in actors:
+        if a.get_class().get_name() == "NiagaraActor" and str(a.get_folder_path()).startswith("River/Wreck"):
+            loc, rot, folder, label = a.get_actor_location(), a.get_actor_rotation(), a.get_folder_path(), a.get_actor_label()
+            sub.destroy_actor(a)
+            na = sub.spawn_actor_from_object(fire, loc, rot)
+            na.set_actor_label(label)
+            na.set_folder_path(folder)
+            na.get_editor_property("niagara_component").set_editor_property("auto_activate", True)
+            log("wreck fire: fresh NiagaraActor %s with %s" % (na.get_name(), na.get_editor_property("niagara_component").get_asset()))
+    # Rain: the Niagara rain simulated on the phone but drew nothing, at any streak width or
+    # brightness (NS_RainPhone, fx_niagara.py). The phone falls back to SM_PhoneRain, one mesh of
+    # falling streak cards over the board (phone_assets.build_rain_mesh); PHONE_RAIN=niagara keeps
+    # NS_RainPhone instead.
+    actors = sub.get_all_level_actors()
+    if os.environ.get("PHONE_RAIN", "mesh") == "niagara":
+        rain_phone = unreal.load_asset("/Game/FX/NS_RainPhone")
         for a in actors:
             if a.get_class().get_name() == "NiagaraActor" and a.get_actor_label() in ("Rain", "River_Rain"):
                 a.get_editor_property("niagara_component").set_asset(rain_phone)
                 log("rain -> NS_RainPhone on %s" % a.get_actor_label())
+    else:
+        for a in actors:
+            if a.get_class().get_name() == "NiagaraActor" and a.get_actor_label() in ("Rain", "River_Rain"):
+                sub.destroy_actor(a)
+        rain = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        rain.set_actor_label("PhoneRain")
+        rm = rain.get_editor_property("static_mesh_component")
+        rm.set_static_mesh(res["rain"])
+        rm.set_editor_property("cast_shadow", False)
+        log("rain -> SM_PhoneRain mesh")
+    phone_no_nanite(sub)
     phone_lighting(sub)
 
 
-# Phone light rig (River_Phone only). The desktop River is overcast and leans on Lumen: a weak
-# sun (250 lux, shadow amount 0.35) and almost nothing casting, grounded by Lumen sky occlusion.
-# The phone has no Lumen, so the same rig rendered flat. Here the sun carries the shape: stronger,
-# from the upper left of the fixed z12 view so shadows fall across the screen instead of hiding
-# behind the objects, every standing prop and tree casting into one CSM cascade set fitted to the
-# view; the baked ground occlusion (phone_ground_ao.py) gives the soft contact darkening.
+# Phone light rig (River_Phone only). River is overcast and raining. The desktop leans on Lumen
+# for that (a 250 lux sun at shadow amount 0.35, the sky doing the rest); the phone has no Lumen.
+# Here the sky light is the key and the sun a weak diffuse term from the upper left; the soft sky
+# occlusion and a faint, broad sun shadow are baked into the ground (phone_ground_ao.py).
 PHONE_SUN = {
     "rotation": (float(os.environ.get("PHONE_SUN_PITCH", "-42")), float(os.environ.get("PHONE_SUN_YAW", "15")), 0.0),
-    "intensity": float(os.environ.get("PHONE_SUN_LUX", "1600")),
+    "intensity": float(os.environ.get("PHONE_SUN_LUX", "450")),
     "shadow_amount": float(os.environ.get("PHONE_SUN_SHADOW", "0.85")),
-    "sky": float(os.environ.get("PHONE_SKY", "280")),
+    # River is overcast and raining: the sky is the key light, the sun a weak diffuse term.
+    "sky": float(os.environ.get("PHONE_SKY", "420")),
 }
 CASTER_FOLDERS = ("River/Bridge", "River/Fence", "River/Foliage/Tree", "River/Foliage/Orchard",
                   "River/Foliage/Garden", "River/Foliage/Bush", "River/Hay", "River/House", "River/Pole",
                   "River/Roads", "River/Rubble", "River/Shed", "River/Wreck")
+
+
+def phone_no_nanite(sub):
+    """The phone has no Nanite and draws each Nanite mesh's fallback, which UE builds at a relative
+    error of 1.0 (Fallback Target Auto): the bridges lost their parapets, trusses and piers and read
+    as flat grey slabs, the hay bales went lumpy. The phone map gets plain copies (Nanite off, full
+    triangles; the heaviest is a few thousand) under /Game/Phone/NoNanite."""
+    eal = unreal.EditorAssetLibrary
+    copies, n = {}, 0
+    for a in sub.get_all_level_actors():
+        for c in a.get_components_by_class(unreal.StaticMeshComponent):
+            m = c.get_editor_property("static_mesh")
+            if not m or not m.get_editor_property("nanite_settings").get_editor_property("enabled"):
+                continue
+            path = m.get_path_name().split(".")[0]
+            if path not in copies:
+                dst = "/Game/Phone/NoNanite/" + m.get_name()
+                if eal.does_asset_exist(dst):
+                    eal.delete_asset(dst)
+                cp = eal.duplicate_asset(path, dst)
+                ns = cp.get_editor_property("nanite_settings")
+                ns.set_editor_property("enabled", False)
+                cp.set_editor_property("nanite_settings", ns)
+                eal.save_asset(dst, only_if_is_dirty=False)
+                copies[path] = cp
+            c.set_static_mesh(copies[path])
+            n += 1
+    log("%d Nanite components -> plain copies of %d meshes" % (n, len(copies)))
 
 
 def phone_lighting(sub):
@@ -106,6 +162,11 @@ def phone_lighting(sub):
         if cls == "DirectionalLight":
             a.set_actor_rotation(unreal.Rotator(pitch=PHONE_SUN["rotation"][0], yaw=PHONE_SUN["rotation"][1], roll=0.0), False)
             lc = a.get_component_by_class(unreal.DirectionalLightComponent)
+            # Shadows are baked (phone_ground_ao.py sun_shadow, in the ground's base colour) so
+            # they reach the far edge of a zoom-20 frame; the CSM only reached ~100 m, rendered
+            # the forest floor black and cost GPU. PHONE_CSM=1 brings the dynamic shadows back.
+            csm = os.environ.get("PHONE_CSM", "0") == "1"
+            lc.set_editor_property("cast_shadows", csm)
             for k, v in {
                 "intensity": PHONE_SUN["intensity"],
                 "shadow_amount": PHONE_SUN["shadow_amount"],
@@ -114,16 +175,31 @@ def phone_lighting(sub):
                 "dynamic_shadow_cascades": int(os.environ.get("PHONE_CASCADES", "2")),
                 "cascade_distribution_exponent": 1.6,
                 "cast_cloud_shadows": False,
+                # A little glint on puddles, wet asphalt and roofs; at 0.7 the asphalt blew out white.
+                "specular_scale": float(os.environ.get("PHONE_SUN_SPEC", "0.3")),
             }.items():
                 lc.set_editor_property(k, v)
             log("sun %s" % PHONE_SUN)
+        elif cls == "PostProcessVolume":
+            st = a.get_editor_property("settings")
+            for k, v in {"override_ambient_occlusion_intensity": True,
+                         "ambient_occlusion_intensity": float(os.environ.get("PHONE_SSAO", "0.7")),
+                         "override_ambient_occlusion_radius": True,
+                         "ambient_occlusion_radius": float(os.environ.get("PHONE_SSAO_RADIUS", "300")),
+                         # The phone frames measured p50 ~90 (luma) against ~62 for the desktop
+                         # and Godot River: one exposure step down for everything, emissive water,
+                         # sky and rain included.
+                         "override_auto_exposure_bias": True,
+                         "auto_exposure_bias": float(os.environ.get("PHONE_EXPOSURE_BIAS", "-0.9"))}.items():
+                st.set_editor_property(k, v)
+            a.set_editor_property("settings", st)
         elif cls == "SkyLight":
             a.get_component_by_class(unreal.SkyLightComponent).set_editor_property("intensity", PHONE_SUN["sky"])
         elif cls == "StaticMeshActor" and str(a.get_folder_path()).startswith(CASTER_FOLDERS):
             for c in a.get_components_by_class(unreal.StaticMeshComponent):
                 c.set_editor_property("cast_shadow", True)
                 n += 1
-    log("%d prop components cast shadows" % n)
+    log("%d prop components cast shadows (CSM %s)" % (n, os.environ.get("PHONE_CSM", "0")))
 
 
 def main():
@@ -161,7 +237,10 @@ def main():
         % (CAM_NAME, cam["pos"], cam["rot"], hfov, VFOV_DEG, PHONE_ASPECT))
 
     phone_swaps(sub)
-    if os.environ.get("PHONE_FLY", "1") == "1":
+    if os.environ.get("PHONE_CAMS") == "1":
+        import phone_flyover
+        phone_flyover.build_cams(actor, sub, cams)
+    elif os.environ.get("PHONE_FLY", "1") == "1":
         import phone_flyover
         phone_flyover.build(actor, sub)
 

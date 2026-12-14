@@ -176,7 +176,7 @@ class System:
                  "'relinked %%d' %% n" % (self.name, LEVEL_ACTORS.get(self.name, ()))))
 
 
-def build_rain(name="NS_Rain", rate=1000.0, alpha=0.15, width=4.0, length=(150.0, 60.0)):
+def build_rain(name="NS_Rain", rate=1000.0, alpha=0.15, width=4.0, length=(150.0, 60.0), bright=1.0):
     """NS_Rain for the desktop. NS_RainPhone (build_rain_phone) is the same rain for the phone build:
     the phone has no temporal AA, and a 4 cm streak is a tenth of a pixel at zoom 12 there, so it
     aliased away to nothing; its streaks are ~1.5 px wide instead."""
@@ -185,7 +185,7 @@ def build_rain(name="NS_Rain", rate=1000.0, alpha=0.15, width=4.0, length=(150.0
     s.floats(e, "EmitterUpdateScript", "SpawnRate", SpawnRate=rate)
     s.floats(e, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=3.0, Lifetime_Max=3.4)
     s.set_input(e, "ParticleSpawnScript", "InitializeParticle", "Color", "color",
-                {"r": 0.75, "g": 0.8, "b": 0.86, "a": alpha})
+                {"r": 0.75 * bright, "g": 0.8 * bright, "b": 0.86 * bright, "a": alpha})
     wx, wy = WIND_CM_S
     s.set_params(e, "ParticleSpawnScript", {
         # The box follows the actor (placed over the board centre), 3-30 m above the ground.
@@ -418,7 +418,11 @@ def build_wreck():
 
 
 def build_rain_phone():
-    build_rain("NS_RainPhone", rate=1800.0, alpha=0.45, width=14.0, length=(220.0, 90.0))
+    # The desktop streak (colour 0.8 x Brightness 90 under the 1/217 manual exposure) comes out
+    # ~0.33 grey: Lumen's dim overcast ground sits below it. The phone's sunlit ground is about as
+    # bright, so the same streak vanished into it (5.8k live particles, nothing on screen). x3
+    # brings the streak to ~1.0, a white scratch over any ground.
+    build_rain("NS_RainPhone", rate=1800.0, alpha=0.8, width=30.0, length=(260.0, 90.0), bright=3.0)
 
 
 if __name__ == "__main__":

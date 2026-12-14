@@ -188,7 +188,18 @@ def build_ground():
     # Baked sky occlusion (houses, crowns, fences, ditches): on mobile the AO pin scales the sky
     # light only, so the sun and its CSM shadows are not darkened twice.
     MEL.connect_material_property(out["C"], "A", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(out["N"], "RGB", unreal.MaterialProperty.MP_NORMAL)
+    # Close-up relief: a tiling withered-grass normal (2.5 m) over the baked board normal, so the
+    # sun has grain to catch between the baked 10 cm texels; the mips fade it out with distance.
+    dt = node(mat, unreal.MaterialExpressionTextureSample, -600, 150,
+              texture=uu.load("/Game/Textures/withered_grass/T_withered_grass_normal_gl"),
+              sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    duv = custom(mat, "return WP.xy / 250.0;", [("WP", wp)], otype="CMOT_FLOAT2", x=-900, y=150, desc="DetailUV")
+    link(duv, dt, "UVs")
+    nrm = custom(mat, "return normalize(N + float3(Dn.xy * S, 0.0));",
+                 [("N", (out["N"], "RGB")), ("Dn", (dt, "RGB")),
+                  ("S", node(mat, unreal.MaterialExpressionScalarParameter, -900, 250, parameter_name="DetailNormal", default_value=0.55))],
+                 x=-300, y=0, desc="DetailNormal")
+    MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
     # Roughness is not baked (a SceneCapture has no source for it). Asphalt and puddles are the
     # only cool-toned ground (blue >= red; meadow, plough and mud are ochre, blue/red 0.3-0.5),
     # and on the desktop they read grey only through their sky sheen: give them their gloss back
@@ -220,7 +231,17 @@ def build_sky():
     uu.set_props(mat, {"shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "is_sky": True,
                        "two_sided": True}, None, "M_PhoneSky")
     lum = node(mat, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -600, 0)
-    MEL.connect_material_property(lum, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # Below the horizon the atmosphere is black. The zoom-20 fly-over near a board corner looks
+    # past the landscape and haze skirt, and the frame corner went black: fill it with the haze grey
+    # the height fog shows there (~(100, 112, 116) on screen), fading in over 3 degrees.
+    cam = node(mat, unreal.MaterialExpressionCameraVectorWS, -800, 200)
+    import fx_materials
+    sky = custom(mat, "float3 h = float3(0.105, 0.135, 0.150) * E;\n"
+                      "return lerp(h, L, saturate(-C.z * 20.0 + 0.5));",
+                 [("L", lum), ("C", cam),
+                  ("E", node(mat, unreal.MaterialExpressionScalarParameter, -800, 300, parameter_name="HazeExposure",
+                             default_value=fx_materials.SCENE_EXPOSURE_INV))], desc="SkyOrHaze")
+    MEL.connect_material_property(sky, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)
     return mat
 
@@ -421,7 +442,105 @@ def build_river_mesh():
     return sm
 
 
+# --------------------------------------------------------------------------- rain
+
+# Rain as one static mesh of falling streak cards over the board. NS_RainPhone (Niagara, CPU
+# sprites) simulated its 5.8k particles on the phone (fx.Niagara.DumpComponents) but drew nothing
+# at any width or brightness, while the wreck's Niagara fire did draw. A mesh draws everywhere:
+# each card is a vertical quad turned to the fixed camera yaw, and the material drops it through
+# RAIN_H with world position offset, each card at its own phase (UV1), so the whole volume falls
+# for one draw call. Sized from real rain on a phone frame: ~2.4 m streaks, ~18 cm wide (2 px).
+RAIN_CARDS = int(os.environ.get("PHONE_RAIN_CARDS", "12000"))
+RAIN_H = 2500.0                     # cm of fall, above the ground
+RAIN_BOX = (-800.0, 21200.0, -800.0, 18000.0)   # x0, x1, y0, y1: the board plus a margin
+RAIN_W, RAIN_LEN = 18.0, 240.0
+RAIN_SPEED = 950.0                  # cm/s, fx_niagara's rain
+
+RAIN_HLSL = r"""
+float f = frac(T * Speed / H + P.x);
+return float3(Wind.x * f, Wind.y * f, -f * H);
+"""
+
+
+def build_rain_material():
+    mat = new_material("M_PhoneRain")
+    uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
+                       "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True},
+                 None, "M_PhoneRain")
+    import fx_materials
+    uv0 = node(mat, unreal.MaterialExpressionTextureCoordinate, -900, 0, coordinate_index=0)
+    uv1 = node(mat, unreal.MaterialExpressionTextureCoordinate, -900, 200, coordinate_index=1)
+    tm = node(mat, unreal.MaterialExpressionTime, -900, 300)
+    wpo = custom(mat, RAIN_HLSL,
+                 [("T", tm), ("P", uv1),
+                  ("Speed", node(mat, unreal.MaterialExpressionScalarParameter, -900, 400, parameter_name="Speed", default_value=RAIN_SPEED)),
+                  ("H", node(mat, unreal.MaterialExpressionScalarParameter, -900, 500, parameter_name="Height", default_value=RAIN_H)),
+                  ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -900, 600, parameter_name="Wind",
+                                default_value=unreal.LinearColor(-260.0, 260.0, 0.0, 0.0)))],
+                 x=-300, y=400, desc="RainFall")
+    MEL.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    op = custom(mat, "float a = 1.0 - abs(UV.x * 2.0 - 1.0);\n"
+                     "float b = saturate(UV.y * (1.0 - UV.y) * 4.0);\n"
+                     "return a * b * A;",
+                [("UV", uv0), ("A", node(mat, unreal.MaterialExpressionScalarParameter, -900, 800, parameter_name="Alpha", default_value=0.32))],
+                otype="CMOT_FLOAT1", x=-300, y=0, desc="StreakShape")
+    MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
+    em = custom(mat, "return float3(0.80, 0.84, 0.88) * B * E;",
+                [("B", node(mat, unreal.MaterialExpressionScalarParameter, -900, 900, parameter_name="Brightness", default_value=0.9)),
+                 ("E", node(mat, unreal.MaterialExpressionScalarParameter, -900, 1000, parameter_name="RainExposure",
+                            default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-300, y=200, desc="RainColour")
+    MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(mat)
+    return mat
+
+
+def build_rain_mesh(mat):
+    import random
+    rnd = random.Random(7)
+    path = DIR + "/SM_PhoneRain"
+    sm = uu.load(path)
+    if sm is None:
+        uu.ensure_dir(DIR)
+        sm = uu.asset_tools().create_asset("SM_PhoneRain", DIR, unreal.StaticMesh, None)
+    smd = unreal.StaticMesh.create_static_mesh_description(sm)
+    pg = smd.create_polygon_group()
+    yaw = math.radians(-135.0)                   # the camera's yaw: cards face it
+    wx, wy = -math.sin(yaw) * RAIN_W * 0.5, math.cos(yaw) * RAIN_W * 0.5
+    x0, x1, y0, y1 = RAIN_BOX
+    for _ in range(RAIN_CARDS):
+        cx, cy = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
+        z0 = RAIN_H + rnd.uniform(0.0, 300.0)
+        ln = RAIN_LEN * rnd.uniform(0.7, 1.2)
+        ph = rnd.random()
+        corners = ((cx - wx, cy - wy, z0, 0.0, 1.0), (cx + wx, cy + wy, z0, 1.0, 1.0),
+                   (cx + wx, cy + wy, z0 + ln, 1.0, 0.0), (cx - wx, cy - wy, z0 + ln, 0.0, 0.0))
+        vs = []
+        for (x, y, z, u, v) in corners:
+            vt = smd.create_vertex()
+            smd.set_vertex_position(vt, unreal.Vector(x, y, z))
+            vs.append((vt, u, v))
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            vis = []
+            for q in tri:
+                vi = smd.create_vertex_instance(vs[q][0])
+                smd.set_vertex_instance_uv(vi, unreal.Vector2D(vs[q][1], vs[q][2]), 0)
+                smd.set_vertex_instance_uv(vi, unreal.Vector2D(ph, 0.0), 1)
+                vis.append(vi)
+            smd.create_triangle(pg, vis)
+    sm.build_from_static_mesh_descriptions([smd], False, True)
+    # The cards fall up to RAIN_H through world position offset: grow the bounds to match.
+    sm.set_editor_property("negative_bounds_extension", unreal.Vector(0.0, 0.0, RAIN_H + 400.0))
+    mats = sm.get_editor_property("static_materials")
+    if mats:
+        mats[0].set_editor_property("material_interface", mat)
+        sm.set_editor_property("static_materials", mats)
+    uu.save(sm)
+    log("SM_PhoneRain: %d cards" % RAIN_CARDS)
+    return sm
+
+
 def build_all():
     res = {"ground": build_ground(), "sky": build_sky(), "water_mat": build_water_material()}
     res["river"] = build_river_mesh()
+    res["rain"] = build_rain_mesh(build_rain_material())
     return res

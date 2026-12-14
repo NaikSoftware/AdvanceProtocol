@@ -804,7 +804,11 @@ def build_foliage_card():
     dw = g.node(unreal.MaterialExpressionDotProduct, -1000)
     g.link(uv1, dw, "A")
     g.link(uv1, dw, "B")
-    card_w = g.sat(g.mul(dw, 1e8))
+    # 4096, not 1e8: mobile pixel shaders run in half precision, where 1e8 is +inf and 0 x inf
+    # turned every trunk (UV2 == 0) into a card on the phone: bright camera-facing normal, no
+    # BarkDark, autumn tint, so all trunks read white. The smallest card corner offset is
+    # ~0.03 tile (dot ~1e-3), which 4096 still saturates.
+    card_w = g.sat(g.mul(dw, 4096.0))
     rnd = g.node(unreal.MaterialExpressionPerInstanceRandom, -1400)
     tm = g.node(unreal.MaterialExpressionTime, -1400)
     sine = g.node(unreal.MaterialExpressionSine, -1000, period=1.0)
@@ -819,7 +823,7 @@ def build_foliage_card():
     d = g.node(unreal.MaterialExpressionDotProduct, -1000)
     g.link(uv1, d, "A")
     g.link(uv1, d, "B")
-    is_card = g.sat(g.mul(d, 1e8))
+    is_card = g.sat(g.mul(d, 4096.0))
     occ = g.lerp(g.scalar("BarkDark", 0.45, "Foliage"), g.lerp(0.85, 1.0, crown), is_card)
     rgb = g.mask(tex, r=True, g=True, b=True)
     # Per-instance crown tone like Godot's instance data: part of the broadleaf crowns warm rust,
@@ -841,7 +845,23 @@ def build_foliage_card():
     g.link(g.mul(rnd_c, 7.31), frac, "")
     gain = g.lerp(0.88, 1.14, frac)
     tone = g.lerp(g.const3((1.0, 1.0, 1.0)), g.mul(hue, gain), is_card)
-    g.out(g.mul(g.mul(g.mul(rgb, occ), g.vector("FoliageTint", (1.0, 1.0, 1.0), "Foliage")), tone), "MP_BASE_COLOR")
+    base = g.mul(g.mul(g.mul(rgb, occ), g.vector("FoliageTint", (1.0, 1.0, 1.0), "Foliage")), tone)
+    # Phone only (ES3_1 pin): no Lumen there to shade a tree from inside, so the trees read pale
+    # against the ground. Baked per-tree shading instead: the crown darkens toward its inside and
+    # bottom (vertex colour R), bark sits in its crown's shade; the same term goes to AO, which on
+    # mobile scales the sky light, the key light of the overcast River.
+    tree_ao = g.lerp(g.scalar("PhoneBarkShade", 0.35, "Foliage"),
+                     g.lerp(g.scalar("PhoneCrownInner", 0.35, "Foliage"), 1.0, crown), is_card)
+    phone_base = g.mul(base, g.lerp(g.scalar("PhoneBarkAlbedo", 0.45, "Foliage"),
+                                    g.lerp(g.scalar("PhoneCrownInnerAlbedo", 0.45, "Foliage"), g.scalar("PhoneCrownAlbedo", 0.75, "Foliage"), crown), is_card))
+    sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
+    g.link(base, sw, "Default")
+    g.link(phone_base, sw, "ES3_1")
+    g.out(sw, "MP_BASE_COLOR")
+    sw_ao = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
+    g.link(g.const(1.0), sw_ao, "Default")
+    g.link(tree_ao, sw_ao, "ES3_1")
+    g.out(sw_ao, "MP_AMBIENT_OCCLUSION")
     g.out(g.scalar("Roughness", 0.85, "Foliage"), "MP_ROUGHNESS")
     g.out(g.mask(tex, r=True, src_output="A"), "MP_OPACITY_MASK")
     # Card normal as in the Godot shader: facing the camera, rounded outward by the corner
@@ -854,7 +874,15 @@ def build_foliage_card():
     n_card = g.node(unreal.MaterialExpressionNormalize, -600)
     g.link(g.add(g.add(cam, g.mul(corner, 0.7)), g.mul(up, 1.2)), n_card, "")
     vn = g.node(unreal.MaterialExpressionVertexNormalWS, -1400)
-    g.out(g.lerp(vn, n_card, is_card), "MP_NORMAL")
+    # Two-sided: UE negates the world normal on back faces. The card normal is built to face the
+    # camera already, so on a back face it ended up facing away and down: unlit. Lumen filled that
+    # in on the desktop; on the phone those cards (the bare twig fans, Tools/bare_veg, whose cards
+    # face away from this camera) went black. TwoSidedSign cancels the flip on the phone only.
+    tss = g.node(unreal.MaterialExpressionTwoSidedSign, -800)
+    nsw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -400)
+    g.link(n_card, nsw, "Default")
+    g.link(g.mul(n_card, tss), nsw, "ES3_1")
+    g.out(g.lerp(vn, nsw, is_card), "MP_NORMAL")
     compile_or_raise(mat)
     return mat
 
@@ -1076,6 +1104,9 @@ def ensure_all(log_=None, force=False):
             return
         uu.ensure_dir(MAT_DIR)
         tmap = texture_map()
+        if os.environ.get("RIVER_MATERIALS_ONLY") == "foliage":
+            build_foliage_card()
+            return
         build_landscape_material(tmap)
         if os.environ.get("RIVER_MATERIALS_ONLY") == "landscape":
             return

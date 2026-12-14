@@ -86,12 +86,35 @@ def camera_at(t):
 def build(world_cam_actor, sub):
     """Create /Game/Phone/LS_PhoneFly driving world_cam_actor and a looping, auto-playing
     LevelSequenceActor in the open map."""
+    period = WAYPOINTS[-1][0]
+    steps = int(round(period / KEY_STEP))
+    keys = [(k * KEY_STEP,) + camera_at(k * KEY_STEP) for k in range(steps + 1)]
+    return _sequence(world_cam_actor, sub, period, keys, "%.0f s fly-over loop" % period)
+
+
+CAM_HOLD = 10.0
+
+
+def build_cams(world_cam_actor, sub, cams):
+    """PHONE_CAMS=1: instead of the fly-over, hold each comparison camera of cameras.json for
+    CAM_HOLD s, in order, looping (phone frames from the same poses as the Godot and desktop ones)."""
+    keys = []
+    for i, c in enumerate(cams):
+        pose = (tuple(c["pos"]), (c["rot"][0], c["rot"][1], c["rot"][2]))
+        keys.append((i * CAM_HOLD,) + pose)
+        keys.append(((i + 1) * CAM_HOLD - 1.0 / FPS,) + pose)
+    period = len(cams) * CAM_HOLD
+    log("comparison cameras: " + ", ".join("%d s %s" % (i * CAM_HOLD, c["name"]) for i, c in enumerate(cams)))
+    return _sequence(world_cam_actor, sub, period, keys, "%d cameras x %.0f s" % (len(cams), CAM_HOLD))
+
+
+def _sequence(world_cam_actor, sub, period, keys, what):
+    """keys: (t s, (x, y, z) cm, (pitch, yaw, roll) deg)."""
     path, name = "/Game/Phone", "LS_PhoneFly"
     if unreal.EditorAssetLibrary.does_asset_exist(path + "/" + name):
         unreal.EditorAssetLibrary.delete_asset(path + "/" + name)
     seq = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, path, unreal.LevelSequence,
                                                                    unreal.LevelSequenceFactoryNew())
-    period = WAYPOINTS[-1][0]
     nfr = int(round(period * FPS))
     seq.set_display_rate(unreal.FrameRate(FPS, 1))
     seq.set_tick_resolution(unreal.FrameRate(FPS, 1))
@@ -102,10 +125,7 @@ def build(world_cam_actor, sub):
     sec = track.add_section()
     sec.set_range(0, nfr)
     ch = sec.get_all_channels()        # loc x y z, rot x(roll) y(pitch) z(yaw), scale x y z
-    steps = int(round(period / KEY_STEP))
-    for k in range(steps + 1):
-        t = k * KEY_STEP
-        (px, py, pz), (pitch, yaw, roll) = camera_at(t)
+    for t, (px, py, pz), (pitch, yaw, roll) in keys:
         fr = unreal.FrameNumber(int(round(t * FPS)))
         for c, v in zip(ch[:6], (px, py, pz, roll, pitch, yaw)):
             c.add_key(fr, v)
@@ -127,5 +147,5 @@ def build(world_cam_actor, sub):
     lc.set_editor_property("value", -1)
     ps.set_editor_property("loop_count", lc)
     act.set_editor_property("playback_settings", ps)
-    log("LS_PhoneFly: %.0f s loop, %d keys, auto-play, looping" % (period, steps + 1))
+    log("LS_PhoneFly: %s, %d keys, auto-play, looping" % (what, len(keys)))
     return seq

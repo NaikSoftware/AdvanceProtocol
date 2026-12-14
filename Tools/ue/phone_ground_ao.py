@@ -8,6 +8,9 @@ Writes Tools/out/phone_ground/:
   T_PhoneRiverDepth.png  water depth below the river surface, 0..DEPTH_RANGE_CM -> 0..255,
                          2048 px over the board (M_PhoneWater: deep-water colour, bank murk, foam)
   ao_preview.png         the occlusion alone, for checking
+  sun_preview.png        the baked sun shadow alone (white lit), multiplied into the base colour:
+                         the phone draws no dynamic shadows, so every distance of the fly-over
+                         shows the same shadows
 
 Why: the phone has no Lumen and its sky light is a uniform cubemap, so nothing grounds a house, a
 tree group, a fence or a ditch. The desktop gets that from Lumen sky occlusion. Here a horizon-based
@@ -40,10 +43,17 @@ DEPTH_RANGE_CM = 200.0
 DIRS = 16
 STEPS_CM = (12, 25, 45, 70, 100, 150, 210, 300, 420, 600, 850)
 AO_STRENGTH = float(os.environ.get("PHONE_AO_STRENGTH", "1.0"))
-AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.3"))
-AO_GAMMA = float(os.environ.get("PHONE_AO_GAMMA", "0.8"))
+AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.2"))
+AO_GAMMA = float(os.environ.get("PHONE_AO_GAMMA", "1.3"))
 WET_BAND_CM = 45.0                 # ground this far above the water reads wet
 WET_DARK = 0.62                    # base colour multiplier at the waterline
+# Baked sun shadow: the weak overcast sun of phone_map.PHONE_SUN (same env overrides), its light
+# travelling toward yaw 15 deg, 42 deg down. SUN_SHADE is the base-colour multiplier in full shade:
+# soft but clearly there (owner: overcast is not low contrast), with the sky occlusion.
+SUN_PITCH = float(os.environ.get("PHONE_SUN_PITCH", "-42"))
+SUN_YAW = float(os.environ.get("PHONE_SUN_YAW", "15"))
+SUN_SHADE = float(os.environ.get("PHONE_SUN_SHADE", "0.58"))
+SUN_SPREAD_DEG = 3.5               # overcast: a soft penumbra (5 rays)
 
 
 def tile(mode, i, j):
@@ -88,6 +98,27 @@ def occlusion(h_ground, h_occ, px_cm):
     cover = cv2.GaussianBlur(cover, (0, 0), 1.5)
     vis *= 1.0 - 0.55 * cover
     return vis
+
+
+def sun_shadow(h_ground, h_occ, px_cm):
+    """Fraction of the sun each ground texel receives (1 lit, 0 shaded): a ray toward the sun is
+    marched through the prop height field (houses, fences, poles, bridges, wreck, trees) and blocked
+    where anything stands above it. Five slightly spread rays give a soft penumbra."""
+    lit = np.zeros_like(h_ground)
+    rays = [(0.0, 0.0), (SUN_SPREAD_DEG, 0.0), (-SUN_SPREAD_DEG, 0.0), (0.0, SUN_SPREAD_DEG), (0.0, -SUN_SPREAD_DEG)]
+    steps = list(range(1, 26)) + list(range(26, 60, 2)) + list(range(60, 140, 4))   # px
+    for dyaw, dpitch in rays:
+        yaw = math.radians(SUN_YAW + dyaw)
+        tan_e = math.tan(math.radians(-(SUN_PITCH + dpitch)))
+        # Toward the sun is against the light: world (-cos yaw, -sin yaw). Rows run toward -X,
+        # columns toward +Y.
+        drow, dcol = math.cos(yaw), -math.sin(yaw)
+        blocked = np.zeros(h_ground.shape, bool)
+        for st in steps:
+            o = shift(h_occ, int(round(drow * st)), int(round(dcol * st)))
+            blocked |= o > h_ground + 15.0 + st * px_cm * tan_e
+        lit += ~blocked
+    return lit / len(rays)
 
 
 def water_surface(n):
@@ -138,11 +169,20 @@ def main():
     wet = np.clip(1.0 - above / WET_BAND_CM, 0.0, 1.0) * (above > -30.0)
     wet = cv2.GaussianBlur(wet.astype(np.float32), (0, 0), 2.0)
 
+    # Sun shadow at 2048 (20 cm): the occluders max-pooled so a 5 cm fence or a pole survives.
+    hl2 = cv2.resize(h_land, (2048, 2048), interpolation=cv2.INTER_AREA)
+    ho2 = h_all.reshape(2048, n // 2048, 2048, n // 2048).max(axis=(1, 3))
+    lit = sun_shadow(hl2, ho2, SIZE / 2048)
+    lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 3.0)
+    Image.fromarray((lit * 255 + 0.5).astype(np.uint8)).save(os.path.join(D, "sun_preview.png"))
+    print("sun lit mean %.3f, shaded share %.3f" % (lit.mean(), (lit < 0.5).mean()), flush=True)
+
     c = np.asarray(Image.open(os.path.join(D, "T_PhoneGround_C.png")).convert("RGB"))
     big = c.shape[0]
     up = lambda a: cv2.resize(a, (big, big), interpolation=cv2.INTER_LINEAR)  # noqa: E731
     wet_b = up(wet)
-    cf = c.astype(np.float32) * (1.0 - (1.0 - WET_DARK) * wet_b)[..., None]
+    shade = 1.0 - (1.0 - SUN_SHADE) * (1.0 - np.clip(up(lit), 0.0, 1.0))
+    cf = c.astype(np.float32) * ((1.0 - (1.0 - WET_DARK) * wet_b) * shade)[..., None]
     a8 = (np.clip(up(ao), 0, 1) * 255 + 0.5).astype(np.uint8)
     rgba = np.dstack([np.clip(cf + 0.5, 0, 255).astype(np.uint8), a8])
     Image.fromarray(rgba, "RGBA").save(os.path.join(D, "T_PhoneGround_CA.png"))
