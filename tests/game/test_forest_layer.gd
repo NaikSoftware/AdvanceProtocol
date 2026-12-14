@@ -701,14 +701,98 @@ func test_crown_cap_height_is_relative_to_each_form() -> void:
 			if uv2[i] != Vector2.ZERO:
 				top = maxf(top, clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0))
 		assert_gt(top, 0.0, "передумова: %s має картки" % name)
+		var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+		var lo: float = INF
+		var hi: float = -INF
+		for i in col.size():
+			if uv2[i] != Vector2.ZERO:
+				lo = minf(lo, v[i].y + uv2[i].y * 0.7)
+				hi = maxf(hi, v[i].y + uv2[i].y * 0.7)
 		var out: PackedColorArray = got[Mesh.ARRAY_COLOR]
 		for i in col.size():
 			var want: Color = col[i]
 			if uv2[i] != Vector2.ZERO:
 				want.g = clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0) / top
-			assert_eq(out[i], want, "%s: вершина %d" % [name, i])
+				want.b = (v[i].y + uv2[i].y * 0.7 - lo) / (hi - lo)
+			assert_almost_eq(out[i].r, want.r, 1e-6, "%s: вершина %d, R" % [name, i])
+			assert_almost_eq(out[i].g, want.g, 1e-6, "%s: вершина %d, G" % [name, i])
+			assert_almost_eq(out[i].b, want.b, 1e-5, "%s: вершина %d, B — висота кута в кроні" % [name, i])
+			assert_eq(out[i].a, want.a, "%s: вершина %d, A" % [name, i])
 	var shader: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
 	assert_true(shader.contains("smoothstep(cap_lo, cap_hi, COLOR.g)"), "шапка читає відносну висоту")
+
+
+## Крона читається об'ємом: небо крони (sky_floor → sky_top) іде за висотою кута картки в кроні (COLOR.b з
+## `with_cap_height`), а не за нормаллю картки. Нормалі карток бібліотеки — лише ±Y з випадковим знаком: картка з −Y
+## лягала темною поруч зі світлою сусідкою, і крона рябіла крапом. Тож і світло сонця бере нормаль угору, а не нормаль
+## картки, а різниця між картками стиснута (card_contrast).
+func test_crown_shade_follows_height_in_the_crown_not_the_card_normal() -> void:
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	var vert: String = code.substr(code.find("void vertex()"), code.find("void fragment()") - code.find("void vertex()"))
+	assert_true(vert.contains("NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));"),
+			"картка бере нормаль угору")
+	assert_false(vert.contains("normalize(NORMAL + card_round"), "нормаль картки з бібліотеки не світить")
+	assert_true(vert.contains("mix(sky_floor, sky_top, clamp(COLOR.b, 0.0, 1.0))"), "небо — за висотою в кроні")
+	assert_true(vert.contains("pow(mix(1.0 - lobe_depth, 1.0, lobe) * occ_c, card_contrast)"), "різниця карток стиснута")
+	for r: String in ["mobile", "gl_compatibility"]:
+		assert_true(ForestLayer.batch_code(r).contains("mix(sky_floor, sky_top, clamp(COLOR.b, 0.0, 1.0))"), r)
+
+
+## Дрібний малюнок листя в атласі — від темних до світлих листків у п'ять разів (p10–p90 яскравості): на різкому mip
+## він рябів крапом, а розмитий mip гасив і сам малюнок. Тож яскравість картки стискається до медіани листя атласу
+## (leaf_mid, leaf_contrast) — малюнок лишається, крап гасне. Медіана — з самого PNG атласу, лінійна, бо шейдер бере
+## колір після source_color; кора (не картка) не стискається.
+func test_leaf_brightness_is_compressed_toward_the_atlas_median() -> void:
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	assert_true(code.contains("t.rgb *= mix(1.0, mix(1.0, leaf_mid / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);"),
+			"стискання яскравості картки, лише здаля")
+	# Зблизька (z6, mip ≈ 1,6) малюнок листя — деталь, а не крап: стискання вмикається від mip 1,6 до повного на 2,2 (z12).
+	for u: String in ["leaf_contrast = 0.65;", "leaf_lo = 1.6;", "leaf_hi = 2.2;"]:
+		assert_true(code.contains("uniform float " + u), u)
+	for season: StringName in [&"late", &"early", &"summer"]:
+		var f := _ring_layer(season)
+		var checked: int = 0
+		for n: Node in f.find_children("*", "GeometryInstance3D", true, false):
+			var m := (n as GeometryInstance3D).material_override as ShaderMaterial
+			if m == null or m.get_shader_parameter("albedo_tex") == null:
+				continue
+			var atlas: Texture2D = m.get_shader_parameter("albedo_tex")
+			assert_almost_eq(float(m.get_shader_parameter("leaf_mid")), _atlas_median(atlas.resource_path), 0.003,
+					"%s: %s" % [season, atlas.resource_path])
+			checked += 1
+		assert_gt(checked, 0, "%s: передумова — є матеріали крон" % season)
+
+
+## Медіана лінійної яскравості непрозорих текселів PNG атласу.
+func _atlas_median(path: String) -> float:
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	img.convert(Image.FORMAT_RGBA8)
+	var lum := PackedFloat32Array()
+	var data: PackedByteArray = img.get_data()
+	for i in range(0, data.size(), 4 * 7):
+		if data[i + 3] > 127:
+			var c := Color8(data[i], data[i + 1], data[i + 2]).srgb_to_linear()
+			lum.append(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b)
+	lum.sort()
+	return lum[lum.size() / 2]
+
+
+## Висота кута в кроні нормована на форму: від найнижчого кута (0) до найвищого (1), тож небо крони (sky_floor →
+## sky_top) однаково охоплює і низький дуб, і високу березу.
+func test_corner_height_spans_each_form() -> void:
+	var f := _ring_layer(&"late")
+	for name: String in ["Oak_R", "Birch_R", "Pine_A"]:
+		var src: Array = (f._mesh[name] as Mesh).surface_get_arrays(0)
+		var col: PackedColorArray = ForestLayer.with_cap_height(src)[Mesh.ARRAY_COLOR]
+		var uv2: PackedVector2Array = src[Mesh.ARRAY_TEX_UV2]
+		var lo: float = INF
+		var hi: float = -INF
+		for i in col.size():
+			if uv2[i] != Vector2.ZERO:
+				lo = minf(lo, col[i].b)
+				hi = maxf(hi, col[i].b)
+		assert_almost_eq(lo, 0.0, 1e-6, "%s: найнижчий кут — 0" % name)
+		assert_almost_eq(hi, 1.0, 1e-6, "%s: найвищий кут — 1" % name)
 
 
 ## Мереживо гілок (bare_lod_shift) — властивість сітки, яку малюють, а не дерева з плану: проксі кільця пізньої осені
@@ -751,7 +835,7 @@ func test_scatter_preview_flags_lace_like_the_battle() -> void:
 ## крапом. Числа точні: зсунута межа розмиває крони z6 або повертає крап на z12.
 func test_crown_samples_the_atlas_once_with_a_bias_rising_with_distance() -> void:
 	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
-	for u: String in ["near_bias = -0.5;", "far_bias = 1.0;", "bias_lo = 1.5;", "bias_hi = 2.5;"]:
+	for u: String in ["near_bias = -0.5;", "far_bias = 0.5;", "bias_lo = 2.0;", "bias_hi = 3.0;"]:
 		assert_true(code.contains("uniform float " + u), u)
 	# Кожен код, який збирає шар: злиті крони обох рендерерів, дешеве світло й світло рушія, колір і глибина розчинення.
 	var f := _ring_layer(&"late")

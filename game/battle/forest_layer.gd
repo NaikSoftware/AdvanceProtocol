@@ -69,6 +69,12 @@ const BROADLEAF: PackedStringArray = ["Birch", "Oak"]
 ## на верхівці лежить лише частка видимих пучків, а нижчі прикриті сусідніми кронами. Сила тут — типова (похмура River);
 ## карта ставить свою (`foliage_cap`).
 const BROADLEAF_CAP := Vector3(0.45, 0.4, 1.0)
+## Медіана лінійної яскравості непрозорих текселів атласу (forest_crown.gdshader: leaf_mid) — до неї стискається
+## яскравість карток. Число з самого PNG; зміниться атлас — перерахувати (тест порівнює з файлом).
+const ATLAS_LEAF_MID: Dictionary = {"forest_conifer": 0.0664, "forest_broadleaf_early": 0.1205,
+		"forest_broadleaf_summer": 0.0620, "forest_broadleaf_late": 0.0512}
+## Частка зсуву кута картки на екрані, що у світі йде вгору (`corner_height`).
+const CORNER_UP: float = 0.7
 ## Нижче цієї висоти (тайли) і глибше `UNDER_DEPTH` у лісі — підлісок під наметом.
 const UNDER_TOP: float = 0.45
 const UNDER_DEPTH: float = 0.7
@@ -385,6 +391,8 @@ func _wire_light(mat: ShaderMaterial) -> void:
 	var cap := Vector3(0.0, 0.85, 1.0)
 	if atlas != null and atlas.resource_path.contains("broadleaf"):
 		cap = Vector3(foliage_cap, BROADLEAF_CAP.y, BROADLEAF_CAP.z)
+	if atlas != null:
+		mat.set_shader_parameter("leaf_mid", float(ATLAS_LEAF_MID.get(atlas.resource_path.get_file().get_basename(), 0.08)))
 	mat.set_shader_parameter("cap_gain", cap.x)
 	mat.set_shader_parameter("cap_lo", cap.y)
 	mat.set_shader_parameter("cap_hi", cap.z)
@@ -1085,8 +1093,10 @@ func _batch(label: String, entries: Array[Dictionary], nodes: Array[Node]) -> Ar
 
 ## Масиви форми для злиття з відносною висотою пучка в COLOR.g вершин картки: місце пучка в кроні (COLOR.r, як у
 ## forest_crown.gdshader), поділене на найвище в цій формі. Шапка крони (cap_lo–cap_hi) читає саме її: пучки дуба сягають
-## лише половини шкали, берези — 0,8, і спільне вікно світлило одні й обминало інші. На картці COLOR.rgb колір не множить,
-## тож канал вільний; кора (вершини без UV2) лишається як у бібліотеці.
+## лише половини шкали, берези — 0,8, і спільне вікно світлило одні й обминало інші. COLOR.b — висота кута картки в кроні
+## форми (0 — найнижчий кут, 1 — найвищий, `corner_height`): небо крони (sky_floor–sky_top) іде за нею. COLOR.r до неї не
+## годиться — у ньому й глибина, і глибокі пучки, що проглядають крізь крону, лягали б темними цятками. На картці
+## COLOR.rgb колір не множить, тож канали вільні; кора (вершини без UV2) лишається як у бібліотеці.
 static func with_cap_height(a: Array) -> Array:
 	var col: PackedColorArray = a[Mesh.ARRAY_COLOR] if a[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
@@ -1098,13 +1108,28 @@ static func with_cap_height(a: Array) -> Array:
 			top = maxf(top, clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0))
 	if top <= 0.0:
 		return a
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var lo: float = INF
+	var hi: float = -INF
+	for i in col.size():
+		if uv2[i] != Vector2.ZERO:
+			lo = minf(lo, corner_height(v[i], uv2[i]))
+			hi = maxf(hi, corner_height(v[i], uv2[i]))
 	col = col.duplicate()
 	for i in col.size():
 		if uv2[i] != Vector2.ZERO:
 			col[i].g = clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0) / top
+			col[i].b = (corner_height(v[i], uv2[i]) - lo) / maxf(hi - lo, 1e-4)
 	var out: Array = a.duplicate()
 	out[Mesh.ARRAY_COLOR] = col
 	return out
+
+
+## Висота кута картки над її центром у моделі: картка розгортається до камери, і зсув кута вгору на екрані (UV2.y) у
+## світі — це UV2.y · CORNER_UP (косинус нахилу камери ≈ 45–55°). Тож градієнт неба крони суцільний через картки, а не
+## ступінчастий по картці.
+static func corner_height(centre: Vector3, corner: Vector2) -> float:
+	return centre.y + corner.y * CORNER_UP
 
 
 ## Запечена тінь лісу: на кожну крону — м'яка пляма, зсунута від сонця на висоту крони ·

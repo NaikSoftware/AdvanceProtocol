@@ -30,6 +30,14 @@ uniform float a2c_edge = 0.3;
 // Темний обідок пучка: м'який край замість різкої вирізаної лінії наліпки.
 uniform float rim = 0.15;
 uniform float card_round = 0.7;
+// Рампа зміщення mip дерев — ті самі числа, що в кроні лісу (forest_crown.gdshader).
+uniform float near_bias = -0.5;
+uniform float far_bias = 0.5;
+uniform float bias_lo = 2.0;
+uniform float bias_hi = 3.0;
+// Частка кольору з ширшого mip зблизька в дерева (кущі й очерет — 0,15): дрібний малюнок листя дерева лугу рябів
+// крапом поруч зі спокійнішим лісом.
+uniform float coarse_near = 0.35;
 uniform float card_up = 1.2;
 // Нижня межа альфи над юнітом для дерев (ставить розстановка для пізньої пори, напр. 0,6): гола
 // крона юніта не ховає, а без межі дерево зникало б зовсім. Кущі й очерет (G ≥ 0,5) — без межі.
@@ -125,21 +133,19 @@ void vertex() {
 	}
 	VERTEX = v;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	if (is_card > 0.5) {
-		// Кути картки нахилені назовні: світло котиться по пучку, як по кулі, і крона
-		// світлішає до сонця плавно, а не ступенями світлий/темний пучок.
+	vec3 up_v = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	if (is_card > 0.5 && is_fixed < 0.5) {
+		// Як у кроні лісу: нормалі карток у бібліотеці — лише ±Y з випадковим знаком, і картка з −Y лягала
+		// темною поруч зі світлою сусідкою. Розгорнута картка бере нормаль угору, кути нахилені назовні.
+		NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));
+	} else if (is_card > 0.5) {
+		// Нерухома картка (сніп очерету) — справжня площина: її нормаль лишається, лише нахилена вгору.
 		NORMAL = normalize(NORMAL + card_round * vec3(normalize(UV2), 0.0));
-		// Нормаль пучка нахилена вгору: задні пучки крони, що проглядають між передніми,
-		// інакше стоять до сонця спиною й темніють — крона рябіє світлими й темними
-		// грудками. Так уся крона світиться як один купол згори; низ темнить occ.
-		NORMAL = normalize(NORMAL + card_up * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		NORMAL = normalize(NORMAL + card_up * up_v);
 	}
 }
 
 void fragment() {
-	// Зміщення mip на −0,5: ближні крони на мінімальному зумі інакше розмиті. Сніп очерету — без
-	// зміщення: його стебла на піксель-два, і різкіший mip робить із них мерехтливі сходинки.
-	vec4 t = texture(albedo_tex, UV, mix(-0.5, 0.0, is_fixed));
 	// Тінь напрямленого світла рендериться ортографічно, а камера гри — у перспективі.
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;
 	// На далеких mip-рівнях тонкі гілки усереднюються з прозорим тлом і тануть під порогом:
@@ -155,6 +161,12 @@ void fragment() {
 	float ax = dot(dFdx(texel), dFdx(texel));
 	float ay = dot(dFdy(texel), dFdy(texel));
 	float lod = max(0.5 * log2(max(min(ax, ay), max(ax, ay) / 16.0)), 0.0);
+	// Зміщення mip: зблизька −0,5 (ближні крони інакше розмиті), а в дерева (нижня половина G) — та сама рампа,
+	// що в кроні лісу (near_bias → far_bias від bias_lo до bias_hi): дерево лугу чи двору здаля інакше
+	// рябіло різкішим листям, ніж ліс поруч. Сніп очерету — без зміщення: його стебла на піксель-два, і різкіший
+	// mip робить із них мерехтливі сходинки.
+	float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor));
+	vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));
 	// Сніп — від mip 1,5: волоть і вістря стебел тонші за тексель уже на найближчому зумі, і з
 	// повним порогом верх снопа зрізається рівною лінією.
 	float cut = shadow_pass ? alpha_cutoff : alpha_cutoff * mix(1.0, 0.3, clamp((lod - mix(2.5, 1.5, is_fixed)) / 2.0, 0.0, 1.0));
@@ -181,7 +193,7 @@ void fragment() {
 	vec3 coarse = textureLod(albedo_tex, UV, lod + 2.0).rgb;
 	// Зблизька — трохи ширшого mip: світлі й темні листки всередині пучка спокійніші, але
 	// дрібне листя лишається; більше — і пучок стає пласкою лопатевою плямою.
-	vec3 rgb = mix(t.rgb, coarse, is_card * mix(0.15, 0.85, smoothstep(2.0, 3.5, lod)));
+	vec3 rgb = mix(t.rgb, coarse, is_card * mix(mix(coarse_near, 0.15, no_floor), 0.85, smoothstep(2.0, 3.5, lod)));
 	float crown = clamp((COLOR.r - 0.55) / 0.45, 0.0, 1.0);
 	float lobe = clamp(0.5 + 0.5 * UV2.y / max(card_half * 0.7071, 1e-4), 0.0, 1.0);
 	float occ = mix(1.0, mix(1.0 - lobe_depth, 1.0, lobe) * mix(1.0 - crown_depth, 1.0, crown), is_card);

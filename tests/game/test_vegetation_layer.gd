@@ -614,3 +614,19 @@ func test_cold_start_gives_the_fade_shader_its_opaque_cut() -> void:
 	VegetationLayer._cheap_possible = possible
 	sh.code = before_code
 	assert_true(code.contains("#define VEG_OPAQUE_CUT"), "холодний старт без MSAA: відсікання на місці")
+
+
+## Дерево лугу чи двору поруч із лісом читається так само: та сама рампа зміщення mip, що в кроні лісу (числа — ті самі
+## uniform), розгорнута картка бере нормаль угору, а не ±Y з бібліотеки, а зблизька дерево бере більше кольору з ширшого
+## mip (coarse_near), ніж кущі й очерет. Інакше дерево лугу рябіло різкішим листям за ліс.
+func test_meadow_trees_shade_like_the_forest() -> void:
+	var veg: String = (load("res://assets/props/vegetation/veg_body.gdshaderinc") as ShaderInclude).code
+	var crown: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	for u: String in ["near_bias", "far_bias", "bias_lo", "bias_hi"]:
+		var line: String = crown.substr(crown.find("uniform float %s = " % u)).get_slice("\n", 0)
+		assert_true(veg.contains(line), "рослина: %s" % line)
+	assert_true(veg.contains("float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor));"), "рампа — для дерев")
+	assert_lt(veg.find("float lod ="), veg.find("vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));"), "рівень mip — до вибірки")
+	assert_true(veg.contains("NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));"), "картка — нормаль угору")
+	assert_true(veg.contains("mix(mix(coarse_near, 0.15, no_floor), 0.85,"), "дерево зблизька — більше ширшого mip")
+	assert_true(veg.contains("uniform float coarse_near = 0.35;"))
