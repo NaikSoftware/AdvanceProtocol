@@ -209,11 +209,10 @@ def build_fire(g_cls, tex):
         "Tex": g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tex),
     }, desc="Flame02")
     em = g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 0.9, "Fire"))
-    # Phone: the flame core clipped to solid white (critic s48: 234 px of white core against the
-    # desktop's 15).
+    # Phone: the flame core clipped to solid white (critic s48: 237 px of white core).
     esw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -300)
     g.link(em, esw, "Default")
-    g.link(g.mul(em, g.scalar("PhoneFireEmissive", 0.6, "Fire")), esw, "ES3_1")
+    g.link(g.mul(em, g.scalar("PhoneFireEmissive", 0.75, "Fire")), esw, "ES3_1")
     g.out(_display(g, esw), "MP_EMISSIVE_COLOR")
     # Soft edge where the base sinks into the hull: Godot soft_fade 0.08 tile = 64 cm.
     g.out(_depth_fade(g, g.mask(e, alpha=True), 64.0), "MP_OPACITY")

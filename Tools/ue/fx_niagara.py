@@ -438,9 +438,11 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
 # the turret roof: the hatch flame stays, the other three burn out of the engine deck.
 PHONE_FLAME_SITES = ((0, (0.0, 0.0), 1.0, 4.0), (1, (0.0, 0.0), 0.9, 3.0),
                      (1, (-50.0, -40.0), 0.7, 3.0), (1, (50.0, 40.0), 0.7, 3.0))
-# Critic s48: the phone fire was 3x the desktop's area with a 15x larger white core: the cards
-# drawn at 0.65 opacity (M_WreckFire takes the emissive x PhoneFireEmissive on ES3_1).
-PHONE_FLAME_ALPHA = 0.65
+# The phone fire matches the CURRENT desktop NS_WreckFire (the Godot port, compare/unreal_v2), not
+# the rejected Flame02 fire of compare/unreal: s48 (scale 0.7, alpha 1) drew 0.54x the desktop's
+# flame area, s49 (0.55, 0.65) about 0.15x. Cards at 0.85 opacity, a little dimmer on ES3_1
+# (M_WreckFire PhoneFireEmissive) so the core does not clip to white.
+PHONE_FLAME_ALPHA = 0.85
 
 
 def _phone_flames(s, roots, flame):
@@ -502,5 +504,8 @@ if __name__ == "__main__":
         n = 1
         while py("import unreal\nstr(unreal.EditorAssetLibrary.does_asset_exist('/Game/FX/NS_WreckFirePhone_v%d'))" % n).strip().strip("'") == "True":
             n += 1
-        # Critic s48: flames 0.7 -> 0.55 (3x the desktop's area); the hull unlit, L28 against 37: light x 5.
-        build_wreck("NS_WreckFirePhone_v%d" % n, flame=0.55, light_radius=0.7 * TILE, light_k=5.0, phone=True)
+        # Flames 0.75, between two estimates of 0.7-1.0x the current desktop fire's area
+        # (unreal_v2): 0.9 rendered 1.6x it on the desktop, and s48 at 0.7 drew 0.54x on the phone.
+        # The hull was unlit, L30 against the desktop's 40: light x 4 (x 5 pooled orange over
+        # the ground round the hull).
+        build_wreck("NS_WreckFirePhone_v%d" % n, flame=0.75, light_radius=0.7 * TILE, light_k=4.0, phone=True)
