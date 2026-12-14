@@ -65,8 +65,9 @@ const FORMS: PackedStringArray = ["Pine_A", "Pine_B", "Spruce_A", "Spruce_B", "B
 const BROADLEAF: PackedStringArray = ["Birch", "Oak"]
 ## Освітлений верх листяної крони (forest_crown.gdshader: cap_gain, cap_lo, cap_hi): верхні пучки світліші, і крона читається
 ## куполом. Нормалі карток бібліотеки — лише ±Y, тож купол береться з відносної висоти пучка (`with_cap_height`), а не з
-## нормалі. Вікно — у частках власної висоти форми.
-const BROADLEAF_CAP := Vector3(0.25, 0.4, 1.0)
+## нормалі. Вікно — у частках власної висоти форми. Сила 0,45: верхні пучки крони на екрані світлішають на ~15 %, бо
+## на верхівці лежить лише частка видимих пучків, а нижчі прикриті сусідніми кронами.
+const BROADLEAF_CAP := Vector3(0.45, 0.4, 1.0)
 ## Нижче цієї висоти (тайли) і глибше `UNDER_DEPTH` у лісі — підлісок під наметом.
 const UNDER_TOP: float = 0.45
 const UNDER_DEPTH: float = 0.7
