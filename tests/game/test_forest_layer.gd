@@ -880,7 +880,10 @@ func _fetch_problems(code: String) -> Array[String]:
 	if fetches != 1:
 		out.append("вибірок атласу: %d" % fetches)
 	# Раннього discard до вибірки нема: відкидання до неї не заощадило б вибірку, а лише змінило б, що вона читає.
-	var first_discard: int = code.find("discard;")
+	var discard_re := RegEx.new()
+	discard_re.compile("\\bdiscard\\s*;")
+	var first: RegExMatch = discard_re.search(code)
+	var first_discard: int = first.get_start() if first != null else -1
 	if first_discard >= 0 and code.find(FETCH) >= 0 and first_discard < code.find(FETCH):
 		out.append("discard до вибірки")
 	if code.count(FETCH) != 1:
