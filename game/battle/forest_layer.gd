@@ -82,6 +82,14 @@ const FADE_MIN_TOP: float = 0.1
 const TRUNK_CLEAR: float = 0.45
 ## Зазор на екрані між краєм рослини й проводом (тайли): просіка рубає лише те, що лягає на дріт.
 const CROWN_MARGIN: float = 0.1
+## Дерево поза просікою, що на екрані лягає на дріт, нижчає (крона з ним) до цієї частки висоти, перш ніж стати кущем.
+const WIRE_LOW_MIN: float = 0.5
+## Кущ на місці дерева під проводом: радіус у плані (тайли) і найменший покрив клітинки (сума π·r² рослин). Кущ
+## ширший за звичайний (SHRUB_R, масштаб 1) лише вшир, не вгору: дерев на клітинку тепер менше, ніж їх було, і стільки
+## ж звичайних кущів на їхніх місцях лишали посеред гаю світлі плями ґрунту.
+const SHRUB_R: float = 0.3
+const WIRE_SHRUB_R: float = 0.42
+const WIRE_COVER: float = 1.5
 ## Висота проводу над землею (тайли) й додатковий зазор до опори: траверса, розтяжка й гілки, що виходять за радіус крони.
 const POLE_PAD: float = 0.5
 const WIRE_HEIGHT: float = 1.2
@@ -111,6 +119,10 @@ const SHADOW_BLUR: int = 2
 ## ставить дошка з вигляду карти до build().
 var sun_dir := Vector3(0.5, 0.7071, 0.5)
 var shadow_strength: float = 0.15
+## Світло крони з вигляду карти (BattleLook.foliage_floor, foliage_wrap): тінь у глибині крони й огортання світлом.
+## Типові — похмурої River, як і в шейдері.
+var foliage_floor: float = 0.12
+var foliage_wrap: float = 0.3
 ## Проліти ЛЕП (PropLayer.span_lines(), тайли дошки): уздовж них ліс вирубано смугою, а підлісок
 ## і кущі лишаються — справжні лінії йдуть через ліс просікою.
 var spans: Array = []
@@ -329,11 +341,28 @@ func _wired_marks() -> Array[ShaderMaterial]:
 
 
 func _wire(mat: ShaderMaterial) -> void:
+	_wire_light(mat)
 	mat.set_shader_parameter("contour_on", _contour_edges != null)
 	mat.set_shader_parameter("contour_edges", _contour_edges)
 	mat.set_shader_parameter("contour_half", BoardView._CONTOUR_WIDTH * 0.5)
 	_wire_marks_only(mat)
 	_wire_rings(mat)
+
+
+## Світло крони на всіх її матеріалах, і тих, що пролом перебудує пізніше (_wire): під сонцем крона світліша в глибині й
+## м'якше огортає світлом, ніж під хмарами — інакше нижні лопаті на сонці чорніли поруч з освітленими шапками.
+func set_foliage_light(floor_k: float, wrap_k: float) -> void:
+	foliage_floor = floor_k
+	foliage_wrap = wrap_k
+	var mats: Array[ShaderMaterial] = _wired_marks()
+	mats.append_array(_fade_mat.values())
+	for mat: ShaderMaterial in mats:
+		_wire_light(mat)
+
+
+func _wire_light(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("crown_floor", foliage_floor)
+	mat.set_shader_parameter("wrap", foliage_wrap)
 
 
 ## Усе, що бере шейдер крони для міток цілей: точка ґрунту під пікселем, юніти між ним і міткою, самі мітки.
@@ -556,6 +585,7 @@ func _load_library() -> void:
 				depth.render_priority = PropLayer.FADE_DEPTH_PRIORITY
 				color.render_priority = PropLayer.FADE_DEPTH_PRIORITY + 1
 				for fm: ShaderMaterial in [color, depth]:
+					_wire_light(fm)
 					fm.set_shader_parameter("albedo_tex", src.albedo_texture)
 					fm.set_shader_parameter("alpha_cutoff", src.alpha_scissor_threshold)
 				_fade_mat[src.albedo_texture] = depth
@@ -594,8 +624,19 @@ func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 	if top <= LOW_KEEP:
 		return e
 	# Стовбур не стоїть у самій просіці; далі від дроту дерево лишається, поки його крона не лягає на дріт на екрані.
-	if _ground_gap(p) >= TRUNK_CLEAR and screen_gap(p, top, float(e["r"]) * widen, spans, node) >= CROWN_MARGIN:
-		return e
+	if _ground_gap(p) >= TRUNK_CLEAR:
+		if screen_gap(p, top, float(e["r"]) * widen, spans, node) >= CROWN_MARGIN:
+			return e
+		# Стовбур поза просікою, а висока крона на екрані лягає на дріт: дерево нижчає (крона з ним) кроками до
+		# WIRE_LOW_MIN. Кущ на його місці лишав гай лисим: на сонці просвіти світлого ґрунту, а просіка на екрані
+		# розросталась далеко за сам проліт.
+		for k: float in [0.85, 0.7, WIRE_LOW_MIN]:
+			if screen_gap(p, top * k, float(e["r"]) * k * widen, spans, node) >= CROWN_MARGIN:
+				var low: Dictionary = e.duplicate()
+				var xf: Transform3D = e["xf"]
+				low["xf"] = Transform3D(xf.basis.scaled(Vector3(k, k, k)), xf.origin)
+				low["r"] = float(e["r"]) * k
+				return low
 	# Знято дерево — на його місці низький кущ: ліс під проводом не лисіє.
 	var shrubs: Array[String] = []
 	for k: String in _lib:
@@ -607,8 +648,9 @@ func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 	var u: float = float(absi(hash(p)) % 1000) / 1000.0
 	var out: Dictionary = e.duplicate()
 	out["node"] = shrubs[int(u * 997.0) % shrubs.size()]
-	out["xf"] = Transform3D(Basis(Vector3.UP, u * TAU), (e["xf"] as Transform3D).origin)
-	out["r"] = 0.3
+	var wide: float = WIRE_SHRUB_R / SHRUB_R
+	out["xf"] = Transform3D(Basis(Vector3.UP, u * TAU).scaled(Vector3(wide, 1.0, wide)), (e["xf"] as Transform3D).origin)
+	out["r"] = WIRE_SHRUB_R
 	return out
 
 

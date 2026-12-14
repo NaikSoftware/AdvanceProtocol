@@ -237,6 +237,23 @@ func test_late_bare_trees_darker() -> void:
 	assert_gt(n, 20)
 
 
+func test_late_floor_logs_darker() -> void:
+	# Колоди на підлозі пізнього лісу — у LATE_LOG_TONE від свого тону: сірі колоди світились на темній підлозі.
+	# Влітку колода лишається в своєму тоні (на сонці підлога світла). Розкид дерева знімається тим самим хешем.
+	for season: String in ["late", "summer"]:
+		var n: int = 0
+		for e: Dictionary in ForestScatter.plan(_cells(24, 20), func(_p: Vector2) -> String: return "mixed", {}, season, 7, LIB):
+			if not String(e["node"]).begins_with("Log_"):
+				continue
+			var p: Vector2 = e["pos"]
+			var h: float = fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+			var g: float = (e["rgb"] as Color).g / (1.0 + ForestScatter.TREE_GAIN * (2.0 * h - 1.0))
+			var want: float = ForestScatter.LATE_LOG_TONE if season == "late" else 1.0
+			assert_almost_eq(g, want, ForestScatter.TONE_VAR * want + 1e-4, "%s: тон колоди" % season)
+			n += 1
+		assert_gt(n, 10, "%s: колоди на підлозі є" % season)
+
+
 func test_every_standing_forest_cell_has_a_tree() -> void:
 	# §8: кожна клітинка лісу читається лісом. Відстань між деревами й просіка разом могли лишити клітинку
 	# без жодного дерева — тоді в ній стає запасне, менше, але не над просікою. Дві паралельні просіки

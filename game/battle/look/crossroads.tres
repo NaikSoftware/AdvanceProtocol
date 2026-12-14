@@ -26,4 +26,6 @@ rain_amount = 0
 wetness = 0.0
 cloud_shadow_strength = 0.0
 wind = 0.08
-occlusion = 0.6
+occlusion = 1.0
+foliage_floor = 0.25
+foliage_wrap = 0.5

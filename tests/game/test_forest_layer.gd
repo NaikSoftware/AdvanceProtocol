@@ -628,3 +628,21 @@ func test_hull_mask_excludes_mines_and_adds_solids() -> void:
 	assert_eq(img.get_pixelv(Vector2i(1, 1)), Color(1, 1, 0), "юніт: розчиняє й закриває")
 	assert_eq(img.get_pixelv(Vector2i(2, 2)), Color(1, 0, 0), "міна: розчиняє, корпусу нема")
 	assert_eq(img.get_pixelv(Vector2i(3, 1)), Color(0, 1, 0), "будівля чи уламок: лише закриває")
+
+
+## Світло крони (BattleLook.foliage_floor, foliage_wrap) — на кожному матеріалі крони: дошки, кільця, розчинення.
+## Злиті сітки пролом перебудовує з новими матеріалами, і вони мусять взяти те саме світло, а не типове шейдера.
+func test_foliage_light_reaches_every_crown_and_survives_a_rebuild() -> void:
+	var f := _ring_layer()
+	f.set_foliage_light(0.25, 0.5)
+	f.set_broken({Vector2i(7, 6): true})
+	var mats: Array[ShaderMaterial] = []
+	for n: Node in f.get_children():
+		if n is GeometryInstance3D and n.name != &"Forest_Shadow" and n.name != &"Forest_Soil_Lane":
+			var m := (n as GeometryInstance3D).material_override as ShaderMaterial
+			if m != null and not mats.has(m):
+				mats.append(m)
+	assert_gt(mats.size(), 3)
+	for m: ShaderMaterial in mats:
+		assert_eq(m.get_shader_parameter("crown_floor"), 0.25, "%s: тінь крони" % m.resource_name)
+		assert_eq(m.get_shader_parameter("wrap"), 0.5, "%s: огортання світлом" % m.resource_name)

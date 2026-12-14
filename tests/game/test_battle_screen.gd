@@ -2341,3 +2341,18 @@ func test_surrender_and_end_turn_are_ignored_during_replay() -> void:
 	screen._on_end_turn_pressed()
 	assert_eq(service.submitted.size(), submitted, "на повторі ні здачі, ні кінця ходу")
 	assert_true(screen._replay_state != null)
+
+
+## Світло крон — з вигляду карти: сонячна карта світліша в глибині крони й м'якше огортає світлом, ніж похмура.
+func test_forest_sun_carries_the_maps_foliage_light() -> void:
+	var screen := _screen()
+	var look := BattleLook.new()
+	look.foliage_floor = 0.25
+	look.foliage_wrap = 0.5
+	screen.call("_apply_forest_sun", look)
+	var bv: BoardView = screen.get_node("%BoardView")
+	assert_eq(bv.foliage_floor, 0.25)
+	assert_eq(bv.foliage_wrap, 0.5)
+	assert_eq(BattleLook.new().foliage_floor, 0.12, "типове — похмура River")
+	assert_eq(BattleLook.new().foliage_wrap, 0.3, "типове — похмура River")
+

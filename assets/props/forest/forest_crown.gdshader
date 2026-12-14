@@ -43,15 +43,19 @@ uniform float translucency = 0.1;
 // - небо: нормаль картки (кути назовні й угору) бере від sky_floor (дивиться вниз) до sky_top (угору).
 // Головне — крона, а не картка й не небо: нормалі карток у бібліотеці лише ±Y, і сильний член неба
 // (0,3–1,8) робив сусідні картки світлими й темними навмання — крона читалась наліпками, а не об'ємом.
-uniform float lobe_depth = 0.12;
+uniform float lobe_depth = 0.25;
 uniform float crown_floor = 0.12;
 uniform float crown_lo = 0.15;
 uniform float cap_gain = 0.0;
 uniform float sky_floor = 0.9;
 uniform float sky_top = 1.4;
+// Найменше затінення пучка: глибока тінь крони (crown_floor) разом із низом пучка й неба давала цілі крони
+// майже чорними (River z6, гай біля мосту: p5 13 рівнів проти 18 у референсі). Вища межа (0,3) світлить і темну
+// підлогу між кронами River z12, яку референс тримає майже чорною.
+uniform float shade_min = 0.2;
 // Поріг альфи здаля (частка alpha_cutoff від mip 4,5): тонкі гілки голих крон не тануть, а нижчий поріг
-// роздував пучки листяних крон у пласкі плями.
-uniform float cut_far = 0.55;
+// роздував пучки листяних крон у пласкі плями. Вищий (0,55) лишав крапчасту альфу на цілих кронах River z6.
+uniform float cut_far = 0.4;
 // Ширина краю alpha-to-coverage (у частках альфи).
 uniform float a2c_edge = 0.3;
 // Кора й стовбури темніші: стовбур стоїть у тіні крони, а розсіяне світло неба на нього
@@ -222,7 +226,7 @@ void vertex() {
 	float lobe = clamp(0.5 + 0.5 * UV2.y / max(card_half * 0.7071, 1e-4), 0.0, 1.0);
 	float occ_c = mix(crown_floor, 1.0, smoothstep(crown_lo, 1.0, crown)) * (1.0 + cap_gain * smoothstep(0.85, 1.0, crown));
 	float sky = clamp(dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.5 + 0.5, 0.0, 1.0);
-	shade = is_card > 0.5 ? mix(1.0 - lobe_depth, 1.0, lobe) * occ_c * mix(sky_floor, sky_top, sky) : bark_dark;
+	shade = is_card > 0.5 ? max(mix(1.0 - lobe_depth, 1.0, lobe) * occ_c * mix(sky_floor, sky_top, sky), shade_min) : bark_dark;
 }
 
 void fragment() {

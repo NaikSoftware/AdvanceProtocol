@@ -96,8 +96,12 @@ const LATE_EDGE: Dictionary = {"Spruce_B": 0.4, "Birch": 0.3, "Oak": 0.3}
 const LATE_SPRUCE_W: float = 0.85
 const LATE_SPRUCE := Color(0.62, 0.68, 0.76)
 ## Голі крони, кущі й смуги узлісся пізньої осені темніші: світло-сірі голі гілки й смуга довкола гаю
-## читались сірим ряботинням поверх темної підлоги, а в референсі голе гілля — тьмяно-буре.
-const LATE_BARE_TONE: float = 0.65
+## читались сірим ряботинням поверх темної підлоги, а в референсі голе гілля — тьмяно-буре. Темніші
+## голі крони на River z6 читались цілими чорними плямами.
+const LATE_BARE_TONE: float = 0.78
+## Колоди на підлозі пізнього лісу темніші: сіра кора під похмурим небом світилась жердинами на темній підлозі
+## (River, на кадрі з юнітом ~74 рівні проти підлоги 20–30).
+const LATE_LOG_TONE: float = 0.4
 ## Підріст по всій підлозі пізнього лісу (0,1–0,2 тайла заввишки): голі бурі кущі з рідкою
 ## молодою ялиною — земля під голими кронами не світить, а зеленого — лише хвоя.
 const LATE_FLOOR_DENSITY: float = 1.0
@@ -606,6 +610,8 @@ func _emit(name: String, p: Vector2, s: float, w: float, r: float, rng: RandomNu
 	var rgb := Color(tone * (1.0 + warm), tone, tone * (1.0 - warm))
 	if _season == "late" and (species in ["Shrub", "Hedge"] or (species in ["Birch", "Oak"] and not name.ends_with("_R"))):
 		rgb *= LATE_BARE_TONE
+	if _season == "late" and species == "Log":
+		rgb *= LATE_LOG_TONE
 	if species == "Shrub" and bd < 1.2:
 		rgb *= 0.7  # темний підлісок біля просіки: світлі кущі читались мазками фарби
 	if _season == "late" and species == "Spruce":
