@@ -826,8 +826,12 @@ def build_time_debug():
 # with less of the inner-crown shade in their sky term.
 # At bare albedo 1.0 (s52) they overshot: tight boxes 66-69 against the desktop's 42-44 (critic
 # s52), and grey: half the albedo and a slight olive cast (blue down).
-PHONE_YARD_SHRUB = {"PhoneBareAlbedo": 0.5, "PhoneBareInner": 0.7, "PhoneBareTop": 1.0, "PhoneCrownInner": 0.8}
-PHONE_YARD_SHRUB_TINT = (1.0, 0.97, 0.82)
+# s53 read as one flat olive blob (critic s53: p10 34 against the desktop's 16, R-B 9 against 4,
+# the shrub at z6 (760,122) 65 against 47): a dark core under the lit top (inner albedo and the
+# inner sky term down; the vertex-colour R gradient runs bottom to top) and less olive.
+# At inner 0.3 / sky 0.45 (s54p) the core went too dark: p50 32 against the desktop's 42-44.
+PHONE_YARD_SHRUB = {"PhoneBareAlbedo": 0.5, "PhoneBareInner": 0.45, "PhoneBareTop": 1.0, "PhoneCrownInner": 0.6}
+PHONE_YARD_SHRUB_TINT = (1.0, 0.98, 0.9)
 YARD_SHRUB_KEYS = ("yard_lilac", "yard_berry", "yard_elder")
 
 
@@ -853,7 +857,7 @@ def yard_shrub_material(parent):
 # pale chords as light dots over the haze (s53a); the desktop reads them as dark lines, so the
 # albedo drops too (PhonePropAlbedo, prop_detail, 0.92 elsewhere).
 FAR_PROP_EDGE_FOG = 0.5
-FAR_PROP_ALBEDO = 0.35
+FAR_PROP_ALBEDO = 0.6     # 0.35 (s53) read only dark, never lighter than the fog (critic s53)
 
 
 def far_prop_material(src):

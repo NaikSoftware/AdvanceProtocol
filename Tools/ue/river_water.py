@@ -119,8 +119,16 @@ def build(Graph, materials_mod, log):
     # same advected swell also tints the turbid body +-FlowTone, so the water visibly runs.
     tone = materials_mod.custom(g, "FlowTone", "return 1.0 + K * (F.x * 0.6 + F.y * 0.8);", "CMOT_FLOAT1",
                                 [("F", flow), ("K", g.scalar("FlowTone", 1.6, "Water"))], x=-300)
+    body0 = body
     body = g.mul(body, tone)
     base = g.lerp(body, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore")))
+    # Phone: the advected swell tint is the speckle (critic s53: water high-pass 1.3-1.6x the
+    # desktop's, blotches 0.5-1 m, half static, half moving). A banded probe (s54p) put it on
+    # FlowTone: off, the high-pass fell 15-25% to the desktop's (village 2.5 -> 1.9, west 2.3 ->
+    # 1.7); absorption x4 changed nothing. Without Lumen's reflections over it the tint reads
+    # stronger than on the desktop, so the phone keeps 0.3 of it: the water still runs.
+    base0 = g.lerp(body0, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore")))
+    base_ph = g.lerp(base0, base, g.scalar("PhoneFlowToneShare", 0.3, "Phone"))
     rough = g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line)
     spec = g.lerp(g.scalar("Specular", 0.2, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade)
 
@@ -241,14 +249,26 @@ def build(Graph, materials_mod, log):
         ("B", g.scalar("PhoneFresnelBase", 0.3 ** 5, "Phone")), ("G", glint),
         ("Wo", g.scalar("PhoneFresnelOutsideGlint", 0.3, "Phone")), ("Tb", g.mask(phone, b=True))], x=-600)
     refl = g.mul(g.mul(g.const3((0.118 / 0.135, 1.0, 0.132 / 0.135)), g.scalar("PhoneSkyReflection", 0.8, "Phone")), fres)
-    switch(base, g.lerp(g.add(g.mul(g.add(g.add(base, sheen), refl), shade), bank), fog_alb, fog), "MP_BASE_COLOR")
+    # Critic s53: the near river at z12-z20 read +6..+10 over the desktop and neutral-cool (91, 95,
+    # 90 against 83, 85, 79), while z6 matched. Outside the glint cone the specular still mirrors
+    # the cool sky at full strength (s51 A/B: steep water outside the cone +8..+11), so from the
+    # zoom-12 camera up it is cut (hcam: 0 at the zoom-6 camera, 1 from zoom 12; at 0.35 the
+    # bottom bands still read +2..+5, s54p), and the body takes a slight warm cast (+3 R, -3 B
+    # at L~90).
+    hcam = materials_mod.custom(g, "PhoneHighCam", "return saturate((C.z - Z0) / (Z1 - Z0));", "CMOT_FLOAT1", [
+        ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -800)),
+        ("Z0", g.scalar("PhoneHighCamZ0", 3600.0, "Phone")), ("Z1", g.scalar("PhoneHighCamZ1", 8640.0, "Phone"))], x=-600)
+    warm = g.vector("PhoneWarmTint", (1.04, 1.0, 0.96), "Phone")
+    switch(base, g.lerp(g.mul(g.add(g.mul(g.add(g.add(base_ph, sheen), refl), shade), bank), warm),
+                        fog_alb, fog), "MP_BASE_COLOR")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
     # 0.4 killed the sun glitter of s20 but also every glint of the sky in the ripples (critic
     # s47: a flat milky sheet); the overcast sun is weak now, so a little lower, up to 0.42 grazing.
     g.link(g.lerp(g.scalar("PhoneMinRoughness", 0.28, "Phone"), g.scalar("PhoneGrazeRoughness", 0.42, "Phone"), graze), rmax, "B")
     switch(rough, rmax, "MP_ROUGHNESS")
-    switch(spec, g.mul(g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep),
+    switch(spec, g.mul(g.mul(g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep),
+                             g.lerp(1.0, g.scalar("PhoneHighCamSpecular", 0.2, "Phone"), g.mul(hcam, g.sub(1.0, glint)))),
                        g.mul(g.mul(g.lerp(1.0, g.scalar("PhoneGrazeSpecular", 0.55, "Phone"), graze),
                                    g.lerp(1.0, g.scalar("PhoneGlintSpecular", 0.05, "Phone"), glint)),
                              g.mask(diag, g=True) if diag is not None else 1.0)), "MP_SPECULAR")
