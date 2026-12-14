@@ -76,12 +76,10 @@ func test_fed_homes_per_map() -> void:
 
 
 ## Підлісок під проводом лишається: просіка не знімає низьких кущів і живоплоту — вони тримають клітину лісом (у смузі
-## просіки їх лишається понад нуль). Скільки
-## рослин лишилось у лісовій клітині під прольотом (на екрані тут видно, що ліс не лисіє), тест лише друкує.
+## просіки їх лишається понад нуль). Скільки рослин лишилось у лісовій клітині під прольотом, тест лише друкує.
 func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> void:
 	_props(p)
 	var view: BoardView = _views[p]
-	var spans: Array = view.props().span_lines()
 	var f: ForestLayer = view.forest()
 	var low_under: int = 0
 	var bare: Array[Vector2i] = []
@@ -143,8 +141,9 @@ func test_crown_beside_a_pole_lies_on_it() -> void:
 	assert_gt(ForestLayer.screen_gap(Vector2(0.3, 4.0), 1.2, 0.5, span, "Birch_A"), ForestLayer.CROWN_MARGIN, "а на камерному боці далеко — ні")
 
 
-## Проєкція просіки береться з рига, а не з руки: на верху кадру тайл висоти зсуває точку вглиб сильніше, ніж у центрі, і
-## тим сильніше, чим ближчий зум; вглиб на екрані тайл коротший за тайл вшир. Центр кадру збігається з ортографічним cot(нахил).
+## Проєкція зазору до дроту (`ForestLayer.screen_gap`, рослини лугів і дворів) береться з рига, а не з руки: на верху кадру
+## тайл висоти зсуває точку вглиб сильніше, ніж у центрі, і тим сильніше, чим ближчий зум; вглиб на екрані тайл коротший за
+## тайл вшир. Центр кадру збігається з ортографічним cot(нахил).
 func test_view_projection_follows_the_rig() -> void:
 	var near: float = IsoCameraRig.MIN_ZOOM
 	var centre: Vector2 = ForestLayer.view_k(near, 0.0)
@@ -153,11 +152,12 @@ func test_view_projection_follows_the_rig() -> void:
 	assert_almost_eq(centre.x, 1.0 / tan(pitch), 0.01, "у центрі кадру K = ctg(нахил)")
 	assert_gt(ForestLayer.view_k(near, 1.0).x, centre.x, "угорі кадру K більший")
 	assert_gt(ForestLayer.view_k(near, 0.9).x, ForestLayer.view_k(IsoCameraRig.MAX_ZOOM, 0.9).x, "на ближчому зумі K більший")
-	assert_eq(ForestLayer.VIEW_ZOOMS.back(), IsoCameraRig.MAX_ZOOM, "просіка дивиться й з найдальшого зуму гри")
+	assert_eq(ForestLayer.VIEW_ZOOMS.back(), IsoCameraRig.MAX_ZOOM, "зазор міряється й з найдальшого зуму гри")
 
 
-## Дерева й високі кущі лугів і дворів (VegetationLayer) теж не лежать кроною під дротом на екрані: як і в лісі, зазор між тілом
-## крони й дротом на висоті опори, спроєктованими вздовж погляду, не менший за CROWN_MARGIN. Низьке (до LOW_KEEP) лишається.
+## Дерева й високі кущі лугів і дворів (VegetationLayer) не лежать кроною під дротом на екрані: зазор між тілом крони й
+## дротом на висоті опори, спроєктованими вздовж погляду, не менший за CROWN_MARGIN (ліс міряє просіку смугою на землі,
+## а не так). Низьке (до LOW_KEEP) лишається.
 func test_vegetation_crowns_are_off_the_wires_on_screen(p = use_parameters(MAPS)) -> void:
 	_props(p)
 	var view: BoardView = _views[p]

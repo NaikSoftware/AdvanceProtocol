@@ -337,8 +337,9 @@ static func _free(board: Board, height: TerrainHeight, props: PropLayer, obst: D
 	return true
 
 
-## Камера дивиться під кутом: дріт на висоті опори лягає на високу крону, що стоїть за ним на землі, тож крону
-## перевіряємо ще й на екрані — так само, як просіку в лісі. Низьке (до LOW_KEEP) під дротом лишається.
+## Камера дивиться під кутом: дріт на висоті опори лягає на високу крону, що стоїть за ним на землі, тож окрему рослину
+## лугу чи двору перевіряємо ще й на екрані. Ліс так не міряє: там просіка — смуга на землі (ForestLayer.WIRE_STRIP),
+## бо зазор на екрані рубав би цілі гаї. Низьке (до LOW_KEEP) під дротом лишається.
 static func power_on_screen(obst: Dictionary, p: Vector2, crown: float) -> bool:
 	var top: float = CROWN_H_K * crown * SCALE_MAX
 	return top > ForestLayer.LOW_KEEP and ForestLayer.screen_gap(p, top, crown * SCALE_MAX, obst["spans"]) < ForestLayer.CROWN_MARGIN

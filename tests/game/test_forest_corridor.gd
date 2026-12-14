@@ -26,13 +26,6 @@ func after_all() -> void:
 	_views.clear()
 
 
-func _is_crown(f: ForestLayer, e: Dictionary) -> bool:
-	var node: String = e["node"]
-	if e["ground"] or not f._lib.has(node) or not node.get_slice("_", 0) in ForestLayer.TREES:
-		return false
-	return float(f._lib[node]["h"]) * e["xf"].basis.get_scale().y >= ForestLayer.UNDER_TOP
-
-
 ## Просіка ЛЕП — смуга на землі завширшки 2 × STRIP тайла вздовж прольоту. Межа тут задана числом, а відстань крони до
 ## прольоту рахується тут же, не через ForestLayer.
 const STRIP: float = 0.75
@@ -140,49 +133,104 @@ func test_board_and_ring_lose_exactly_the_tall_trees_in_the_strip(p = use_parame
 			bad.append("знято поза смугою: %s %s" % k)
 		elif kept[k]["xf"] != e["xf"]:
 			bad.append("змінено: %s %s" % k)
-	# Кільце: крона проксі ширша в RING_WIDE раз.
-	var ring: Dictionary = {}
+	# Кільце: крона проксі ширша в RING_WIDE раз. Очікувані крони — з розкиду кільця тим самим відбором (висота намету,
+	# проріджування далекого кільця RING_KEEP, сітка форми є), мінус ті, чия розширена крона заходить у смугу; порівнюються
+	# в обидва боки, тож зайве знята крона кільця так само помилка, як і лишена в смузі.
+	var want: Dictionary = {}
+	var by_fence: Dictionary = {}
+	for e: Dictionary in f._ring_plan():
+		var pos: Vector2 = e["pos"]
+		var node: String = e["node"]
+		if f._in_board(pos) or e["ground"] or not f._lib.has(node):
+			continue
+		if near_fence.call(e):
+			by_fence[pos] = true
+			continue
+		var species: String = node.get_slice("_", 0)
+		if not species in ForestLayer.TREES or float(f._lib[node]["h"]) * (e["xf"] as Transform3D).basis.get_scale().y < ForestLayer.UNDER_TOP:
+			continue
+		var d: float = f._board_distance(pos)
+		var key: String = species + "_A_Shadow"
+		if species in ForestLayer.BROADLEAF and d <= ForestLayer.RING_DETAIL and node in ForestLayer.FORMS and f._season != "late":
+			key = node
+		elif d > ForestLayer.RING_NEAR and hash(pos) % ForestLayer.RING_KEEP != 0:
+			continue
+		if not f._mesh.has(key) or _span_dist(pos, spans) - float(e["r"]) * ForestLayer.RING_WIDE < STRIP:
+			continue
+		want[pos] = true
+	var got: Dictionary = {}
 	for c: Dictionary in f._ring_crowns:
-		ring[c["pos"]] = true
-	for c: Dictionary in f._ring_crowns:
-		if _span_dist(c["pos"], spans) - float(c["own_r"]) * ForestLayer.RING_WIDE < STRIP:
-			bad.append("крона кільця в смузі: %s %s" % [c["node"], c["pos"]])
+		if not by_fence.has(c["pos"]):
+			got[c["pos"]] = true
+	for pos: Vector2 in want:
+		if not got.has(pos):
+			bad.append("крону кільця знято поза смугою: %s" % pos)
+	for pos: Vector2 in got:
+		if not want.has(pos):
+			bad.append("крона кільця лишилась у смузі чи зайва: %s" % pos)
+	assert_gt(want.size(), 0, "%s: передумова — крони кільця є" % p)
 	gut.p("%s: знято високих дерев дошки %d" % [p, cut])
 	assert_eq(bad, [] as Array[String], p)
 	if p != "crossroads":
 		assert_gt(cut, 0, "%s: смуга знімає дерева" % p)
 
 
-## Той самий план — з будь-якого зуму й після проламу, перепланованого й знятого: правило смуги не дивиться на камеру.
-## Порядок записів після місцевого переплану інший, тож порівнюються набори.
+## Той самий план дошки й крони кільця — з будь-якого зуму, після повної перебудови на ньому й після проламу,
+## перепланованого й знятого: правило смуги не дивиться на камеру. Порівнюється після кожного кроку: зайве знята на
+## зумі 6 крона, повернена перебудовою на зумі 20, інакше не помітна. Порядок записів після місцевого переплану
+## інший, тож порівнюються набори.
 func test_the_strip_does_not_depend_on_the_camera() -> void:
 	var f: ForestLayer = _view("ridge").forest()
 	var before: Dictionary = _plan_set(f.board_plan)
+	var ring: Dictionary = _plan_set(f._ring_crowns)
 	for z: float in [6.0, 20.0]:
 		f.set_zoom(z)
+		f._build_ring()
+		f._rebuild_board()
+		assert_eq(_set_diff(_plan_set(f.board_plan), before), [] as Array[String], "зум %d, повна перебудова: план той самий" % z)
+		assert_eq(_set_diff(_plan_set(f._ring_crowns), ring), [] as Array[String], "зум %d: крони кільця ті самі" % z)
 		f.set_broken({Vector2i(23, 16): true})
 		f.set_broken({})
+		assert_eq(_set_diff(_plan_set(f.board_plan), before), [] as Array[String], "зум %d, пролам і назад: план той самий" % z)
 	f.set_zoom(12.0)
-	assert_eq(_plan_set(f.board_plan), before, "план той самий")
 
 
+## Різниця двох наборів _plan_set: зайві, відсутні й зміщені записи (до п'яти кожного роду).
+static func _set_diff(got: Dictionary, want: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for k: Array in want:
+		if not got.has(k):
+			out.append("нема %s %s" % k)
+		elif not (got[k] as Transform3D).is_equal_approx(want[k]):
+			out.append("зміщено %s %s" % k)
+	for k: Array in got:
+		if not want.has(k):
+			out.append("зайве %s %s" % k)
+	return out.slice(0, 15)
+
+
+## Висота постановки не входить: крони кільця стоять на рельєфі (TerrainHeight.active), а інші карти цього скрипту
+## його підміняють — висота залежала б від порядку тестів, а не від камери.
 static func _plan_set(plan: Array[Dictionary]) -> Dictionary:
 	var out: Dictionary = {}
 	for e: Dictionary in plan:
-		out[[e["node"], e["pos"]]] = e["xf"]
+		var xf: Transform3D = e["xf"]
+		out[[e["node"], e["pos"]]] = Transform3D(xf.basis, Vector3(xf.origin.x, 0.0, xf.origin.z))
 	return out
 
 
-## Кожна клітинка стоячого лісу карти (сезон — як у бою) читається лісом і на типовому зумі, і понад DETAIL_ZOOM, де
-## підлісок під наметом не малюється: видима рослинність клітинки (листя від FADE_MIN_TOP заввишки) вкриває не менше
-## COVER_MIN її площі сумою кругів крон. Судиться остаточний план, який малює шар (`_fadable`, з видимістю вузлів), а не
-## розкид до просіки й парканів. Клітинка без високого дерева мусить мати на це причину: вона лежить при смузі просіки
-## (ближче за STRIP і найбільший радіус крони від прольоту) — скільки таких на карті, тест фіксує числом.
+## Густота лісу на кожній клітинці стоячого лісу карти (сезон — як у бою), і на типовому зумі, і понад DETAIL_ZOOM, де
+## підлісок під наметом не малюється: сума кругів крон видимої рослинності клітинки (листя від FADE_MIN_TOP заввишки) —
+## не менше COVER_MIN її площі. Це замінник покриву, а не покрив: круги, що налягають один на одного чи виходять за
+## клітинку, лічаться повністю, тож кущі, збиті в один її край, теж пройдуть. Що клітинка читається лісом на екрані,
+## судять кадри. Судиться остаточний план, який малює шар (`_fadable`, з видимістю вузлів), а не розкид до просіки й
+## парканів. Клітинка без високого дерева в плані дошки (`board_plan`) мусить мати на це причину: вона лежить при смузі
+## просіки (ближче за STRIP і найбільший радіус крони від прольоту) — скільки таких на карті, тест фіксує числом.
 const COVER_MIN: float = 1.0
 const NO_TALL: Dictionary = {"river": 8, "ridge": 7, "crossroads": 0}
 
 
-func test_every_standing_forest_cell_reads_as_forest(p = use_parameters(["river", "ridge", "crossroads"])) -> void:
+func test_every_standing_forest_cell_has_canopy_density(p = use_parameters(["river", "ridge", "crossroads"])) -> void:
 	var view: BoardView = _view(p)
 	var f: ForestLayer = view.forest()
 	var board: Board = (load("res://maps/%s.tres" % p) as MapData).to_board()
@@ -274,3 +322,44 @@ func test_each_map_lights_the_broadleaf_top_by_its_look(p = use_parameters(["riv
 			assert_almost_eq(float(m.get_shader_parameter("cap_gain")), float(CAP[p]), 1e-6, "%s: %s" % [p, n.name])
 		assert_almost_eq(float(m.get_shader_parameter("crown_floor")), float(FLOOR[p]), 1e-6, "%s: %s, тінь у глибині" % [p, n.name])
 	assert_gt(broad, 0, "%s: передумова — листяні є" % p)
+
+
+## Масштаб дерева доходить до його карток однаково і в злитій сітці, і в розчиненій копії: картка розгортається до
+## камери на UV2 · масштаб, у злитій сітці — з таблиці батча (текстель 1, R), у розчиненій копії — уже в UV2 вершин.
+## Інакше крона змінювала б розмір, щойно над юнітом розчиняється, чи збігалась би в точку, якби шейдер узяв масштаб
+## не з того каналу. Звичайне дерево з масштабом вшир не 1, щоб множник було видно.
+func test_tree_scale_reaches_its_cards_in_the_batch_and_the_fade_copy() -> void:
+	var f: ForestLayer = _view("ridge").forest()
+	var pick: Dictionary = {}
+	for g: Dictionary in f._fadable:
+		var src: PackedVector2Array = (g["mesh"] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		if src.is_empty() or Array(src).all(func(u: Vector2) -> bool: return u == Vector2.ZERO):
+			continue
+		var list: Array = g["list"]
+		for i in list.size():
+			var s: float = (list[i]["xf"] as Transform3D).basis.x.length()
+			if float(list[i]["top"]) >= ForestLayer.UNDER_TOP and absf(s - 1.0) > 0.1:
+				pick = {"g": g, "i": i, "s": s}
+				break
+		if not pick.is_empty():
+			break
+	assert_false(pick.is_empty(), "передумова: на Ridge є дерево намету з масштабом не 1")
+	if pick.is_empty():
+		return
+	var g: Dictionary = pick["g"]
+	var it: Dictionary = (g["list"] as Array)[pick["i"]]
+	var s: float = pick["s"]
+	var batch: FoliageBatch = g["batch"]
+	var t: Vector2i = batch._at(int(g["first"]) + int(pick["i"]), 1)
+	assert_almost_eq(batch.image.get_pixelv(t).r, s, 1e-4, "злита сітка: масштаб картки в таблиці")
+	var code: String = ForestLayer.batch_code("mobile")
+	assert_true(code.contains("float s = batch_scale;"), "шейдер бере масштаб картки з таблиці")
+	assert_true(code.contains("v.xy += UV2 * s;"), "картка розгортається на UV2 · масштаб")
+	var src: PackedVector2Array = (g["mesh"] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+	var got: PackedVector2Array = f._fade_mesh([{"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": 0.35}]).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+	assert_eq(got.size(), src.size(), "розчинена копія — ті самі вершини")
+	var off: int = 0
+	for i in src.size():
+		if not got[i].is_equal_approx(src[i] * s):
+			off += 1
+	assert_eq(off, 0, "розчинена копія: UV2 вершин помножено на масштаб")

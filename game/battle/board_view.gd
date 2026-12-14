@@ -1060,7 +1060,7 @@ func apply_msaa(msaa: Viewport.MSAA, renderer: String = RenderingServer.get_curr
 	VegetationLayer.set_cheap_light(cheap, renderer)
 
 
-## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.
+## Світло крон лісу з вигляду карти (BattleLook.foliage_floor, foliage_wrap, foliage_cap) — на кожен матеріал крони.
 func set_foliage_light(floor_k: float, wrap_k: float, cap_k: float) -> void:
 	foliage_floor = floor_k
 	foliage_wrap = wrap_k
@@ -1069,6 +1069,7 @@ func set_foliage_light(floor_k: float, wrap_k: float, cap_k: float) -> void:
 		_forest.set_foliage_light(floor_k, wrap_k, cap_k)
 
 
+## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.
 func set_forest_broken(known: Dictionary) -> void:
 	if _forest != null:
 		_forest.set_broken(known)
