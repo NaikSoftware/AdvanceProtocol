@@ -260,7 +260,8 @@ def build(Graph, materials_mod, log):
     # rippled toward the horizon.
     # s56c: the z12 water read near still (frame diff 0.43-0.47 per 0.1 s, under the rain on the
     # land): from the zoom-12 camera up the ripples are a few pixels, so the near water there takes
-    # the stronger KnHigh.
+    # the stronger KnHigh. The near ripple at the zoom-6 camera is 0.35 since the sky ramp runs to
+    # R.z 1.0 (s57b: the near z6 water read hammered again, mid 1.29 against the desktop's 0.75).
     rip = materials_mod.custom(g, "PhoneMirrorRipple",
                                "float kn = lerp(Kn, KnH, saturate((C.z - 3600.0) / 5040.0));\n"
                                "float k = lerp(kn, Kf, saturate((0.85 - V.z) / 0.4));\n"
@@ -268,19 +269,22 @@ def build(Graph, materials_mod, log):
         ("N", comb_ph), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -800)),
         ("KnH", g.scalar("PhoneMirrorRippleNearHigh", 1.4, "Phone")),
-        ("Kn", g.scalar("PhoneMirrorRippleNear", 0.6, "Phone")),
-        ("Kf", g.scalar("PhoneMirrorRippleFar", 2.6, "Phone"))], x=-600)
+        ("Kn", g.scalar("PhoneMirrorRippleNear", 0.35, "Phone")),
+        ("Kf", g.scalar("PhoneMirrorRippleFar", 2.0, "Phone"))], x=-600)
     nw = g.node(unreal.MaterialExpressionTransform, -400,
                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     g.link(g.lerp(rip, g.const3((0.0, 0.0, 1.0)), fog), nw, "")
+    # The sky gradient runs to R.z 1.0 (was 0.85): from the zoom-12 camera the water's reflected
+    # rays sit around R.z 0.75-0.9, where the old ramp had flattened out, so its ripples moved
+    # almost no luma (s56c/s57: z12 water 0.46-0.48 per 0.1 s whatever the ripple strength).
     mirror = materials_mod.custom(g, "PhoneRiverSky", (
         "float3 n = normalize(N);\n"
         "float nv = saturate(dot(n, V));\n"
         "float f = 1.0 - nv;\n"
         "float w = saturate(F0 + F1 * f * f);\n"
         "float3 R = reflect(-V, n);\n"
-        "float hz = 1.0 - smoothstep(0.10, 0.85, saturate(R.z));\n"
+        "float hz = 1.0 - smoothstep(0.10, 1.0, saturate(R.z));\n"
         "float3 sky = lerp(Zen, Sil, hz) * Gain;\n"
         "float2 sl = clamp(n.xy / max(n.z, 0.5) * D, -Dm, Dm);\n"
         "float2 uv = float2((WP.y + sl.y + 10000.0) / 40000.0, (30000.0 - WP.x - sl.x) / 40000.0);\n"
@@ -294,7 +298,7 @@ def build(Graph, materials_mod, log):
         ("Mt", materials_mod.tex_object(g, "PhoneRiverReflection", "/Game/Phone/T_PhoneRiverReflection")),
         ("Body", base_ph),
         ("Zen", g.vector("PhoneSkyZenith", (0.078, 0.084, 0.076), "Phone")),
-        ("Sil", g.vector("PhoneSkyHorizon", (0.109, 0.114, 0.104), "Phone")),   # the desktop water's hue; x0.88 for the far z6 reach (92 vs 79, s56c)
+        ("Sil", g.vector("PhoneSkyHorizon", (0.124, 0.130, 0.118), "Phone")),   # the desktop water's hue (s56b read blue-grey). s57 x0.88 was undone: masked, the far reach is already darker than the desktop's (z6 rows 120-240: 100 against 104; the 92-vs-79 box held the truss bridge), and it cut the sky gradient the ripples show through
         ("Gain", g.scalar("PhoneSkyGain", 1.5, "Phone")),
         ("F0", g.scalar("PhoneMirrorBase", 0.30, "Phone")),
         ("F1", g.scalar("PhoneMirrorFresnel", 0.20, "Phone")),

@@ -576,21 +576,16 @@ def build_master(defaults, tmap, masked):
     # Per instance (default 0, no change): faces that look back at the object's own long axis (a
     # bridge parapet's inner side, between the two parapets) lose the sky the mobile renderer gives
     # every face; the desktop's Lumen keeps them in shade (s56: inner faces 66 against 55, the
-    # outer faces already matched). Local space: the cross axis is the shorter of the bounds' x, y.
-    lpos = g.node(unreal.MaterialExpressionTransformPosition, -700,
-                  transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
-                  transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
-    g.link(wp, lpos, "")
-    lnrm = g.node(unreal.MaterialExpressionTransform, -700,
-                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
-                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
-    g.link(g.node(unreal.MaterialExpressionVertexNormalWS, -900), lnrm, "")
+    # outer faces already matched). World space, the pivot on the centreline: a face whose normal
+    # points back toward the pivot along its own dominant horizontal axis (bridges sit on the board
+    # axes). s57 shaded nothing, probably through TransformPosition fed the demoted world position.
     pcol = _custom(g, "PD_PhoneInnerShade",
-                   "float a = B.x < B.y ? P.x : P.y;\n"
-                   "float n = B.x < B.y ? N.x : N.y;\n"
-                   "float k = saturate(-sign(a) * n * 2.0) * saturate(abs(a) / 40.0);\n"
+                   "bool ax = abs(N.x) > abs(N.y);\n"
+                   "float d = ax ? OP.x - WP.x : OP.y - WP.y;\n"
+                   "float n = ax ? N.x : N.y;\n"
+                   "float k = saturate(sign(d) * n * 2.0) * saturate(abs(d) / 40.0);\n"
                    "return C * (1.0 - S * k);", "CMOT_FLOAT3",
-                   [("C", pcol), ("P", lpos), ("N", lnrm), ("B", g.node(unreal.MaterialExpressionObjectBounds, -900)),
+                   [("C", pcol), ("WP", wp), ("OP", op), ("N", vn),
                     ("S", g.scalar("PhoneInnerShade", 0.0, "Phone"))], x=-200)
     g.link(pcol, bc_sw, "ES3_1")
     color, fem = M.phone_edge_fog(g, bc_sw)

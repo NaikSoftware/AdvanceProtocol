@@ -883,7 +883,7 @@ FAR_PROP_SATURATION = 0.25    # the chords read cream at z20 against the desktop
 # 71 against the desktop's 55, the near faces 90 against 87, the deck equal (68 / 67). Lumen keeps
 # the inner faces in the sky's shade; here the parapets and abutments take x0.85, the deck as it is.
 BRIDGE_ALBEDO = 0.92 * 0.85      # M_PropDetail's PhonePropAlbedo default is 0.92
-BRIDGE_INNER_SHADE = 0.2          # the parapets' inner faces: 66 against the desktop's 55 (s56)
+BRIDGE_INNER_SHADE = 0.5          # the parapets' inner faces: 66 against the desktop's 55 (s56); 0.2 gave 62.6
 
 
 def bridge_material(src):
