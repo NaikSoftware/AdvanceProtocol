@@ -259,10 +259,17 @@ def build_ground():
     # Only on the dark asphalt (baked albedo luminance <= 0.01, the road's p75): the lighter wet
     # patches already read pale, and with the sheen the one by the wreck read as dry concrete
     # (critic s47: L67-86 against the desktop's 55-60).
+    # Owner (s54): the road "does not shine (not wet) and is too black" (road p50 34-41 against the
+    # desktop's 49-53, which lightens toward the horizon at z6: 65 in the top rows). The sheen up
+    # 0.18 -> 0.30 (0.42 read 58-65, s56) and a sky-fresnel rise with the view's grazing angle (V.z, 1 looking straight
+    # down). The sun's pale patch by the wreck stays away: this is the sky, flat, no highlight.
     sheen = custom(mat, "float l = dot(C, float3(0.3, 0.59, 0.11));\n"
-                        "return P + float3(0.105, 0.135, 0.150) * E * S * K * saturate(1.0 - (l - 0.01) / 0.015);", [
+                        "float f = 1.0 + F * (1.0 - saturate(V.z)) * (1.0 - saturate(V.z));\n"
+                        "return P + float3(0.105, 0.135, 0.150) * E * S * f * K * saturate(1.0 - (l - 0.01) / 0.015);", [
         ("P", pr), ("K", kw), ("C", (out["C"], "RGB")),
-        ("S", node(mat, unreal.MaterialExpressionScalarParameter, -450, 900, parameter_name="WetSkySheen", default_value=0.18)),
+        ("V", node(mat, unreal.MaterialExpressionCameraVectorWS, -450, 1000)),
+        ("F", node(mat, unreal.MaterialExpressionScalarParameter, -450, 1050, parameter_name="WetSkyFresnel", default_value=1.5)),
+        ("S", node(mat, unreal.MaterialExpressionScalarParameter, -450, 900, parameter_name="WetSkySheen", default_value=0.30)),
         ("E", node(mat, unreal.MaterialExpressionScalarParameter, -450, 950, parameter_name="SheenExposureInv",
                    default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-150, y=700, desc="WetSkySheen")
     MEL.connect_material_property(sheen, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -860,6 +867,27 @@ FAR_PROP_EDGE_FOG = 0.5
 FAR_PROP_ALBEDO = 0.6     # 0.35 (s53) read only dark, never lighter than the fog (critic s53)
 FAR_PROP_DECK_ALBEDO = 0.35   # the deck stays dark under the lighter chords (critic s54)
 FAR_PROP_SATURATION = 0.25    # the chords read cream at z20 against the desktop's neutral grey (critic s54)
+
+
+# Owner (s54): the bridges on the board read too light. z6 centre bridge: the parapets' inner faces
+# 71 against the desktop's 55, the near faces 90 against 87, the deck equal (68 / 67). Lumen keeps
+# the inner faces in the sky's shade; here the parapets and abutments take x0.85, the deck as it is.
+BRIDGE_ALBEDO = 0.92 * 0.85      # M_PropDetail's PhonePropAlbedo default is 0.92
+
+
+def bridge_material(src):
+    """MI_PhoneBridge_<src> over an on-board bridge slot (not the deck); updated in place."""
+    if any(k in src.get_name().lower() for k in ("asphalt", "deck")):
+        return src
+    name = "MI_PhoneBridge_" + src.get_name()
+    mi = uu.load(DIR + "/" + name)
+    if mi is None:
+        mi, _ = uu.create_asset(name, DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, src)
+    MEL.set_material_instance_scalar_parameter_value(mi, "PhonePropAlbedo", BRIDGE_ALBEDO)
+    MEL.update_material_instance(mi)
+    uu.save(mi)
+    return mi
 
 
 def far_prop_material(src):

@@ -43,8 +43,8 @@ DEPTH_RANGE_CM = 200.0
 DIRS = 16
 STEPS_CM = (12, 25, 45, 70, 100, 150, 210, 300, 420, 600, 850)
 AO_STRENGTH = float(os.environ.get("PHONE_AO_STRENGTH", "1.0"))
-AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.42"))
-CONTACT_AO = float(os.environ.get("PHONE_CONTACT_AO", "0.35"))
+AO_MIN = float(os.environ.get("PHONE_AO_MIN", "0.40"))   # 0.55 read flat (owner s56): desktop canopy p5 12-16, s56b 22-28
+CONTACT_AO = float(os.environ.get("PHONE_CONTACT_AO", "0.28"))
 CONTACT_SIGMA_PX = 6.0             # 0.6 m at 10 cm per pixel (1.5 m spread a haze onto the fields)
 AO_GAMMA = float(os.environ.get("PHONE_AO_GAMMA", "1.0"))
 WET_BAND_CM = 45.0                 # ground this far above the water reads wet
@@ -54,8 +54,17 @@ WET_DARK = 0.62                    # base colour multiplier at the waterline
 # soft but clearly there (owner: overcast is not low contrast), with the sky occlusion.
 SUN_PITCH = float(os.environ.get("PHONE_SUN_PITCH", "-42"))
 SUN_YAW = float(os.environ.get("PHONE_SUN_YAW", "15"))
-SUN_SHADE = float(os.environ.get("PHONE_SUN_SHADE", "0.7"))
-WATER_SUN_SHADE = 0.5               # river surface multiplier in full shade (no own texture to keep)
+SUN_SHADE = float(os.environ.get("PHONE_SUN_SHADE", "0.55"))   # 0.75 read flat (owner s56)
+# Owner (s54): "extra cast shadows on mobile although there is no sun, it is raining", and the shade
+# under the trees read as black hard spots. The directional sun shadow is no longer baked (PHONE_SUN_CAST=1
+# brings it back): the sun's share is taken away only straight under what covers the ground (crowns,
+# decks, roofs), blurred over CANOPY_SIGMA_PX at 20 cm, so the shade sits under the trees, soft, with
+# no direction.
+SUN_CAST = os.environ.get("PHONE_SUN_CAST", "0") == "1"
+CANOPY_SIGMA_PX = 8.0              # 1.6 m at 20 cm per pixel
+CANOPY_MIN_CM = 250.0
+AO_BLUR_PX = 10.0                  # 1 m at ~10 cm (was 3: the crown outlines stayed sharp)
+WATER_SUN_SHADE = 0.6               # river surface multiplier in full shade (no own texture to keep)
 SUN_SPREAD_DEG = 3.0               # overcast: a soft penumbra (5 rays)
 
 
@@ -131,9 +140,15 @@ def sun_shadow(h_ground, h_occ, px_cm):
 # the water times cot(pitch); a water pixel takes the tallest such occluder behind it. At the true
 # cot(45 deg) = 1 the low banks gave a hairline (s41 bake: 0.6 % of the water); the desktop's
 # rippled mirror smears it, so the reach is stretched.
-REFL_STRETCH = 2.5
-REFL_MAX_CM = 900.0
-BANK_BAND = 0.75                   # B at the waterline (0.4 x 0.45 did not show, critic s47)
+# Owner (s54): "a light rim along the bank edge" and no reflections. The phone material now
+# samples B at the ripple-distorted position as the mirror of the banks (river_water.py
+# PhoneRiverSky), so B carries object shapes, not a band: the 2 m band along every bank is gone
+# (it faded out right at the waterline, under the blur, and the bright shallows showed through),
+# the reach follows the true cot(45 deg) more closely and the blur keeps the silhouettes.
+REFL_STRETCH = 1.25
+REFL_MAX_CM = 1400.0
+BANK_BAND = 0.0
+REFL_BLUR_PX = 0.7
 
 
 def bank_reflection(hl2, ho2, wz_full, n):
@@ -157,7 +172,10 @@ def bank_reflection(hl2, ho2, wz_full, n):
     # stretched occluder term alone did not show at z6 (critic s45: L70 against 72 off the bank).
     dist = cv2.distanceTransform(water.astype(np.uint8), cv2.DIST_L2, 5) * px
     out = np.maximum(out, BANK_BAND * np.clip(1.0 - dist / 250.0, 0.0, 1.0) ** 0.7)
-    out = cv2.GaussianBlur(out * water, (0, 0), 1.5)
+    out = cv2.GaussianBlur(out * water, (0, 0), REFL_BLUR_PX)
+    # Spread the mirror a few texels onto the land, so the rendered water's own outline, not the
+    # mask's fade, ends it (a fade at the waterline let the light shallows through).
+    out = np.maximum(out, cv2.dilate(out, np.ones((5, 5), np.uint8)) * (1.0 - water))
     print("bank reflection: water share %.3f, mean on water %.3f" % (water.mean(), out[water].mean()), flush=True)
     return np.clip(out, 0.0, 1.0)
 
@@ -248,7 +266,7 @@ def main():
     ao = np.clip(1.0 - AO_STRENGTH * (1.0 - ao), 0.0, 1.0)
     # Soft edges: the height field cuts the crowns off sharp at their outline, and the overcast
     # sky's shade under a tree fades over a metre or more (critic, s10: forest floor read as holes).
-    ao = cv2.GaussianBlur(ao.astype(np.float32), (0, 0), 3.0)
+    ao = cv2.GaussianBlur(ao.astype(np.float32), (0, 0), AO_BLUR_PX)
     # Contact darkening around every standing thing (house, fence, crown, bridge, wreck): the
     # horizon search above darkens mostly the footprint itself, which a roof or crown hides, and
     # left the yards round the houses bare (critic, s7/s10). A blurred footprint, ~1.5 m reach.
@@ -273,8 +291,14 @@ def main():
     # Sun shadow at 2048 (20 cm): the occluders max-pooled so a 5 cm fence or a pole survives.
     hl2 = cv2.resize(h_land, (2048, 2048), interpolation=cv2.INTER_AREA)
     ho2 = h_all.reshape(2048, n // 2048, 2048, n // 2048).max(axis=(1, 3))
-    lit = sun_shadow(hl2, ho2, SIZE / 2048)
-    lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 2.5)
+    if SUN_CAST:
+        lit = sun_shadow(hl2, ho2, SIZE / 2048)
+        lit = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 2.5)
+    else:
+        # Tall cover only (crowns, decks, roofs): at 60 cm the reed and bush rows along the banks
+        # drew a dark brown band on the shore (s56b: bank edge 10 L under the desktop's).
+        cov = ((ho2 - hl2) > CANOPY_MIN_CM).astype(np.float32)
+        lit = 1.0 - np.clip(cv2.GaussianBlur(cov, (0, 0), CANOPY_SIGMA_PX) * 1.3, 0.0, 1.0)
     Image.fromarray((lit * 255 + 0.5).astype(np.uint8)).save(os.path.join(D, "sun_preview.png"))
     print("sun lit mean %.3f, shaded share %.3f" % (lit.mean(), (lit < 0.5).mean()), flush=True)
     # River depth map: R depth, G the shade the water itself takes (the river is its own surface

@@ -193,6 +193,11 @@ def phone_swaps(sub):
             continue
         p = a.get_actor_location()
         if bx0 <= p.x <= bx1 and by0 <= p.y <= by1:
+            for c in a.get_components_by_class(unreal.StaticMeshComponent):
+                for i, m in enumerate(c.get_materials()):
+                    if m is not None:
+                        c.set_material(i, pa.bridge_material(m))
+            log("bridge %s: albedo x%.2f" % (a.get_actor_label(), pa.BRIDGE_ALBEDO))
             continue
         for c in a.get_components_by_class(unreal.StaticMeshComponent):
             for i, m in enumerate(c.get_materials()):

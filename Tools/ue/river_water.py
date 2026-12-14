@@ -23,20 +23,29 @@ import river_common as rc
 NAME = "M_RiverWaterBody"
 
 FLOW_HLSL = r"""
-// WP world XY cm, T s, V river velocity (cm/s, WaterInfo), K share of it the swell moves at.
+// WP world XY cm, T s, V river velocity (cm/s, WaterInfo), K share of it the swell moves at,
+// Wd a wind drift (cm/s) where the river barely moves, PA / PB the two maps' periods (cm).
 const float P = 6.0;
 float ph0 = frac(T / P);
 float ph1 = frac(T / P + 0.5);
 float w1 = abs(2.0 * ph0 - 1.0);          // layer 0 resets at ph0 = 0 where its weight is 0
-float2 v = V * K;
+float2 v = V * K + Wd;
 float2 o0 = v * ph0 * P, o1 = v * ph1 * P + float2(173.0, 91.0);
-float2 a0 = Texture2DSample(NA, NASampler, (WP - o0) / 700.0).xy * 2.0 - 1.0;
-float2 a1 = Texture2DSample(NA, NASampler, (WP - o1) / 700.0).xy * 2.0 - 1.0;
-float2 b0 = Texture2DSample(NB, NBSampler, (WP - o0 * 1.15) / 470.0 + 0.37).xy * 2.0 - 1.0;
-float2 b1 = Texture2DSample(NB, NBSampler, (WP - o1 * 1.15) / 470.0 + 0.37).xy * 2.0 - 1.0;
+float2 a0 = Texture2DSample(NA, NASampler, (WP - o0) / PA).xy * 2.0 - 1.0;
+float2 a1 = Texture2DSample(NA, NASampler, (WP - o1) / PA).xy * 2.0 - 1.0;
+float2 b0 = Texture2DSample(NB, NBSampler, (WP - o0 * 1.15) / PB + 0.37).xy * 2.0 - 1.0;
+float2 b1 = Texture2DSample(NB, NBSampler, (WP - o1 * 1.15) / PB + 0.37).xy * 2.0 - 1.0;
 float2 n = lerp(a0 + b0, a1 + b1, w1) * S;
 return float3(n, 1.0);
 """
+
+
+def fls(g, desktop, mobile, x=-900):
+    """FeatureLevelSwitch: the desktop value by default, the phone's on ES3_1."""
+    sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, x)
+    g.link(desktop, sw, "Default")
+    g.link(mobile, sw, "ES3_1")
+    return sw
 
 
 def wp_xy(g):
@@ -84,12 +93,22 @@ def build(Graph, materials_mod, log):
     # phase that wraps every FlowPeriod s, the copies crossfaded so the wrap is never seen.
     # A fixed scroll left the river looking frozen at real speed (mean frame diff 0.07 vs the
     # meadow's 0.74); the velocity follows every bend, so the water visibly runs downstream.
+    wind = g.node(unreal.MaterialExpressionAppendVector, -1100)
+    g.link(g.scalar("PhoneWindX", 22.0, "Phone"), wind, "A")
+    g.link(g.scalar("PhoneWindY", -14.0, "Phone"), wind, "B")
     flow = materials_mod.custom(g, "FlowSwell", FLOW_HLSL, "CMOT_FLOAT3", [
         ("WP", wp_xy(g)), ("T", g.node(unreal.MaterialExpressionTime, -1800)),
         ("V", (wbd, "Velocity")),
         ("NA", materials_mod.tex_object(g, "SwellA", "/Game/FX/Textures/T_water_normal_a")),
         ("NB", materials_mod.tex_object(g, "SwellB", "/Game/FX/Textures/T_water_normal_b")),
-        ("K", g.scalar("FlowScale", 0.35, "Water")), ("S", g.scalar("SwellStrength", 0.11, "Water"))], x=-600)
+        # Phone (river plan, s56): broader and stronger swell, a wind drift so it moves where the
+        # river is slow, the same four samples. Speed 0.40 and wind (11, -7) left the z12 water
+        # near still on the Pixel (rain-filtered frame diff 0.43 per 0.1 s): 0.6 and (22, -14).
+        ("K", fls(g, g.scalar("FlowScale", 0.35, "Water"), g.scalar("PhoneFlowScale", 0.6, "Phone"))),
+        ("S", fls(g, g.scalar("SwellStrength", 0.11, "Water"), g.scalar("PhoneSwellStrength", 0.16, "Phone"))),
+        ("PA", fls(g, g.node(unreal.MaterialExpressionConstant, -1100, r=700.0), g.scalar("PhoneSwellPeriodA", 800.0, "Phone"))),
+        ("PB", fls(g, g.node(unreal.MaterialExpressionConstant, -1100, r=470.0), g.scalar("PhoneSwellPeriodB", 380.0, "Phone"))),
+        ("Wd", fls(g, g.node(unreal.MaterialExpressionConstant2Vector, -1100, r=0.0, g=0.0), wind))], x=-600)
     comb = g.node(unreal.MaterialExpressionCustom, -200, description="SwellPlusRings",
                   output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3,
                   code="return normalize(float3(F.xy + R.xy, 1.0));")
@@ -100,8 +119,13 @@ def build(Graph, materials_mod, log):
         ins.append(ci)
     comb.set_editor_property("inputs", ins)
     g.link(flow, comb, "F")
-    g.link(materials_mod.ripple_normal(g, broad=0.0, rings=0.6), comb, "R")
+    rings = materials_mod.ripple_normal(g, broad=0.0, rings=0.6)
+    g.link(rings, comb, "R")
     g.out(comb, "MP_NORMAL")
+    # Phone: the rain rings at 0.4 of the desktop's 0.6 (they speckle the mirror at the phone's
+    # resolution), over the broader phone swell.
+    comb_ph = materials_mod.custom(g, "PhoneSwellPlusRings", "return normalize(float3(F.xy + R.xy * Kr, 1.0));", "CMOT_FLOAT3", [
+        ("F", flow), ("R", rings), ("Kr", g.scalar("PhoneRingShare", 0.4 / 0.6, "Phone"))], x=-300)
 
     # ---- surface
     # Godot's water is a grey-green (z6: 78,80,73), never blue: the diffuse part carries an olive
@@ -128,7 +152,15 @@ def build(Graph, materials_mod, log):
     # 1.7); absorption x4 changed nothing. Without Lumen's reflections over it the tint reads
     # stronger than on the desktop, so the phone keeps 0.3 of it: the water still runs.
     base0 = g.lerp(body0, g.vector("ShoreLineColor", (0.12, 0.11, 0.09), "Shore"), g.mul(line, g.scalar("ShoreLine", 0.15, "Shore")))
-    base_ph = g.lerp(base0, base, g.scalar("PhoneFlowToneShare", 0.3, "Phone"))
+    # Owner (s54): "a light rim along the bank edge". The material painted it: the shallows over
+    # the last 110 cm turned to a muddy colour brighter than the body, the wet shore line brighter
+    # still, and the baked bank darkening faded out right at the waterline (river plan, s56). The
+    # phone body: shallows over the last 45 cm only, a shallow colour no lighter than the body, no
+    # shore line, half the FlowTone of s54 (the swell now shows in the mirror instead).
+    shallow_ph = g.sub(1.0, g.sat(g.div(g.sub(sd, pd), g.scalar("PhoneShoreDepthCm", 45.0, "Phone"))))
+    body_ph = g.lerp(g.vector("SurfaceColor", (0.052, 0.055, 0.045), "Water"),
+                     g.vector("PhoneShallowColor", (0.052, 0.049, 0.036), "Phone"), shallow_ph)
+    base_ph = g.mul(body_ph, g.lerp(1.0, tone, g.scalar("PhoneFlowToneShare", 0.15, "Phone")))
     rough = g.lerp(g.lerp(g.scalar("Roughness", 0.09, "Water"), 0.3, fade), g.scalar("ShoreRoughness", 0.35, "Shore"), line)
     spec = g.lerp(g.scalar("Specular", 0.2, "Water"), g.scalar("ShoreSpecular", 0.04, "Shore"), fade)
 
@@ -151,16 +183,13 @@ def build(Graph, materials_mod, log):
         "float fog = saturate((" + materials_mod.EDGE_FOG_HLSL + ") * 1.3) * FogMax;\n"
         "float2 uv = float2((WP.y + 10000.0) / 40000.0, (30000.0 - WP.x) / 40000.0);\n"
         "float3 t = Texture2DSample(Dt, DtSampler, saturate(uv)).rgb;\n"
-        "return float3(fog, lerp(1.0, t.g, K) * lerp(1.0, Rf, t.b), t.b);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
+        "return float3(fog, lerp(1.0, t.g, K), t.b);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
         ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -1800)),
         ("Dt", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
         ("FogMax", g.scalar("PhoneFogMax", 0.97, "Phone")),
-        # Halved with the bank mirror below (critic s54: broad tonal mottling in the near water
-        # 2.4x the desktop's): 0.5 -> 0.25, and the mirror's darkening 0.65 -> 0.33.
-        ("K", g.scalar("PhoneWaterShade", 0.25, "Phone")),
-        # Baked bank mirror (T_PhoneRiverDepth B, phone_ground_ao.bank_reflection): no SSR on mobile.
-        ("Rf", g.scalar("PhoneBankReflection", 0.67, "Phone"))], x=-600)
+        # Critic s54: broad tonal mottling in the near water 2.4x the desktop's: 0.5 -> 0.2.
+        ("K", g.scalar("PhoneWaterShade", 0.2, "Phone"))], x=-600)
     fog = g.mask(phone, r=True)
     keep = g.sub(1.0, fog)
     shade = g.mask(phone, g=True)
@@ -183,22 +212,13 @@ def build(Graph, materials_mod, log):
     # PHONE_WATER_PROBE=1 paints that fogged base magenta, to see which pixels it covers.
     fog_alb = g.mul(g.const3((0.105, 0.135, 0.150) if os.environ.get("PHONE_WATER_PROBE") != "1" else (1.0, 0.0, 1.0)),
                     g.scalar("PhoneFogAlbedo", 2.05 / 2.3, "Phone"))
-    # The near water read 17 L under the desktop at z6 (critic s45: 72 against 89): the desktop's
-    # sky reflection, which mobile SLW lacks, comes back as a sky-grey share of the albedo, under
-    # the same baked shade and bank mirror as the body.
-    # Warmed toward olive (critic s47: +4 R, -4 B; the body read a milky blue-grey sheet).
-    sheen = g.mul(g.const3((0.118, 0.135, 0.132)), g.scalar("PhoneSkySheen", 0.2, "Phone"))
     diag = None
     if os.environ.get("PHONE_DIAG") == "1":
-        # Diagnostic only: 3 m bands across the view, cycling 0 as built, 1 without the sky
-        # sheen, 2 without specular, 3 with a flat normal.
+        # Diagnostic only: 3 m bands across the view, cycling 0 as built, 1 as built, 2 without
+        # specular, 3 with a flat normal.
         diag = materials_mod.custom(g, "DiagBand", "float b = floor(frac((WP.x + WP.y) / 1200.0) * 4.0);\n"
-                                    "return float3(b == 1.0 ? 0.0 : 1.0, b == 2.0 ? 0.0 : 1.0, b == 3.0 ? 1.0 : 0.0);",
+                                    "return float3(1.0, b == 2.0 ? 0.0 : 1.0, b == 3.0 ? 1.0 : 0.0);",
                                     "CMOT_FLOAT3", [("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800))], x=-600)
-        sheen = g.mul(sheen, g.mask(diag, r=True))
-    # The bank mirror only darkened the water (critic s48: add the bank's colour): an olive-brown
-    # share, as the blurred reflection of the withered bank would give.
-    bank = g.mul(g.vector("PhoneBankTint", (0.015, 0.0135, 0.008), "Phone"), g.mask(phone, b=True))
     # Grazing view (the upstream reaches of the village and west views): roughness 0.28 lit them
     # up with the sky, L116 against the desktop's 82, in pale hammered dimples (critic s48). 0 where
     # the view is steeper than ~38 deg above the water (the near river), 1 below ~27 deg.
@@ -219,65 +239,77 @@ def build(Graph, materials_mod, log):
         ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
         ("S", g.const3(sun)),
         ("C0", g.scalar("PhoneGlintStart", 0.87, "Phone"))], x=-600)
-    flat = g.add(fog, g.mul(g.mul(g.add(graze, glint), keep), g.scalar("PhoneGrazeFlatten", 0.5, "Phone")))
+    # The flatten serves the specular only (the sun glint); 0.5 also flattened the waves away
+    # (river plan, s56): 0.2.
+    flat = g.add(fog, g.mul(g.mul(g.add(graze, glint), keep), g.scalar("PhoneGrazeFlatten", 0.2, "Phone")))
     if diag is not None:
         flat = g.sat(g.add(flat, g.mask(diag, b=True)))
-    switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), flat), "MP_NORMAL")
-    # Sky reflection at grazing view (critic s51: the z6 village pond 87 against the desktop's 107,
-    # the z12 upstream reach 82 against 102, matte with no silver sheen; the steep near river
-    # within 2-5). The glint cut above takes the sky out of the specular along with the sun, and
-    # mobile SLW has neither emissive nor SSR, so the sky comes back here, on the base colour, with
-    # a Schlick fresnel on the rippled (flattened) normal: nothing where the view is steeper than
-    # ~45 deg above the water, rising toward the horizon. Full inside the glint cone, 0.3 outside it,
-    # where the specular still mirrors the sky. The baked bank mirror (t.b) keeps it dark under
-    # the banks, and the baked shade and the edge fog take it like the body. At 1.4 (s52b) the
-    # pond read 119 against 107 and the upstream reach 116 against 102: 0.8 from the linear excess.
-    # Critic s52: at z6 the far water read +6..+14 over the desktop (bands 0-240: 107 against
-    # 93-102) while z12 matched, so the term eases with the camera height: x0.55 at the zoom-6
-    # camera (z 36 m), full from the zoom-12 one (86 m) up.
+    switch(comb, g.lerp(comb_ph, g.const3((0.0, 0.0, 1.0)), flat), "MP_NORMAL")
+    # The river's mirror (owner s54: "no waves, no reflections"; river plan, s56). Mobile SLW has
+    # no SSR and the sky light is a uniform grey cubemap, so a rippled normal reflected the same
+    # grey everywhere, and the old thresholded fifth-power fresnel was 0 at a 45 deg view. Here, on
+    # the base colour: the unflattened swell and rings give the reflected direction R; R picks a
+    # sky gradient (darker zenith, silver horizon), so every ripple that tilts toward the horizon
+    # catches the silver; a broad fresnel mixes it over the body; the baked bank mirror
+    # (T_PhoneRiverDepth B), sampled where the ripples displace it, puts the dark banks, crowns and
+    # bridges into it. Replaces the constant sky sheen, the gated fresnel and the bank tint of s55.
+    # Calibrated against the s54 albedo: the steep near river (nv ~0.7) keeps ~0.077, the grazing
+    # reaches rise to ~0.10.
+    # s56 on the Pixel at 1.3 flat: the near water at z6 hammered (mid band-pass 1.7 against the
+    # desktop's 0.75) and the upstream reach still short of it (6.9 against 8.9). Calm looking down,
+    # rippled toward the horizon.
+    rip = materials_mod.custom(g, "PhoneMirrorRipple",
+                               "float k = lerp(Kn, Kf, saturate((0.85 - V.z) / 0.4));\n"
+                               "return float3(N.xy * k, N.z);", "CMOT_FLOAT3", [
+        ("N", comb_ph), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
+        ("Kn", g.scalar("PhoneMirrorRippleNear", 0.6, "Phone")),
+        ("Kf", g.scalar("PhoneMirrorRippleFar", 2.0, "Phone"))], x=-600)
     nw = g.node(unreal.MaterialExpressionTransform, -400,
                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
-    # Critic s54: the upstream reach at z6 read as a smooth matte sheet (mid band-pass 6 against
-    # the desktop's 10-18) where the desktop shows broad wind ripples in the sky sheen. The
-    # grazing flatten above is for the specular glint; the fresnel sky term takes the unflattened
-    # swell and rings, slopes x1.8, so the sheen breaks up with the ripples. At steep views the
-    # fresnel is 0 (B), so the near water keeps its look.
-    rip = materials_mod.custom(g, "PhoneFresnelRipple", "return float3(N.xy * K, N.z);", "CMOT_FLOAT3", [
-        ("N", comb), ("K", g.scalar("PhoneFresnelRipple", 1.8, "Phone"))], x=-600)
     g.link(g.lerp(rip, g.const3((0.0, 0.0, 1.0)), fog), nw, "")
-    fres = materials_mod.custom(g, "PhoneSkyFresnel",
-                                "float nv = saturate(dot(normalize(N), V));\n"
-                                "float h = lerp(Lo, 1.0, saturate((C.z - Z0) / (Z1 - Z0)));\n"
-                                "return max(pow(1.0 - nv, 5.0) - B, 0.0) * lerp(Wo, 1.0, G) * (1.0 - Tb) * h;", "CMOT_FLOAT1", [
+    mirror = materials_mod.custom(g, "PhoneRiverSky", (
+        "float3 n = normalize(N);\n"
+        "float nv = saturate(dot(n, V));\n"
+        "float f = 1.0 - nv;\n"
+        "float w = saturate(F0 + F1 * f * f);\n"
+        "float3 R = reflect(-V, n);\n"
+        "float hz = 1.0 - smoothstep(0.10, 0.85, saturate(R.z));\n"
+        "float3 sky = lerp(Zen, Sil, hz) * Gain;\n"
+        "float2 uv = float2((WP.y + n.y * D + 10000.0) / 40000.0, (30000.0 - WP.x - n.x * D) / 40000.0);\n"
+        "float m = Texture2DSample(Dt, DtSampler, saturate(uv)).b;\n"
+        "w = max(w, Mw * m);\n"
+        "return lerp(Body, lerp(sky, Bk, m), w);"), "CMOT_FLOAT3", [
         ("N", nw), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
-        ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -800)),
-        ("Lo", g.scalar("PhoneFresnelLowCam", 0.55, "Phone")),
-        ("Z0", g.scalar("PhoneFresnelLowCamZ", 3600.0, "Phone")),
-        ("Z1", g.scalar("PhoneFresnelHighCamZ", 8640.0, "Phone")),
-        ("B", g.scalar("PhoneFresnelBase", 0.3 ** 5, "Phone")), ("G", glint),
-        ("Wo", g.scalar("PhoneFresnelOutsideGlint", 0.3, "Phone")), ("Tb", g.mask(phone, b=True))], x=-600)
-    refl = g.mul(g.mul(g.const3((0.118 / 0.135, 1.0, 0.132 / 0.135)), g.scalar("PhoneSkyReflection", 0.8, "Phone")), fres)
+        ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
+        ("Dt", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
+        ("Body", base_ph),
+        ("Zen", g.vector("PhoneSkyZenith", (0.078, 0.084, 0.076), "Phone")),
+        ("Sil", g.vector("PhoneSkyHorizon", (0.124, 0.130, 0.118), "Phone")),   # the desktop water's hue (s56b read blue-grey)
+        ("Gain", g.scalar("PhoneSkyGain", 1.5, "Phone")),
+        ("F0", g.scalar("PhoneMirrorBase", 0.30, "Phone")),
+        ("F1", g.scalar("PhoneMirrorFresnel", 0.20, "Phone")),
+        ("D", g.scalar("PhoneMirrorDistortCm", 300.0, "Phone")),
+        ("Bk", g.vector("PhoneMirrorBank", (0.030, 0.032, 0.024), "Phone")),
+        ("Mw", g.scalar("PhoneMirrorBankWeight", 0.34, "Phone"))], x=-300)
     # Critic s53: the near river at z12-z20 read +6..+10 over the desktop and neutral-cool (91, 95,
     # 90 against 83, 85, 79), while z6 matched. Outside the glint cone the specular still mirrors
     # the cool sky at full strength (s51 A/B: steep water outside the cone +8..+11), so from the
-    # zoom-12 camera up it is cut (hcam: 0 at the zoom-6 camera, 1 from zoom 12; at 0.35 the
-    # bottom bands still read +2..+5, s54p), and the body takes a slight warm cast (+3 R, -3 B
-    # at L~90).
+    # zoom-12 camera up it is cut (hcam: 0 at the zoom-6 camera, 1 from zoom 12), and the body
+    # takes a slight warm cast.
     hcam = materials_mod.custom(g, "PhoneHighCam", "return saturate((C.z - Z0) / (Z1 - Z0));", "CMOT_FLOAT1", [
         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -800)),
         ("Z0", g.scalar("PhoneHighCamZ0", 3600.0, "Phone")), ("Z1", g.scalar("PhoneHighCamZ1", 8640.0, "Phone"))], x=-600)
     warm = g.vector("PhoneWarmTint", (1.04, 1.0, 0.98), "Phone")   # -0.04 B overshot to olive (critic s54)
-    switch(base, g.lerp(g.mul(g.add(g.mul(g.add(g.add(base_ph, sheen), refl), shade), bank), warm),
-                        fog_alb, fog), "MP_BASE_COLOR")
+    switch(base, g.lerp(g.mul(g.mul(mirror, shade), warm), fog_alb, fog), "MP_BASE_COLOR")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
     # 0.4 killed the sun glitter of s20 but also every glint of the sky in the ripples (critic
     # s47: a flat milky sheet); the overcast sun is weak now, so a little lower, up to 0.42 grazing.
-    g.link(g.lerp(g.scalar("PhoneMinRoughness", 0.28, "Phone"), g.scalar("PhoneGrazeRoughness", 0.42, "Phone"), graze), rmax, "B")
+    g.link(g.lerp(g.scalar("PhoneMinRoughness", 0.25, "Phone"), g.scalar("PhoneGrazeRoughness", 0.30, "Phone"), graze), rmax, "B")
     switch(rough, rmax, "MP_ROUGHNESS")
     switch(spec, g.mul(g.mul(g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep),
-                             g.lerp(1.0, g.scalar("PhoneHighCamSpecular", 0.2, "Phone"), g.mul(hcam, g.sub(1.0, glint)))),
+                             g.lerp(1.0, g.scalar("PhoneHighCamSpecular", 0.35, "Phone"), g.mul(hcam, g.sub(1.0, glint)))),
                        g.mul(g.mul(g.lerp(1.0, g.scalar("PhoneGrazeSpecular", 0.55, "Phone"), graze),
                                    g.lerp(1.0, g.scalar("PhoneGlintSpecular", 0.05, "Phone"), glint)),
                              g.mask(diag, g=True) if diag is not None else 1.0)), "MP_SPECULAR")
