@@ -305,11 +305,16 @@ func test_late_birches_and_shrubs_are_bare_and_logs_shade_nothing() -> void:
 	var f: ForestLayer = _cached("river").forest()
 	var leafy: PackedVector3Array = f.intact_crowns()
 	var bare: PackedVector3Array = f.intact_crowns(true)
-	assert_gt(bare.size(), 300)
+	# Голих крон на Ріці 380 (берези, дуби й кущі без листя): ±10 ловить і зниклі голі дуби, і зайвий підріст.
+	assert_almost_eq(bare.size(), 380, 10)
 	for c: Vector3 in bare:
 		assert_false(c in leafy)
 	assert_true(f._is_bare("Birch_A"), "гола береза")
 	assert_false(f._is_bare("Birch_R"), "береза з листям не гола: під нею тінь намету")
+	assert_true(f._is_bare("Oak_A"), "голий дуб пізньої бібліотеки (oak_a_bare)")
+	assert_true(f._is_bare("Oak_B"), "голий дуб пізньої бібліотеки (oak_b_bare)")
+	assert_false(f._is_bare("Oak_R"), "дуб з листям")
+	assert_false(f._is_bare("Spruce_A"), "хвоя не гола")
 	for e: Dictionary in f.board_plan:
 		if String(e["node"]).begins_with("Log"):
 			var at := Vector3(e["pos"].x, e["pos"].y, float(e["r"]))
