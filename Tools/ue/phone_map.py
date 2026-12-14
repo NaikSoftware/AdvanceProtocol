@@ -178,6 +178,14 @@ def phone_swaps(sub):
             if a.get_actor_label() in hide:
                 log("probe: removed %s" % a.get_actor_label())
                 sub.destroy_actor(a)
+    shrub_mi = None
+    for a in sub.get_all_level_actors():
+        if any(k in a.get_actor_label() for k in pa.YARD_SHRUB_KEYS):
+            for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+                if shrub_mi is None:
+                    shrub_mi = pa.yard_shrub_material(c.get_material(0))
+                c.set_material(0, shrub_mi)
+                log("yard shrub material on %s" % a.get_actor_label())
     phone_no_nanite(sub)
     phone_lighting(sub)
 

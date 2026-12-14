@@ -169,9 +169,10 @@ def build(Graph, materials_mod, log):
     # probe (s43) showed the water's base colour does drive the far river, lit darker than the
     # ground's albedo and under only part of the height fog: s42 at 1.3/2.3 read 0.7 of the fog in
     # display terms and 2.6/2.3 (s44) 1.1-1.2 of it, so 1.95/2.3 between them (s45: within 2 L).
+    # s51 still drew the far west reach 3-4 L under the fog round it (critic s51, D4): 2.05/2.3.
     # PHONE_WATER_PROBE=1 paints that fogged base magenta, to see which pixels it covers.
     fog_alb = g.mul(g.const3((0.105, 0.135, 0.150) if os.environ.get("PHONE_WATER_PROBE") != "1" else (1.0, 0.0, 1.0)),
-                    g.scalar("PhoneFogAlbedo", 1.95 / 2.3, "Phone"))
+                    g.scalar("PhoneFogAlbedo", 2.05 / 2.3, "Phone"))
     # The near water read 17 L under the desktop at z6 (critic s45: 72 against 89): the desktop's
     # sky reflection, which mobile SLW lacks, comes back as a sky-grey share of the albedo, under
     # the same baked shade and bank mirror as the body.
@@ -188,7 +189,6 @@ def build(Graph, materials_mod, log):
     # The bank mirror only darkened the water (critic s48: add the bank's colour): an olive-brown
     # share, as the blurred reflection of the withered bank would give.
     bank = g.mul(g.vector("PhoneBankTint", (0.030, 0.027, 0.016), "Phone"), g.mask(phone, b=True))
-    switch(base, g.lerp(g.add(g.mul(g.add(base, sheen), shade), bank), fog_alb, fog), "MP_BASE_COLOR")
     # Grazing view (the upstream reaches of the village and west views): roughness 0.28 lit them
     # up with the sky, L116 against the desktop's 82, in pale hammered dimples (critic s48). 0 where
     # the view is steeper than ~38 deg above the water (the near river), 1 below ~27 deg.
@@ -213,6 +213,27 @@ def build(Graph, materials_mod, log):
     if diag is not None:
         flat = g.sat(g.add(flat, g.mask(diag, b=True)))
     switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), flat), "MP_NORMAL")
+    # Sky reflection at grazing view (critic s51: the z6 village pond 87 against the desktop's 107,
+    # the z12 upstream reach 82 against 102, matte with no silver sheen; the steep near river
+    # within 2-5). The glint cut above takes the sky out of the specular along with the sun, and
+    # mobile SLW has neither emissive nor SSR, so the sky comes back here, on the base colour, with
+    # a Schlick fresnel on the rippled (flattened) normal: nothing where the view is steeper than
+    # ~45 deg above the water, rising toward the horizon. Full inside the glint cone, 0.3 outside it,
+    # where the specular still mirrors the sky. The baked bank mirror (t.b) keeps it dark under
+    # the banks, and the baked shade and the edge fog take it like the body. At 1.4 (s52b) the
+    # pond read 119 against 107 and the upstream reach 116 against 102: 0.8 from the linear excess.
+    nw = g.node(unreal.MaterialExpressionTransform, -400,
+                transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
+                transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    g.link(g.lerp(comb, g.const3((0.0, 0.0, 1.0)), flat), nw, "")
+    fres = materials_mod.custom(g, "PhoneSkyFresnel",
+                                "float nv = saturate(dot(normalize(N), V));\n"
+                                "return max(pow(1.0 - nv, 5.0) - B, 0.0) * lerp(Wo, 1.0, G) * (1.0 - Tb);", "CMOT_FLOAT1", [
+        ("N", nw), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
+        ("B", g.scalar("PhoneFresnelBase", 0.3 ** 5, "Phone")), ("G", glint),
+        ("Wo", g.scalar("PhoneFresnelOutsideGlint", 0.3, "Phone")), ("Tb", g.mask(phone, b=True))], x=-600)
+    refl = g.mul(g.mul(g.const3((0.118 / 0.135, 1.0, 0.132 / 0.135)), g.scalar("PhoneSkyReflection", 0.8, "Phone")), fres)
+    switch(base, g.lerp(g.add(g.mul(g.add(g.add(base, sheen), refl), shade), bank), fog_alb, fog), "MP_BASE_COLOR")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
     # 0.4 killed the sun glitter of s20 but also every glint of the sky in the ripples (critic

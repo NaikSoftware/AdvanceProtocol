@@ -819,6 +819,30 @@ def build_time_debug():
     return out
 
 
+# The yard's lilacs, berry rows and elders (critic s51, D6): black cut-outs at z6, L32-35 against
+# the desktop's pale twigs (42-44 in the box, the tops ~100). The yard slot's bare albedo is held
+# at 0.55 for the bare cherries (materials.PHONE_BARE_ALBEDO), which these shrubs share; on the
+# phone map (phone_map.py) they take this instance of it instead, lit like the meadow bushes and
+# with less of the inner-crown shade in their sky term.
+PHONE_YARD_SHRUB = {"PhoneBareAlbedo": 1.0, "PhoneBareInner": 0.7, "PhoneBareTop": 1.0, "PhoneCrownInner": 0.8}
+YARD_SHRUB_KEYS = ("yard_lilac", "yard_berry", "yard_elder")
+
+
+def yard_shrub_material(parent):
+    """MI_PhoneYardShrub over the yard slot's instance; updated in place, never deleted."""
+    mi = uu.load(DIR + "/MI_PhoneYardShrub")
+    if mi is None:
+        mi, _ = uu.create_asset("MI_PhoneYardShrub", DIR, unreal.MaterialInstanceConstant,
+                                unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, parent)
+    for k, v in PHONE_YARD_SHRUB.items():
+        MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+    MEL.update_material_instance(mi)
+    uu.save(mi)
+    log("yard shrubs: %s over %s" % (mi.get_name(), parent.get_name()))
+    return mi
+
+
 def build_all():
     res = {"ground": build_ground(), "sky": build_sky(), "haze_floor": build_haze_floor(),
            "water_mat": build_water_material()}
