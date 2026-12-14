@@ -34,11 +34,15 @@ const UvResolution := preload("res://addons/godot_ai/utils/uv_resolution_policy.
 const SERVER_NAME := "godot-ai"
 
 ## Fallback ports. Live port selection goes through `http_port()` / `ws_port()`,
-## which read overrides from EditorSettings first. Users on Windows whose 8000
-## is grabbed by Hyper-V / WSL2 / Docker can pick a different port in
-## Editor Settings > Plugins > godot_ai without touching code. See #146 for
-## the Windows-reservation diagnostics this is the escape hatch for.
-const DEFAULT_HTTP_PORT := 8000
+## which read overrides from EditorSettings first. Users whose port is taken
+## (another server, or a Windows Hyper-V / WSL2 / Docker reservation, #146)
+## can pick a different one in the Settings tab without touching code.
+## 8642 is unassigned in the IANA registry and no common tool defaults to it;
+## probing upward from it never reaches the WebSocket port. It replaced 8000,
+## which Python's http.server, Django, uvicorn and others also use. Godot
+## saves every registered setting, so an existing install keeps the port in
+## its EditorSettings and its clients keep working; only new installs get 8642.
+const DEFAULT_HTTP_PORT := 8642
 const DEFAULT_WS_PORT := 9500
 const STARTUP_TRACE_ENV := "GODOT_AI_STARTUP_TRACE"
 const MIN_PORT := 1024
@@ -211,7 +215,7 @@ static func ensure_settings_registered() -> void:
 	_register_port_setting(es, McpSettings.SETTING_HTTP_PORT, DEFAULT_HTTP_PORT)
 	_register_port_setting(es, SETTING_WS_PORT, DEFAULT_WS_PORT)
 	_register_bool_setting(es, SETTING_STARTUP_TRACE, false)
-	_register_bool_setting(es, SETTING_AUTO_REPAIR, false)
+	_register_bool_setting(es, SETTING_AUTO_REPAIR, true)
 	_register_bool_setting(es, SETTING_KEEP_SERVER_ON_EXIT, false)
 	_register_string_setting(es, McpSettings.SETTING_EXCLUDED_DOMAINS, "")
 	_register_bool_setting(es, McpSettings.SETTING_TELEMETRY_ENABLED, true)
@@ -246,6 +250,16 @@ static func _register_client_scope_setting(es: EditorSettings) -> void:
 		"hint": PROPERTY_HINT_ENUM,
 		"hint_string": ",".join(PackedStringArray(McpSettings.CLIENT_SCOPES)),
 	})
+
+
+## Whether to keep this project's clients up to date on its own. On unless
+## the user turned it off: it only touches entries they set up from this
+## project with Configure, never one another running editor is using.
+static func auto_repair_enabled() -> bool:
+	var es := EditorInterface.get_editor_settings()
+	if es == null:
+		return false
+	return bool(es.get_setting(SETTING_AUTO_REPAIR)) if es.has_setting(SETTING_AUTO_REPAIR) else true
 
 
 static func _register_bool_setting(es: EditorSettings, key: String, default_value: bool) -> void:
@@ -729,6 +743,11 @@ static func _repair_locked(client: Client, context: Dictionary, launch: Dictiona
 		return {"status": "unchanged", "message": "Client configuration is current."}
 	if not bool(launch.get("ok", false)):
 		return skipped
+	## The port probe can take a moment; a cancellation that arrives during it
+	## still stops the write.
+	var port_hold := _repair_port_hold(stored.launch, context)
+	if not port_hold.is_empty():
+		return port_hold
 	if cancelled.is_valid() and cancelled.call():
 		return {"status": "cancelled", "mutation_started": false, "message": "Automatic repair cancelled before writing."}
 	var result := (
@@ -743,6 +762,47 @@ static func _repair_locked(client: Client, context: Dictionary, launch: Dictiona
 		else:
 			verified["message"] = "Configuration repaired, but ownership refresh failed; use Configure before the next automatic repair."
 	return verified
+
+
+## Test seam: a `PortResolver.PortOccupancy` value, or a Callable taking the
+## port and returning one, that `_repair_port_hold` uses instead of reading
+## this machine's listeners.
+static var _repair_occupancy_for_tests: Variant = null
+
+
+## The sweep queues a repair only when the entry's old port is free, but the
+## repair can wait behind another action while a second editor starts on that
+## port. Rechecked under the lock right before writing: when the port is in
+## use, cannot be checked, or is not on this machine, the entry stays as it is
+## and the repair is `deferred`, which keeps its attempt for a later sweep.
+## `stored_launch` is what the entry holds: the caller verified it against the
+## entry just before.
+static func _repair_port_hold(stored_launch: Dictionary, context: Dictionary) -> Dictionary:
+	var values := PackedStringArray([str(stored_launch.get("command", ""))])
+	var args: Variant = stored_launch.get("args", [])
+	if args is Array or args is PackedStringArray:
+		for arg in args:
+			values.append(str(arg))
+	var endpoint := entry_endpoint(values)
+	var local := bool(endpoint.get("known", false)) and str(endpoint.get("host", "")).is_empty()
+	var port := int(endpoint.get("port", 0))
+	if local and port == int(context.get("http_port", http_port())):
+		return {}
+	var occupancy := PortResolver.PortOccupancy.UNKNOWN
+	if local:
+		if _repair_occupancy_for_tests is int:
+			occupancy = int(_repair_occupancy_for_tests)
+		elif _repair_occupancy_for_tests is Callable:
+			occupancy = int((_repair_occupancy_for_tests as Callable).call(port))
+		else:
+			occupancy = int(PortResolver.ports_occupancy([port]).get(port, PortResolver.PortOccupancy.UNKNOWN))
+	if occupancy == PortResolver.PortOccupancy.FREE:
+		return {}
+	return {
+		"status": "deferred",
+		"mutation_started": false,
+		"message": "Automatic repair waited: the entry's current server port is in use or could not be checked.",
+	}
 
 
 static func check_status(id: String) -> Client.Status:
@@ -942,6 +1002,14 @@ static func _client_status_sweep_entry(
 	var error_msg := str(details.get("error_msg", ""))
 	if not error_msg.is_empty():
 		entry["error"] = error_msg
+	## #1321: a configured entry whose `env` redirects interpreter or package
+	## resolution or trust still reads "configured"; name the variables.
+	var env_overrides: Variant = details.get("env_overrides", PackedStringArray())
+	if env_overrides is PackedStringArray and not env_overrides.is_empty():
+		var names: Array = []
+		for env_name in env_overrides:
+			names.append(String(env_name))
+		entry["env_overrides"] = names
 	return entry
 
 
@@ -1260,6 +1328,15 @@ static func _note_unhonoured_scope(client: Client, result: Dictionary) -> Dictio
 ## branch (`resolved_cli.is_empty() and client.has_json_fallback()`) takes the
 ## fallback read anyway. All it bought was a second full `McpCliFinder.find`
 ## sweep per status check, on top of the one that immediately follows.
+## Configure removes a `{scope}` client's entry from every scope before it
+## writes. At a selected scope other than the default, the status read cannot
+## see the user-scope entry that removal deletes, and other projects may use
+## it, so the sweep holds such a stale client for its own row.
+static func cleanup_reaches_unread_scopes(client_id: String) -> bool:
+	var client := McpClientRegistry.get_by_id(client_id)
+	return client != null and _scope_diverges_from_json_fallback(client)
+
+
 static func _scope_diverges_from_json_fallback(client: Client) -> bool:
 	if not CliStrategy.uses_scope_token(client):
 		return false
@@ -1408,6 +1485,55 @@ static func manual_command(id: String) -> String:
 	if not note.is_empty():
 		cmd += "\n\n" + note
 	return cmd
+
+
+## Which server an existing entry reaches, read from its launch values in
+## the forms Godot AI writes: an attach launch's `--port N` (or `--port=N`)
+## and a URL entry's `scheme://host:port/...`. Returns `{"port", "host",
+## "known"}`; `host` is empty for this machine. Any other form is not
+## guessed at: `known` is false.
+## The `godot-ai==X` pin in an entry's launch values; "" when it has none
+## (a dev checkout runs its own venv and pins nothing).
+static func pinned_version_from_launch(launch: PackedStringArray) -> String:
+	for value in launch:
+		var at := value.find("godot-ai==")
+		if at >= 0:
+			return value.substr(at + "godot-ai==".length()).strip_edges()
+	return ""
+
+
+static func entry_endpoint(values: PackedStringArray) -> Dictionary:
+	var unknown := {"port": 0, "host": "", "known": false}
+	var port_texts: Array[String] = []
+	for index in values.size():
+		var value := values[index].strip_edges()
+		## The bridge's argparse accepts `--p`, `--po` and `--por` for
+		## `--port`. Godot AI never writes them, so any one is not guessed at.
+		if value.get_slice("=", 0) in ["--p", "--po", "--por"]:
+			return unknown
+		if value == "--port":
+			port_texts.append(values[index + 1].strip_edges() if index + 1 < values.size() else "")
+		elif value.begins_with("--port="):
+			port_texts.append(value.trim_prefix("--port="))
+	if not port_texts.is_empty():
+		## Godot AI writes one `--port`. A repeated option is not ours, and
+		## which one the bridge uses is its parser's business: not guessed.
+		if port_texts.size() > 1 or not port_texts[0].is_valid_int():
+			return unknown
+		return {"port": int(port_texts[0]), "host": "", "known": true}
+	## An attach launch's other URLs (uvx's `--index`) name a package index,
+	## not the server.
+	if values.has("attach"):
+		return unknown
+	var url := RegEx.create_from_string("^https?://(\\[[^\\]]+\\]|[^/:?#@]+):(\\d+)(?:[/?#]|$)")
+	for raw in values:
+		var found := url.search(raw.strip_edges())
+		if found == null:
+			continue
+		var host := found.get_string(1)
+		var local := host.trim_prefix("[").trim_suffix("]").to_lower() in ["127.0.0.1", "localhost", "::1"]
+		return {"port": int(found.get_string(2)), "host": "" if local else host, "known": true}
+	return unknown
 
 
 static func config_path(id: String) -> String:
@@ -2067,6 +2193,9 @@ static func invalidate_uvx_cli_cache() -> void:
 ## so this call can never block the main thread on a subprocess.
 static func invalidate_cli_cache() -> void:
 	CliFinder.invalidate()
+	## A just-updated client may have a different version now; dropping the
+	## gate cache makes the next shape decision re-probe immediately.
+	McpClientVersionGate.clear_cache()
 
 
 static var _uv_version_cache: String = ""
