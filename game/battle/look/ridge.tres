@@ -31,3 +31,4 @@ wind = 0.12
 occlusion = 1.0
 foliage_floor = 0.25
 foliage_wrap = 0.5
+foliage_cap = 0.1

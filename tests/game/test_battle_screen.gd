@@ -2349,9 +2349,12 @@ func test_forest_sun_carries_the_maps_foliage_light() -> void:
 	var look := BattleLook.new()
 	look.foliage_floor = 0.25
 	look.foliage_wrap = 0.5
+	look.foliage_cap = 0.2
 	screen.call("_apply_forest_sun", look)
 	var bv: BoardView = screen.get_node("%BoardView")
 	assert_eq(bv.foliage_floor, 0.25)
 	assert_eq(bv.foliage_wrap, 0.5)
+	assert_eq(bv.foliage_cap, 0.2)
+	assert_almost_eq(BattleLook.new().foliage_cap, 0.45, 1e-6, "типове — похмура River")
 	assert_eq(BattleLook.new().foliage_floor, 0.12, "типове — похмура River")
 	assert_eq(BattleLook.new().foliage_wrap, 0.3, "типове — похмура River")

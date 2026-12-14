@@ -66,7 +66,8 @@ const BROADLEAF: PackedStringArray = ["Birch", "Oak"]
 ## Освітлений верх листяної крони (forest_crown.gdshader: cap_gain, cap_lo, cap_hi): верхні пучки світліші, і крона читається
 ## куполом. Нормалі карток бібліотеки — лише ±Y, тож купол береться з відносної висоти пучка (`with_cap_height`), а не з
 ## нормалі. Вікно — у частках власної висоти форми. Сила 0,45: верхні пучки крони на екрані світлішають на ~15 %, бо
-## на верхівці лежить лише частка видимих пучків, а нижчі прикриті сусідніми кронами.
+## на верхівці лежить лише частка видимих пучків, а нижчі прикриті сусідніми кронами. Сила тут — типова (похмура River);
+## карта ставить свою (`foliage_cap`).
 const BROADLEAF_CAP := Vector3(0.45, 0.4, 1.0)
 ## Нижче цієї висоти (тайли) і глибше `UNDER_DEPTH` у лісі — підлісок під наметом.
 const UNDER_TOP: float = 0.45
@@ -135,6 +136,8 @@ var shadow_strength: float = 0.15
 ## Типові — похмурої River, як і в шейдері.
 var foliage_floor: float = 0.12
 var foliage_wrap: float = 0.3
+## Сила освітленого верху листяної крони (BattleLook.foliage_cap).
+var foliage_cap: float = BROADLEAF_CAP.x
 ## Проліти ЛЕП (PropLayer.span_lines(), тайли дошки): уздовж них ліс вирубано смугою, а підлісок
 ## і кущі лишаються — справжні лінії йдуть через ліс просікою.
 var spans: Array = []
@@ -362,10 +365,12 @@ func _wire(mat: ShaderMaterial) -> void:
 
 
 ## Світло крони на всіх її матеріалах, і тих, що пролом перебудує пізніше (_wire): під сонцем крона світліша в глибині й
-## м'якше огортає світлом, ніж під хмарами — інакше нижні лопаті на сонці чорніли поруч з освітленими шапками.
-func set_foliage_light(floor_k: float, wrap_k: float) -> void:
+## м'якше огортає світлом, ніж під хмарами — інакше нижні лопаті на сонці чорніли поруч з освітленими шапками; і шапка
+## листяної крони під сонцем слабша, бо додається до сонячних плям.
+func set_foliage_light(floor_k: float, wrap_k: float, cap_k: float) -> void:
 	foliage_floor = floor_k
 	foliage_wrap = wrap_k
+	foliage_cap = cap_k
 	var mats: Array[ShaderMaterial] = _wired_marks()
 	mats.append_array(_fade_mat.values())
 	for mat: ShaderMaterial in mats:
@@ -377,7 +382,9 @@ func _wire_light(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("wrap", foliage_wrap)
 	# Освітлений верх листяної крони — на атласі листяних (кущі й живопліт у ньому теж куполи); хвоя лишається як була.
 	var atlas: Texture2D = mat.get_shader_parameter("albedo_tex")
-	var cap: Vector3 = BROADLEAF_CAP if atlas != null and atlas.resource_path.contains("broadleaf") else Vector3(0.0, 0.85, 1.0)
+	var cap := Vector3(0.0, 0.85, 1.0)
+	if atlas != null and atlas.resource_path.contains("broadleaf"):
+		cap = Vector3(foliage_cap, BROADLEAF_CAP.y, BROADLEAF_CAP.z)
 	mat.set_shader_parameter("cap_gain", cap.x)
 	mat.set_shader_parameter("cap_lo", cap.y)
 	mat.set_shader_parameter("cap_hi", cap.z)

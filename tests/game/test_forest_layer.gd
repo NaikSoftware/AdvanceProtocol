@@ -634,7 +634,7 @@ func test_hull_mask_excludes_mines_and_adds_solids() -> void:
 ## Злиті сітки пролом перебудовує з новими матеріалами, і вони мусять взяти те саме світло, а не типове шейдера.
 func test_foliage_light_reaches_every_crown_and_survives_a_rebuild() -> void:
 	var f := _ring_layer()
-	f.set_foliage_light(0.25, 0.5)
+	f.set_foliage_light(0.25, 0.5, ForestLayer.BROADLEAF_CAP.x)
 	f.set_broken({Vector2i(7, 6): true})
 	# Юніт під кронами гаю: розчинені крони — окремі вузли з власними матеріалами (глибина й колір), і вони теж мусять
 	# узяти світло карти.
@@ -655,9 +655,14 @@ func test_foliage_light_reaches_every_crown_and_survives_a_rebuild() -> void:
 
 
 ## Листяна крона читається куполом: верхні пучки світліші (cap_gain від cap_lo до cap_hi місця пучка в кроні) на кожному
-## матеріалі атласу листяних — злитих сітках і розчиненні; хвоя без шапки (її пучки сягають верху крони й так).
+## матеріалі атласу листяних — злитих сітках і розчиненні; хвоя без шапки (її пучки сягають верху крони й так). Сила
+## шапки — з вигляду карти (BattleLook.foliage_cap, set_foliage_light): вона доходить і до матеріалів, які пролом
+## перебудовує пізніше, і до розчинених крон.
 func test_broadleaf_crowns_have_a_lit_top() -> void:
 	var f := _ring_layer(&"late")
+	assert_almost_eq(f.foliage_cap, 0.45, 1e-6, "типова шапка — похмурої River")
+	f.set_foliage_light(0.25, 0.5, 0.2)
+	f.set_broken({Vector2i(7, 6): true})
 	f.set_reveal_cells([Vector2i(5, 3), Vector2i(4, 4)] as Array[Vector2i])
 	var broad: int = 0
 	var conifer: int = 0
@@ -671,7 +676,7 @@ func test_broadleaf_crowns_have_a_lit_top() -> void:
 			continue
 		if atlas.resource_path.contains("broadleaf"):
 			broad += 1
-			assert_eq(m.get_shader_parameter("cap_gain"), ForestLayer.BROADLEAF_CAP.x, "листяна: шапка")
+			assert_almost_eq(float(m.get_shader_parameter("cap_gain")), 0.2, 1e-6, "листяна: шапка карти")
 			assert_eq(m.get_shader_parameter("cap_lo"), ForestLayer.BROADLEAF_CAP.y)
 			assert_eq(m.get_shader_parameter("cap_hi"), ForestLayer.BROADLEAF_CAP.z)
 		else:
@@ -679,7 +684,6 @@ func test_broadleaf_crowns_have_a_lit_top() -> void:
 			assert_eq(m.get_shader_parameter("cap_gain"), 0.0, "хвоя без шапки")
 	assert_gt(broad, 2, "передумова: матеріали листяних")
 	assert_gt(conifer, 2, "передумова: матеріали хвої")
-
 
 
 ## Шапка листяної крони йде за власною висотою форми: у COLOR.g вершин картки — місце пучка в кроні (COLOR.r), поділене

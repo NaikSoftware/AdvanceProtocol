@@ -246,3 +246,26 @@ static func _square_dist(c: Vector2i, a: Vector2, b: Vector2) -> float:
 			return 0.0
 		d = minf(d, _seg_dist(corners[i], a, b))
 	return d
+
+
+## Шапка листяної крони — своя на карті: під сонцем Ridge і Crossroads сильна шапка рябила ліс світлими плямами, під
+## хмарами River вона ж дає крону куполом. Вигляд карти ставить її через BoardView на кожен матеріал листяних.
+const CAP: Dictionary = {"river": 0.45, "ridge": 0.1, "crossroads": 0.1}
+
+
+func test_each_map_lights_the_broadleaf_top_by_its_look(p = use_parameters(["river", "ridge", "crossroads"])) -> void:
+	var look: BattleLook = BattleLook.for_map_path("res://maps/%s.tres" % p)
+	assert_eq(look.foliage_cap, CAP[p], p)
+	var view: BoardView = _view(p)
+	view.set_foliage_light(look.foliage_floor, look.foliage_wrap, look.foliage_cap)
+	var f: ForestLayer = view.forest()
+	var broad: int = 0
+	for n: Node in f.get_children():
+		var m := (n as GeometryInstance3D).material_override as ShaderMaterial if n is GeometryInstance3D else null
+		if m == null or m.get_shader_parameter("albedo_tex") == null:
+			continue
+		if (m.get_shader_parameter("albedo_tex") as Texture2D).resource_path.contains("broadleaf"):
+			broad += 1
+			# Параметр шейдера — float32.
+			assert_almost_eq(float(m.get_shader_parameter("cap_gain")), float(CAP[p]), 1e-6, "%s: %s" % [p, n.name])
+	assert_gt(broad, 0, "%s: передумова — листяні є" % p)

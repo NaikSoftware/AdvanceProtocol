@@ -1669,7 +1669,7 @@ func _warm_tick() -> void:
 func _apply_forest_sun(look: BattleLook) -> void:
 	_board_view.sun_dir = Basis.from_euler(Vector3(deg_to_rad(-look.light_pitch_deg), deg_to_rad(look.light_yaw_deg), 0.0)).z
 	_board_view.forest_shadow = FOREST_SHADOW * clampf(look.light_energy / 1.5, 0.4, 1.0)
-	_board_view.set_foliage_light(look.foliage_floor, look.foliage_wrap)
+	_board_view.set_foliage_light(look.foliage_floor, look.foliage_wrap, look.foliage_cap)
 
 
 ## Зум камери для лісу: підлісок лише до ForestLayer.DETAIL_ZOOM.

@@ -106,9 +106,11 @@ var structure_shadows: bool = false
 ## забирає крона. Ставить екран бою з вигляду карти до першого build().
 var sun_dir := Vector3(0.5, 0.7071, 0.5)
 var forest_shadow: float = 0.15
-## Світло крон лісу з вигляду карти (BattleLook.foliage_floor, foliage_wrap); set_foliage_light ставить і на ліс.
+## Світло крон лісу з вигляду карти (BattleLook.foliage_floor, foliage_wrap, foliage_cap); set_foliage_light ставить і
+## на ліс.
 var foliage_floor: float = 0.12
 var foliage_wrap: float = 0.3
+var foliage_cap: float = ForestLayer.BROADLEAF_CAP.x
 ## Мокра карта (PropLayer.wet): ставить екран бою з вигляду карти до першого build().
 var wet: bool = false
 ## Час імли для всіх матеріалів світу; з боєм не скидається, бо візерунку однаково, з якого
@@ -376,7 +378,7 @@ func _build_forest(board: Board, ctx: Dictionary) -> void:
 		add_child(_forest)
 	_forest.sun_dir = sun_dir
 	_forest.shadow_strength = forest_shadow
-	_forest.set_foliage_light(foliage_floor, foliage_wrap)
+	_forest.set_foliage_light(foliage_floor, foliage_wrap, foliage_cap)
 	_forest.spans = _props.span_lines()
 	_forest.fences.assign(VegetationLayer.obstacles(_props)["fences"])
 	if board.width > 0 and board.height > 0:
@@ -1059,11 +1061,12 @@ func apply_msaa(msaa: Viewport.MSAA, renderer: String = RenderingServer.get_curr
 
 
 ## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.
-func set_foliage_light(floor_k: float, wrap_k: float) -> void:
+func set_foliage_light(floor_k: float, wrap_k: float, cap_k: float) -> void:
 	foliage_floor = floor_k
 	foliage_wrap = wrap_k
+	foliage_cap = cap_k
 	if _forest != null:
-		_forest.set_foliage_light(floor_k, wrap_k)
+		_forest.set_foliage_light(floor_k, wrap_k, cap_k)
 
 
 func set_forest_broken(known: Dictionary) -> void:
