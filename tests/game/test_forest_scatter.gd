@@ -223,16 +223,23 @@ func test_late_leafy_tints() -> void:
 
 
 func test_late_bare_trees_darker() -> void:
-	# Голі берези пізньої осені — у LATE_BARE_TONE від свого тону: світло-сірі голі гілки читались ряботинням.
-	# Розкид дерева (TREE_GAIN) знімається тим самим хешем позиції; лишається лише великий шум ±TONE_VAR.
+	# Голі берези пізньої осені — у LATE_BARE_CROWN від свого тону: світло-сірі голі гілки читались ряботинням, а
+	# сірий множник на темній глибині крони давав на River z6 сіро-чорну, обвуглену крону замість темно-бурої.
+	# Розкид дерева (TREE_GAIN, TREE_WARM) знімається тим самим хешем позиції; лишається лише великий шум ±TONE_VAR.
 	var n: int = 0
+	var bare: Color = ForestScatter.LATE_BARE_CROWN
+	assert_gt(bare.r / bare.g, 1.3, "гола крона бура, а не сіра")
 	for e: Dictionary in ForestScatter.plan(_cells(24, 20), func(_p: Vector2) -> String: return "mixed", {}, "late", 7, LIB):
 		if e["node"] != "Birch_A" and e["node"] != "Birch_B":
 			continue
 		var p: Vector2 = e["pos"]
 		var h: float = fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
-		var g: float = (e["rgb"] as Color).g / (1.0 + ForestScatter.TREE_GAIN * (2.0 * h - 1.0))
-		assert_almost_eq(g, ForestScatter.LATE_BARE_TONE, ForestScatter.TONE_VAR * ForestScatter.LATE_BARE_TONE + 1e-4, "тон голої берези")
+		var c: Color = e["rgb"]
+		var g: float = c.g / (1.0 + ForestScatter.TREE_GAIN * (2.0 * h - 1.0))
+		assert_almost_eq(g, bare.g, ForestScatter.TONE_VAR * bare.g + 1e-4, "тон голої берези")
+		var warm: float = ForestScatter.TREE_WARM * (2.0 * fposmod(h * 7.31, 1.0) - 1.0)
+		assert_almost_eq(c.r / c.g, (1.0 + warm) * bare.r / bare.g, 1e-5, "гола береза, R")
+		assert_almost_eq(c.b / c.g, (1.0 - warm) * bare.b / bare.g, 1e-5, "гола береза, B")
 		n += 1
 	assert_gt(n, 20)
 
