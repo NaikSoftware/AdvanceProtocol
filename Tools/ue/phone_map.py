@@ -268,7 +268,8 @@ def phone_lighting(sub):
                          # in every view. A touch of grading, which the mobile tonemapper does free.
                          # (River's own saturation is 0.85: scaled, like the exposure.)
                          "override_color_saturation": True,
-                         "color_saturation": unreal.Vector4(0.85 * 1.03, 0.85 * 1.03, 0.85 * 1.03, 1.0),
+                         # Critic s48: every view a little more saturated than the desktop: x 0.92.
+                         "color_saturation": unreal.Vector4(0.85 * 0.95, 0.85 * 0.95, 0.85 * 0.95, 1.0),
                          # s30 blacks 4-8 above the desktop's p5: a slightly deeper toe.
                          "override_film_toe": True,
                          "film_toe": st.get_editor_property("film_toe") + 0.02,

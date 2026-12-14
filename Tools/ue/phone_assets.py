@@ -228,9 +228,15 @@ def build_ground():
     link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 520, parameter_name="WetSpecular", default_value=0.21), spl, "B")
     link(kw, spl, "Alpha")
     MEL.connect_material_property(spl, "", unreal.MaterialProperty.MP_SPECULAR)
-    abl = node(mat, unreal.MaterialExpressionLinearInterpolate, -250, 600, const_a=1.0)
-    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 600, parameter_name="WetAlbedo", default_value=1.0), abl, "B")
-    link(kw, abl, "Alpha")
+    # The asphalt by the wreck is baked twice as light as the rest of the road (albedo luminance
+    # p50 0.0104-0.0125 against 0.0069) and read as dry concrete, L78 against the desktop's 53
+    # (critic s48): on the wet mask the albedo is capped at the road's own level.
+    abl = custom(mat, "float l = dot(C, float3(0.3, 0.59, 0.11));\n"
+                      "return lerp(1.0, A * min(1.0, Cap / max(l, 1e-4)), K);", [
+        ("C", (out["C"], "RGB")), ("K", kw),
+        ("A", node(mat, unreal.MaterialExpressionScalarParameter, -450, 600, parameter_name="WetAlbedo", default_value=1.0)),
+        ("Cap", node(mat, unreal.MaterialExpressionScalarParameter, -450, 650, parameter_name="WetAlbedoCap", default_value=0.0075))],
+        otype="CMOT_FLOAT1", x=-250, y=600, desc="WetAlbedoCap")
     bc = node(mat, unreal.MaterialExpressionMultiply, -100, -300)
     link(out["C"], bc, "A", "RGB")
     link(abl, bc, "B")

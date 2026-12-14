@@ -142,7 +142,7 @@ def build(Graph, materials_mod, log):
         "float fog = saturate((" + materials_mod.EDGE_FOG_HLSL + ") * 1.3) * FogMax;\n"
         "float2 uv = float2((WP.y + 10000.0) / 40000.0, (30000.0 - WP.x) / 40000.0);\n"
         "float3 t = Texture2DSample(Dt, DtSampler, saturate(uv)).rgb;\n"
-        "return float3(fog, lerp(1.0, t.g, K) * lerp(1.0, Rf, t.b), 0.0);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
+        "return float3(fog, lerp(1.0, t.g, K) * lerp(1.0, Rf, t.b), t.b);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
         ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -1800)),
         ("Dt", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
@@ -176,15 +176,26 @@ def build(Graph, materials_mod, log):
     # the same baked shade and bank mirror as the body.
     # Warmed toward olive (critic s47: +4 R, -4 B; the body read a milky blue-grey sheet).
     sheen = g.mul(g.const3((0.118, 0.135, 0.132)), g.scalar("PhoneSkySheen", 0.2, "Phone"))
-    switch(base, g.lerp(g.mul(g.add(base, sheen), shade), fog_alb, fog), "MP_BASE_COLOR")
-    switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), fog), "MP_NORMAL")
+    # The bank mirror only darkened the water (critic s48: add the bank's colour): an olive-brown
+    # share, as the blurred reflection of the withered bank would give.
+    bank = g.mul(g.vector("PhoneBankTint", (0.030, 0.027, 0.016), "Phone"), g.mask(phone, b=True))
+    switch(base, g.lerp(g.add(g.mul(g.add(base, sheen), shade), bank), fog_alb, fog), "MP_BASE_COLOR")
+    # Grazing view (the upstream reaches of the village and west views): roughness 0.28 lit them
+    # up with the sky, L116 against the desktop's 82, in pale hammered dimples (critic s48). 0 where
+    # the view is steeper than ~38 deg above the water (the near river), 1 below ~27 deg.
+    graze = materials_mod.custom(g, "PhoneGraze", "return saturate((G0 - V.z) / 0.17);", "CMOT_FLOAT1", [
+        ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
+        ("G0", g.scalar("PhoneGrazeStart", 0.62, "Phone"))], x=-600)
+    flat = g.add(fog, g.mul(g.mul(graze, keep), g.scalar("PhoneGrazeFlatten", 0.5, "Phone")))
+    switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), flat), "MP_NORMAL")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
     # 0.4 killed the sun glitter of s20 but also every glint of the sky in the ripples (critic
-    # s47: a flat milky sheet); the overcast sun is weak now, so a little lower.
-    g.link(g.scalar("PhoneMinRoughness", 0.28, "Phone"), rmax, "B")
+    # s47: a flat milky sheet); the overcast sun is weak now, so a little lower, up to 0.42 grazing.
+    g.link(g.lerp(g.scalar("PhoneMinRoughness", 0.28, "Phone"), g.scalar("PhoneGrazeRoughness", 0.42, "Phone"), graze), rmax, "B")
     switch(rough, rmax, "MP_ROUGHNESS")
-    switch(spec, g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep), "MP_SPECULAR")
+    switch(spec, g.mul(g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep),
+                       g.lerp(1.0, g.scalar("PhoneGrazeSpecular", 0.55, "Phone"), graze)), "MP_SPECULAR")
 
     # ---- volume: grey-green turbid water, browner (muddy) over the shallows
     so = g.node(unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0)

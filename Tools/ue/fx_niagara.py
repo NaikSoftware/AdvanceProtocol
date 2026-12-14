@@ -351,7 +351,9 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
     # straight card edges): a denser, shorter-lived stream from the hull itself, 5 s, 0.7 x the
     # width growing x3 over its life, 25 m high, the atlas from a fuller frame.
     life, puffs, col_h = (5.0, 40, 2500.0) if phone else (PLUME_LIFE, PUFFS, COLUMN_HEIGHT)
-    base_w, top_w = (COLUMN_BASE_W * 0.7, COLUMN_BASE_W * 0.7 * 3.0) if phone else (COLUMN_BASE_W, COLUMN_TOP_W)
+    # Critic s48: a narrow grey ribbon against the desktop's broad black plume: 1.5x wider at the
+    # root, rooted lower so the darkest part overlaps the flames.
+    base_w, top_w = (COLUMN_BASE_W * 0.7 * 1.5, COLUMN_BASE_W * 0.7 * 3.0) if phone else (COLUMN_BASE_W, COLUMN_TOP_W)
     s.floats(m, "EmitterUpdateScript", "SpawnRate", SpawnRate=puffs / life)
     s.floats(m, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=life - 0.02, Lifetime_Max=life + 0.02)
     t = "Particles.NormalizedAge"
@@ -359,7 +361,7 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
     h = "(pow(%s, 0.7f) * %.1ff)" % (t, col_h)
     w = "(lerp(%.1ff, %.1ff, sqrt(%s)) * (1.0f + 0.6f * %s))" % (base_w, top_w, t, birth)
     wan = "(%s * 0.3f * %s)" % (w, t)
-    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE * flame * (0.4 if phone else 1.0))
+    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE * flame * (0.2 if phone else 1.0))
     pos = ("Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)"
            " + float3(%.4ff * %s + sin(%s * 37.0f + %s * 0.35f) * %s, %.4ff * %s + cos(%s * 23.0f + %s * 0.27f) * %s, %s)"
            % (origin + (lean[0], h, SD, age, wan, lean[1], h, SD, age, wan, h)))
@@ -432,8 +434,13 @@ def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, 
 # out: the cluster changes shape all the time and no card outlives one flipbook loop, so the
 # ensemble does not beat (Memroot: lives shorter than a loop). Sites: the two roots, plus two
 # beside the hatch flame, across the turret ring.
-PHONE_FLAME_SITES = ((0, (0.0, 0.0), 1.0, 4.0), (0, (-55.0, 35.0), 0.75, 3.0),
-                     (0, (50.0, -30.0), 0.7, 3.0), (1, (0.0, 0.0), 0.9, 3.0))
+# Critic s48: two sites behind the turret filled the hull with one solid yellow-white block and hid
+# the turret roof: the hatch flame stays, the other three burn out of the engine deck.
+PHONE_FLAME_SITES = ((0, (0.0, 0.0), 1.0, 4.0), (1, (0.0, 0.0), 0.9, 3.0),
+                     (1, (-50.0, -40.0), 0.7, 3.0), (1, (50.0, 40.0), 0.7, 3.0))
+# Critic s48: the phone fire was 3x the desktop's area with a 15x larger white core: the cards
+# drawn at 0.65 opacity (M_WreckFire takes the emissive x PhoneFireEmissive on ES3_1).
+PHONE_FLAME_ALPHA = 0.65
 
 
 def _phone_flames(s, roots, flame):
@@ -456,7 +463,7 @@ def _phone_flames(s, roots, flame):
         pos = ("Engine.Owner.Position + float3(%.1ff + (%s - 0.5f) * 30.0f, %.1ff + (%s - 0.5f) * 30.0f, %.1ff)"
                % (root[0] + ox, sd3, root[1] + oy, sd2, root[2]))
         size = "float2(%s, %s * %.1ff)" % (qw, qw, FIRE_CELL_ASPECT)
-        color = "float4(%s, %s * %.1ff, 0.0f, %s)" % (frame, qw, FIRE_CELL_ASPECT, fade)
+        color = "float4(%s, %s * %.1ff, 0.0f, %s * %.2ff)" % (frame, qw, FIRE_CELL_ASPECT, fade, PHONE_FLAME_ALPHA)
         # The lean: velocity only orients the velocity-aligned card, +-20 deg off the vertical.
         vel = "float3((%s - 0.5f) * 0.7f, (%s - 0.5f) * 0.7f, 1.0f) * %.1ff" % (sd2, sd3, FLAME_VZ)
         s.set_params(f, "ParticleSpawnScript", {"Position": pos, "SpriteSize": size, "Color": color, "Velocity": vel})
@@ -495,4 +502,5 @@ if __name__ == "__main__":
         n = 1
         while py("import unreal\nstr(unreal.EditorAssetLibrary.does_asset_exist('/Game/FX/NS_WreckFirePhone_v%d'))" % n).strip().strip("'") == "True":
             n += 1
-        build_wreck("NS_WreckFirePhone_v%d" % n, flame=0.7, light_radius=0.7 * TILE, light_k=3.0, phone=True)
+        # Critic s48: flames 0.7 -> 0.55 (3x the desktop's area); the hull unlit, L28 against 37: light x 5.
+        build_wreck("NS_WreckFirePhone_v%d" % n, flame=0.55, light_radius=0.7 * TILE, light_k=5.0, phone=True)

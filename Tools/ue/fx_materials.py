@@ -208,7 +208,13 @@ def build_fire(g_cls, tex):
         "MaxH": g.scalar("MaxH", 480.0, "Fire"),
         "Tex": g.node(unreal.MaterialExpressionTextureObject, -1600, texture=tex),
     }, desc="Flame02")
-    g.out(_display(g, g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 0.9, "Fire"))), "MP_EMISSIVE_COLOR")
+    em = g.mul(g.mask(e, r=True, g=True, b=True), g.scalar("Emissive", 0.9, "Fire"))
+    # Phone: the flame core clipped to solid white (critic s48: 234 px of white core against the
+    # desktop's 15).
+    esw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -300)
+    g.link(em, esw, "Default")
+    g.link(g.mul(em, g.scalar("PhoneFireEmissive", 0.6, "Fire")), esw, "ES3_1")
+    g.out(_display(g, esw), "MP_EMISSIVE_COLOR")
     # Soft edge where the base sinks into the hull: Godot soft_fade 0.08 tile = 64 cm.
     g.out(_depth_fade(g, g.mask(e, alpha=True), 64.0), "MP_OPACITY")
     _compile(mat)
@@ -240,7 +246,7 @@ def build_smoke(g_cls, tex):
     # about L45 on screen.
     # Near the flames it then read too pale (critic s45: the desktop's column is ~L25 at its root):
     # darker for the first third of a puff's life, which is its lowest stretch.
-    root = g.lerp(g.scalar("PhoneSmokeRootDark", 0.3, "Smoke"), 1.0,
+    root = g.lerp(g.scalar("PhoneSmokeRootDark", 0.2, "Smoke"), 1.0,
                   g.sat(g.mul(g.node(unreal.MaterialExpressionParticleRelativeTime, -900), 1.0 / 0.3)))
     csw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -300)
     g.link(col, csw, "Default")
@@ -249,11 +255,12 @@ def build_smoke(g_cls, tex):
     # Godot soft_fade 0.15 tile = 120 cm, only where a puff cuts into the ground or the hull.
     a = g.mask(e, alpha=True)
     # Phone: dense at the hull, thinning with height (critic s12: a uniform veil smeared over the
-    # river): x PhoneSmokeOpacity when born, fading to 0 as it ages.
+    # river): x PhoneSmokeOpacity when born, fading to 0 as it ages. x 1.6 (critic s48: a thin grey
+    # ribbon against the desktop's broad black plume).
     # The puff's age stands in for its height (it rises all its life).
     age = g.node(unreal.MaterialExpressionParticleRelativeTime, -900)
     hfade = g.sat(g.sub(1.0, age))
-    p_op = g.mul(g.mul(a, g.scalar("PhoneSmokeOpacity", 0.85, "Smoke")), g.mul(hfade, hfade))
+    p_op = g.mul(g.mul(a, g.scalar("PhoneSmokeOpacity", 0.85 * 1.6, "Smoke")), g.mul(hfade, hfade))
     # Phone: a round soft edge, the late atlas frames fill their cell and the card's straight edges
     # showed (critic s47).
     rim = _custom(g, "float r = length(TexUV - 0.5); return 1.0 - smoothstep(0.3, 0.5, r);",
