@@ -30,7 +30,8 @@ func _under_tree(f: ForestLayer) -> Vector2i:
 	for e: Dictionary in f.board_plan:
 		var p: Vector2 = e["pos"]
 		var c := Vector2i(roundi(p.x), roundi(p.y))
-		if e["ground"] or p.distance_to(Vector2(c)) > ForestLayer.FADE_MARGIN + ForestLayer.UNIT_HALF - ForestLayer.FADE_SOFT:
+		# Лише дерево намету чи узлісся: кущ чи колода в клітинці не дають крони, що розчиняється.
+		if e["ground"] or not e.get("tree", false) or p.distance_to(Vector2(c)) > ForestLayer.FADE_MARGIN + ForestLayer.UNIT_HALF - ForestLayer.FADE_SOFT:
 			continue
 		if c.x < 3 or c.x > 8 or c.y < 3 or c.y > 6:
 			continue

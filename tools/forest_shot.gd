@@ -4,13 +4,15 @@ extends Node
 ##   tools/godot_run.sh --path . res://tools/forest_shot.tscn --fixed-fps 30 -- <out_dir> <кадр> [<кадр> ...]
 ## Кадр — `назва=карта:зум:x,y[:lane=x0-x1,y][:unit=x,y]`:
 ## - lane: клітинки x0..x1 рядка y — проламаний ліс (просіка танка), показаний так, ніби глядач її знає;
-## - unit: перший юніт активного гравця стоїть у клітинці x,y (юніт під кроною).
+## - unit: перший юніт активного гравця стоїть у клітинці x,y (юніт під кроною) — лише в цьому кадрі.
 ## Кадр — <out_dir>/<назва>.png; у лог іде FOREST_SHOT <назва> renderer msaa scale.
 
 const SETTLE_FRAMES: int = 60
 
 var _screen: BattleScreen
 var _map: String = ""
+## Начальні клітинки юнітів (id -> Vector2i): `unit=` діє лише на свій кадр.
+var _home: Dictionary = {}
 
 
 func _ready() -> void:
@@ -40,6 +42,9 @@ func _shot(out_dir: String, spec: String) -> void:
 		_screen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 		add_child(_screen)
 		_screen.setup(load("res://maps/%s.tres" % _map) as MapData, 2, 1)
+		_home.clear()
+		for u: Unit in MatchService.state.units.values():
+			_home[u.id] = u.pos
 	for n: String in ["UI", "ReplayLayer"]:
 		var c: Node = _screen.get_node_or_null(n)
 		if c is CanvasLayer:
@@ -47,6 +52,13 @@ func _shot(out_dir: String, spec: String) -> void:
 	var board_view: BoardView = _screen.get_node("%BoardView")
 	board_view.apply_msaa(get_viewport().msaa_3d)
 	var state: BattleState = MatchService.state
+	var moved: bool = false
+	for u: Unit in state.units.values():
+		if u.pos != _home[u.id]:
+			u.pos = _home[u.id]
+			moved = true
+	if moved:
+		_screen.call("_rebuild_units_for_active_player", true)
 	var broken: Dictionary = {}
 	for extra: String in parts.slice(3):
 		var v: String = extra.get_slice("=", 1)
