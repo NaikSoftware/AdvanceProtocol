@@ -858,6 +858,8 @@ def yard_shrub_material(parent):
 # albedo drops too (PhonePropAlbedo, prop_detail, 0.92 elsewhere).
 FAR_PROP_EDGE_FOG = 0.5
 FAR_PROP_ALBEDO = 0.6     # 0.35 (s53) read only dark, never lighter than the fog (critic s53)
+FAR_PROP_DECK_ALBEDO = 0.35   # the deck stays dark under the lighter chords (critic s54)
+FAR_PROP_SATURATION = 0.25    # the chords read cream at z20 against the desktop's neutral grey (critic s54)
 
 
 def far_prop_material(src):
@@ -868,7 +870,9 @@ def far_prop_material(src):
         mi, _ = uu.create_asset(name, DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, src)
     MEL.set_material_instance_scalar_parameter_value(mi, "PhoneEdgeFogScale", FAR_PROP_EDGE_FOG)
-    MEL.set_material_instance_scalar_parameter_value(mi, "PhonePropAlbedo", FAR_PROP_ALBEDO)
+    deck = any(k in src.get_name().lower() for k in ("asphalt", "deck"))
+    MEL.set_material_instance_scalar_parameter_value(mi, "PhonePropAlbedo", FAR_PROP_DECK_ALBEDO if deck else FAR_PROP_ALBEDO)
+    MEL.set_material_instance_scalar_parameter_value(mi, "PhonePropSaturation", FAR_PROP_SATURATION)
     MEL.update_material_instance(mi)
     uu.save(mi)
     return mi

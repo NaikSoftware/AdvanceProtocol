@@ -568,7 +568,12 @@ def build_master(defaults, tmap, masked):
         # Still lighter and greyer than the desktop's dark weathered boards at 0.6 (critic s20):
         # darker and brown.
         alb = g.mul(g.mul(alb, g.scalar("PhoneFenceAlbedo", 0.45, "Phone")), g.const3((1.0, 0.82, 0.62)))
-    g.link(g.mul(color, alb), bc_sw, "ES3_1")
+    # Per instance (default 1, no change): the far bridges past the board edge read cream at z20
+    # against the desktop's neutral grey (critic s54); phone_assets.far_prop_material lowers it.
+    pcol = _custom(g, "PD_PhoneSaturation", "float l = dot(C, float3(0.2126, 0.7152, 0.0722));\n"
+                   "return lerp(float3(l, l, l), C, S);", "CMOT_FLOAT3",
+                   [("C", g.mul(color, alb)), ("S", g.scalar("PhonePropSaturation", 1.0, "Phone"))], x=-300)
+    g.link(pcol, bc_sw, "ES3_1")
     color, fem = M.phone_edge_fog(g, bc_sw)
     g.out(fem, "MP_EMISSIVE_COLOR")
     g.out(color, "MP_BASE_COLOR")
