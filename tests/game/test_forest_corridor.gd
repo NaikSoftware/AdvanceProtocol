@@ -13,6 +13,8 @@ func _view(map: String) -> BoardView:
 		view.ring_map = m
 		view.surface = m.surface
 		view.relief_seed = m.name_key.hash()
+		# Сезон — як у бою (Ridge — рання осінь, Crossroads — літо), а не типовий пізній.
+		view.season = BattleLook.for_map_path(m.resource_path).season
 		view.build(m.to_board())
 		_views[map] = view
 	return _views[map]
@@ -97,12 +99,6 @@ func test_a_tree_beside_the_corridor_is_lowered_not_replaced(p = use_parameters(
 	assert_gt(lowered, 0, "%s: біля просіки є дерева, яким досить стати нижчими" % p)
 
 
-## Клітинка лісу під проводом, де дерева стали кущами, лишається вкритою: сума площ кущів і дерев (π·r²) на клітинку
-## не менша за WIRE_COVER. Межа — ознака, а не правило: Ridge і River нині тримають ≥ 1,5, звичайні кущі (r 0,3)
-## на тих самих місцях — ні. Рідкі кущі на місці рідших тепер дерев лишали світлий ґрунт посеред гаю (Ridge, сонце).
-const WIRE_COVER: float = 1.5
-
-
 func test_wire_shrub_is_wider_not_taller() -> void:
 	var view: BoardView = _view("ridge")
 	var n: int = 0
@@ -116,21 +112,47 @@ func test_wire_shrub_is_wider_not_taller() -> void:
 	assert_gt(n, 0, "на Ridge є кущі під проводом")
 
 
-func test_cells_under_the_wire_stay_covered(p = use_parameters(["river", "ridge"])) -> void:
+## Кожна клітинка стоячого лісу карти (сезон — як у бою) читається лісом і на типовому зумі, і понад DETAIL_ZOOM, де
+## підлісок під наметом не малюється: видима рослинність клітинки (листя від FADE_MIN_TOP заввишки) вкриває не менше
+## COVER_MIN її площі сумою кругів крон. Судиться остаточний план, який малює шар (`_fadable`, з видимістю вузлів), а не
+## розкид до просіки й парканів. Клітинка без високого дерева мусить мати на це причину: високе дерево в її середині
+## лягло б на дріт (правило просіки).
+const COVER_MIN: float = 1.0
+
+
+func test_every_standing_forest_cell_reads_as_forest(p = use_parameters(["river", "ridge", "crossroads"])) -> void:
 	var view: BoardView = _view(p)
 	var f: ForestLayer = view.forest()
-	var cover: Dictionary = {}
-	var shrubbed: Dictionary = {}
-	for e: Dictionary in f.board_plan:
-		if e["ground"]:
-			continue
-		var c := Vector2i(roundi(e["pos"].x), roundi(e["pos"].y))
-		cover[c] = float(cover.get(c, 0.0)) + PI * float(e["r"]) * float(e["r"])
-		if String(e["node"]).begins_with("Shrub_") and is_equal_approx(float(e["r"]), ForestLayer.WIRE_SHRUB_R):
-			shrubbed[c] = true
-	var thin: Array[String] = []
-	for c: Vector2i in shrubbed:
-		if float(cover[c]) < WIRE_COVER:
-			thin.append("%s %.2f" % [c, cover[c]])
-	assert_gt(shrubbed.size(), 0, "%s: під проводом є клітинки з кущами замість дерев" % p)
-	assert_eq(thin, [] as Array[String], "%s: клітинки під проводом із рідким покривом" % p)
+	var board: Board = (load("res://maps/%s.tres" % p) as MapData).to_board()
+	var standing: Array[Vector2i] = []
+	for y in board.height:
+		for x in board.width:
+			if board.kind_at(Vector2i(x, y)) == Terrain.Kind.FOREST:
+				standing.append(Vector2i(x, y))
+	assert_gt(standing.size(), 0, "%s: передумова — ліс є" % p)
+	var lean: Array[String] = []
+	for z: float in [12.0, ForestLayer.DETAIL_ZOOM + 1.0]:
+		f.set_zoom(z)
+		var cover: Dictionary = {}
+		var tall: Dictionary = {}
+		for g: Dictionary in f._fadable:
+			if not (g["mmi"] as Node3D).visible:
+				continue
+			for it: Dictionary in g["list"]:
+				if float(it["top"]) < ForestLayer.FADE_MIN_TOP:
+					continue
+				var c := Vector2i(roundi(it["pos"].x), roundi(it["pos"].y))
+				cover[c] = float(cover.get(c, 0.0)) + PI * float(it["r"]) * float(it["r"])
+				if float(it["top"]) > ForestLayer.LOW_KEEP:
+					tall[c] = true
+		var thin: Array[String] = []
+		for c: Vector2i in standing:
+			if float(cover.get(c, 0.0)) < COVER_MIN:
+				thin.append("%s %.2f" % [c, cover.get(c, 0.0)])
+			elif not tall.has(c) and z == 12.0:
+				# Ялина 1,2 тайла (r 0,5) у середині клітинки: просіка її б не лишила.
+				if ForestLayer.screen_gap(Vector2(c), 1.2, 0.5, f.spans, "Spruce_A") >= ForestLayer.CROWN_MARGIN:
+					lean.append("%s %.2f" % [c, cover[c]])
+		f.set_zoom(12.0)
+		assert_eq(thin, [] as Array[String], "%s, зум %d: клітинки лісу з рідким видимим покривом" % [p, z])
+	assert_eq(lean, [] as Array[String], "%s: клітинки лісу без високого дерева далеко від дроту" % p)

@@ -66,6 +66,9 @@ const BROADLEAF: PackedStringArray = ["Birch", "Oak"]
 ## Нижче цієї висоти (тайли) і глибше `UNDER_DEPTH` у лісі — підлісок під наметом.
 const UNDER_TOP: float = 0.45
 const UNDER_DEPTH: float = 0.7
+## Клітинка, чиї видимі на кожному зумі рослини вкривають менше за стільки (сума кругів крон, тайли²), тримає підлісок
+## і понад DETAIL_ZOOM.
+const UNDER_COVER: float = 1.2
 ## Кільце: у смузі `RING_NEAR` клітинок від дошки (її камера бачить біля краю) — повна густота,
 ## крона ширша в `RING_NEAR_WIDE` раза (у кільці немає поясу кущів, смуг узлісся й підросту, що на
 ## дошці закривають просвіти); далі кожне друге дерево з кроною, ширшою ще в √2 раза.
@@ -88,6 +91,8 @@ const WIRE_LOW_MIN: float = 0.5
 ## ширший за звичайний (SHRUB_R, масштаб 1) лише вшир, не вгору: дерев на клітинку тепер менше, ніж їх було, і стільки
 ## ж звичайних кущів на їхніх місцях лишали посеред гаю світлі плями ґрунту.
 const SHRUB_R: float = 0.3
+## Рослина біля паркану меншає до цієї частки, щоб крона не нависала над ним; ще менша — знімається.
+const FENCE_SHRINK_MIN: float = 0.4
 const WIRE_SHRUB_R: float = 0.42
 ## Висота проводу над землею (тайли) й додатковий зазор до опори: траверса, розтяжка й гілки, що виходять за радіус крони.
 const POLE_PAD: float = 0.5
@@ -616,9 +621,20 @@ func _in_board(p: Vector2) -> bool:
 ## widen — у скільки разів проксі розширить крону пізніше (кільце): просіка рахується за кроною, яку побачать.
 func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 	var node: String = e["node"]
-	if not e["ground"] and fences.any(func(r: Rect2) -> bool:
-			return VegetationLayer._rect_dist(r, e["pos"]) < float(e["r"]) + VegetationLayer.FENCE_CROWN_PAD):
-		return {}
+	if not e["ground"] and not fences.is_empty():
+		var d: float = INF
+		for r: Rect2 in fences:
+			d = minf(d, VegetationLayer._rect_dist(r, e["pos"]))
+		var k: float = (d - VegetationLayer.FENCE_CROWN_PAD) / maxf(float(e["r"]), 1e-3)
+		if k < 1.0:
+			# Крона над парканом читається рослиною, що проросла крізь нього; рослина впритул до паркану стає меншою, а не
+			# зникає: клітинка лісу, обнесена парканом (Ridge, (9, 16)), інакше лишалась голою.
+			if k < FENCE_SHRINK_MIN:
+				return {}
+			var xf: Transform3D = e["xf"]
+			e = e.duplicate()
+			e["xf"] = Transform3D(xf.basis.scaled(Vector3(k, k, k)), xf.origin)
+			e["r"] = float(e["r"]) * k
 	var species: String = node.get_slice("_", 0)
 	if spans.is_empty() or e["ground"] or not (species in TREES or species == "Shrub" or species == "Hedge") or not _lib.has(node):
 		return e
@@ -901,6 +917,8 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 	var groups: Dictionary = {}  ## "клас/вузол" -> Array[Dictionary]
 	var lanes: Array[Transform3D] = []
 	var crowns: Array[Dictionary] = _ring_crowns.duplicate()
+	var placed: Array = []  ## [клас, вузол, запис]
+	var main_cover: Dictionary = {}  ## клітинка -> площа кругів крон, що видно на будь-якому зумі
 	for e: Dictionary in board_plan:
 		var p: Vector2 = e["pos"]
 		var xf: Transform3D = _on_ground(e["xf"])
@@ -920,10 +938,21 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 			cls = "canopy"
 		elif top < UNDER_TOP and ForestScatter.depth(_cells, p) > UNDER_DEPTH:
 			cls = "under"
-		var key: String = cls + "/" + node
+		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top}
+		placed.append([cls, node, it])
+		if cls != "under" and top >= FADE_MIN_TOP:
+			var c := Vector2i(roundi(p.x), roundi(p.y))
+			main_cover[c] = float(main_cover.get(c, 0.0)) + PI * float(e["r"]) * float(e["r"])
+	for pl: Array in placed:
+		var cls: String = pl[0]
+		var it: Dictionary = pl[2]
+		# Клітинка, яку без підліску намет не вкриває (дерева під проводом стали кущами чи нижчими), тримає підлісок і
+		# понад DETAIL_ZOOM: інакше на далекому зумі вона лисіла б до ґрунту.
+		if cls == "under" and float(main_cover.get(Vector2i(roundi(it["pos"].x), roundi(it["pos"].y)), 0.0)) < UNDER_COVER:
+			cls = "other"
+		var key: String = cls + "/" + String(pl[1])
 		if not groups.has(key):
 			groups[key] = []
-		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top}
 		(groups[key] as Array).append(it)
 		if cls == "canopy":
 			crowns.append(it)

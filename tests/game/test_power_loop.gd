@@ -13,6 +13,8 @@ func _props(name: String) -> PropLayer:
 		view.ring_map = m
 		view.surface = m.surface
 		view.relief_seed = m.name_key.hash()
+		# Сезон — як у бою (Ridge — рання осінь, Crossroads — літо), а не типовий пізній.
+		view.season = BattleLook.for_map_path(m.resource_path).season
 		view.build(m.to_board())
 		_views[name] = view
 	return (_views[name] as BoardView).props()
