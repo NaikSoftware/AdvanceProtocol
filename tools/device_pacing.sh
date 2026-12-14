@@ -21,10 +21,10 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 	BR=$(git rev-parse --abbrev-ref HEAD)
 	restore() {
 		git checkout -q "$BR" 2>/dev/null
-		git branch -q -D tmp/pac-run 2>/dev/null
+		git branch -q -D tmp/pac-run-$(basename "$PWD") 2>/dev/null
 	}
 	trap restore EXIT
-	git checkout -q -b tmp/pac-run || exit 1
+	git checkout -q -b tmp/pac-run-$(basename "$PWD") || exit 1
 	sed -i 's#^run/main_scene=.*#run/main_scene="res://tools/device_pacing.tscn"#' project.godot
 	# PSET="display/window/..=значення;.." — рядки під [display] на час збирання (напр. режим Swappy).
 	IFS=';' read -ra KV <<< "${PSET:-}"
