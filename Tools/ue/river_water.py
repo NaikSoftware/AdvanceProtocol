@@ -13,6 +13,7 @@ Normal is in world XY only (two flow-mapped normal maps plus rain rings), so the
 same along the whole river; the ribbon's spline-mesh UVs made them fade downstream.
 """
 
+import os
 import unreal
 
 import ue_util as uu
@@ -135,15 +136,20 @@ def build(Graph, materials_mod, log):
         "float2 o = max(float2(%.1f, %.1f) - WP.xy, WP.xy - float2(%.1f, %.1f));\n"
         "float D = length(max(o, 0.0));\n"
         "float R = length(WP - C);\n"
-        "float fog = " + materials_mod.EDGE_FOG_HLSL + " * FogMax;\n"
+        # The ground past the edge is under the real height fog, which closes in sooner than
+        # the props' ramp: at the props' ramp the far river stayed 0.7-0.9 of the fog (s41);
+        # x1.6 lit up the near reach (s44).
+        "float fog = saturate((" + materials_mod.EDGE_FOG_HLSL + ") * 1.3) * FogMax;\n"
         "float2 uv = float2((WP.y + 10000.0) / 40000.0, (30000.0 - WP.x) / 40000.0);\n"
-        "float sh = Texture2DSample(Dt, DtSampler, saturate(uv)).g;\n"
-        "return float3(fog, lerp(1.0, sh, K), 0.0);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
+        "float3 t = Texture2DSample(Dt, DtSampler, saturate(uv)).rgb;\n"
+        "return float3(fog, lerp(1.0, t.g, K) * lerp(1.0, Rf, t.b), 0.0);") % (bx0, by0, bx1, by1), "CMOT_FLOAT3", [
         ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -1800)),
         ("Dt", materials_mod.tex_object(g, "PhoneRiverDepth", "/Game/Phone/T_PhoneRiverDepth")),
         ("FogMax", g.scalar("PhoneFogMax", 0.97, "Phone")),
-        ("K", g.scalar("PhoneWaterShade", 0.5, "Phone"))], x=-600)
+        ("K", g.scalar("PhoneWaterShade", 0.5, "Phone")),
+        # Baked bank mirror (T_PhoneRiverDepth B, phone_ground_ao.bank_reflection): no SSR on mobile.
+        ("Rf", g.scalar("PhoneBankReflection", 0.45, "Phone"))], x=-600)
     fog = g.mask(phone, r=True)
     keep = g.sub(1.0, fog)
     shade = g.mask(phone, g=True)
@@ -154,12 +160,19 @@ def build(Graph, materials_mod, log):
         g.link(mobile, sw, "ES3_1")
         g.out(sw, prop)
 
-    # The emissive haze does not show on the phone's single-layer water (s38: under the fog the
-    # opaque black volume left the far river a dark hull around the truss, L80 against fog L105),
-    # so the fog colour rides on the base colour instead: the albedo that the overcast light turns
-    # into the haze grey (the phone ground maps albedo to ~2.3x the exposure-compensated emissive).
-    fog_alb = g.mul(g.const3((0.105, 0.135, 0.150)), g.scalar("PhoneFogAlbedo", 1.0 / 2.3, "Phone"))
+    # The emissive haze does not show on the phone's single-layer water, and clear water showed
+    # black past the board (s40: nothing under it), so the fog colour rides on the base colour: the
+    # albedo the overcast light turns into the haze grey (the phone ground maps albedo to ~2.3x the
+    # exposure-compensated emissive). s39 at 1/2.3 read 0.65-0.85 of the fog, darkest where the
+    # swell tilts the normal away from the light: under the fog the normal goes flat. A magenta
+    # probe (s43) showed the water's base colour does drive the far river, lit darker than the
+    # ground's albedo and under only part of the height fog: s42 at 1.3/2.3 read 0.7 of the fog in
+    # display terms and 2.6/2.3 (s44) 1.1-1.2 of it, so 1.95/2.3 between them (s45: within 2 L).
+    # PHONE_WATER_PROBE=1 paints that fogged base magenta, to see which pixels it covers.
+    fog_alb = g.mul(g.const3((0.105, 0.135, 0.150) if os.environ.get("PHONE_WATER_PROBE") != "1" else (1.0, 0.0, 1.0)),
+                    g.scalar("PhoneFogAlbedo", 1.95 / 2.3, "Phone"))
     switch(base, g.lerp(g.mul(base, shade), fog_alb, fog), "MP_BASE_COLOR")
+    switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), fog), "MP_NORMAL")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
     g.link(g.scalar("PhoneMinRoughness", 0.4, "Phone"), rmax, "B")
@@ -172,6 +185,7 @@ def build(Graph, materials_mod, log):
                   g.vector("ShallowScattering", (0.13, 0.11, 0.07), "Shore"), g.mul(shallow, shallow))
     # Phone: under the fog the water volume goes black and opaque (it scattered its own dark green
     # and let the unfogged riverbed through, critic s22), leaving the fogged base colour alone.
+    # Clear water instead (s40) showed the void under the far river: black.
     absorb = g.vector("Absorption", (0.30, 0.32, 0.46), "Water")
     ssw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -100, 400)
     g.link(scat, ssw, "Default")

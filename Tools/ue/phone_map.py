@@ -105,7 +105,8 @@ def phone_swaps(sub):
     # copy cooked with an empty component (no flame, no smoke on the phone). Link it here.
     # Relinking the old actor's component saved fine but still loaded as Asset None on the phone
     # (fx.Niagara.DumpComponents), so the actor is replaced by a fresh one spawned from the system.
-    fire = unreal.load_asset("/Game/FX/NS_WreckFire")
+    # The phone copy (fx_niagara.py wreck_phone) has a flame half the size and a 1-tile light.
+    fire = unreal.load_asset("/Game/FX/NS_WreckFirePhone") or unreal.load_asset("/Game/FX/NS_WreckFire")
     for a in actors:
         if a.get_class().get_name() == "NiagaraActor" and str(a.get_folder_path()).startswith("River/Wreck"):
             loc, rot, folder, label = a.get_actor_location(), a.get_actor_rotation(), a.get_folder_path(), a.get_actor_label()

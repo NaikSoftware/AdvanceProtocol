@@ -581,8 +581,10 @@ if (Dbg > 0.5) {
         vis = 1.0;
         float3 p = lerp(tail, head, cr.y);
         float dist = dot(p - Cam, Fwd);
-        // one render pixel at this depth
-        float pix = dist * 2.0 * Tan.y / 1080.0;
+        // one render pixel at this depth: the phone renders 720 rows (HighResShot 1600x720) and
+        // upscales to the 1080 of the screen; sizing by 1080 left the strokes under 2 render px
+        // wide, and they rasterised as broken dashes (s39: 161 strokes, p50 8 device px long)
+        float pix = dist * 2.0 * Tan.y / 720.0;
         float3 side = normalize(cross(head - tail, p - Cam));
         outp = p + side * (cr.x - 0.5) * Px * pix;
     }
@@ -591,7 +593,7 @@ if (Dbg > 0.5) {
 
 
 def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSLUCENT, dbg=None, probe=False,
-                        depth_test=None, rank_lo=0.0, tint=(0.45, 0.47, 0.50), alpha=0.10):
+                        depth_test=None, rank_lo=0.0, tint=(0.45, 0.47, 0.50), alpha=0.09):
     """Translucent, the Godot look (alpha ~0.08, 1 px soft, 20-30 px strokes), in a fresh asset each
     build. The old M_PhoneRain, reused and only cleared of its expressions, drew nothing translucent
     on the phone (s27/s28), nor did a fresh one with the depth test on (s33); with the depth test
@@ -624,9 +626,9 @@ def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSL
     link(camw, cam)
     tm = node(mat, unreal.MaterialExpressionTime, -1200, 300, ignore_pause=True)
     sp = lambda n, v, y: node(mat, unreal.MaterialExpressionScalarParameter, -1200, y, parameter_name=n, default_value=v)
-    px = sp("QuadPx", 1.0 if blend == unreal.BlendMode.BLEND_OPAQUE else 2.5, 500)
+    px = sp("QuadPx", 1.0 if blend == unreal.BlendMode.BLEND_OPAQUE else 2.0, 500)
     ins = [("WP", wp), ("Cam", cam), ("T", tm), ("Px", px), ("G", sp("GroundZ", 0.0, 600)),
-           ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.085, 680)), ("RankLo", sp("RankLo", rank_lo, 690)),
+           ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.12, 680)), ("RankLo", sp("RankLo", rank_lo, 690)),
            ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -1200, 700, parameter_name="WindDir",
                          default_value=unreal.LinearColor(0.7071, -0.7071, 0.0, 0.0))),
            ("Dbg", sp("DebugAllDrops", dbg, 800))]
@@ -635,7 +637,7 @@ def build_rain_material(name="M_PhoneRainT", blend=unreal.BlendMode.BLEND_TRANSL
     # A flat opacity: a streak shaped from the quad's UVs (s34) drew next to nothing on the phone,
     # where the flat-opacity probe of s32 drew; why is not known. A quad 1-1.5 px wide rasterises
     # as a broken, dotted line (s36 opacity ladder: even opacity 1 read faint), so the stroke is
-    # 2.5 px wide at a low opacity; the flash rides on the geometry (hidden drops collapse).
+    # 2 render px wide at a low opacity; the flash rides on the geometry (hidden drops collapse).
     op = sp("Alpha", alpha, 900)
     if probe:
         op = node(mat, unreal.MaterialExpressionConstant, -100, 0, r=1.0)

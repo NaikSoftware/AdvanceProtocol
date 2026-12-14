@@ -30,7 +30,7 @@ CURL_FORCE = "/Niagara/Modules/Update/Forces/V2/CurlNoiseForce.CurlNoiseForce"
 DRAG = "/Niagara/Modules/Update/Forces/Drag.Drag"
 SPAWN_BURST = "/Niagara/Modules/Emitter/SpawnBurst_Instantaneous.SpawnBurst_Instantaneous"
 SOLVER = "/Niagara/Modules/Solvers/SolveForcesAndVelocity.SolveForcesAndVelocity"
-LEVEL_ACTORS = {"NS_WreckFire": ("Wreck_Fire",), "NS_Rain": ("River_Rain", "Rain")}
+LEVEL_ACTORS = {"NS_WreckFire": ("Wreck_Fire",), "NS_WreckFirePhone": (), "NS_Rain": ("River_Rain", "Rain")}
 FORCE_MODULES = ("LinearForce", "CurlNoiseForce", "Drag")
 WIND_CM_S = (240.0, -240.0)     # 3.4 m/s toward the north-east: reads as a sideways lean from the yaw-45 camera
 T = {
@@ -289,7 +289,7 @@ FIRE_LIGHT_RADIUS = 550.0
 FLAME_VZ = 1.0       # sign picks which end of the card is up
 
 
-def build_wreck():
+def build_wreck(name="NS_WreckFire", flame=1.0, light_radius=FIRE_LIGHT_RADIUS, light_k=1.0):
     """Burning wreck: a port of the Godot wreck fire the owner approved (wreck_layer.gd, fire.gdshader,
     the column shader), construction and numbers, driven by particle age only (no material time, so
     the sim-time MP4 shows true motion).
@@ -305,7 +305,7 @@ def build_wreck():
       Glow      a light-renderer particle over the fire: 7 m radius, #e0702a, 0.85-1.15 on slow noise
                 (Godot's OmniLight flicker); it lights the hull and the ground around it.
     River is overcast (sky_clear 0): Godot draws no column shadow and no sun side on the smoke there."""
-    s = System("NS_WreckFire")
+    s = System(name)
     wx, wy = WIND_CM_S
     wl = (wx * wx + wy * wy) ** 0.5
     lean = (wx / wl * SMOKE_LEAN, wy / wl * SMOKE_LEAN)
@@ -325,7 +325,7 @@ def build_wreck():
         s.floats(f, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=1.0e7, Lifetime_Max=1.0e7)
         tempo = round((0.8 + 0.4 * _h1_py(sd * 17.0)) * 16.0) / 16.0
         wob = "(0.9f + 0.2f * %s)" % _vnoise("%s * %.4ff + %.4ff" % (age, 4.1 + 2.7 * sd, sd * 61.0))
-        qw = "(%.3ff * %s)" % (FLAME_W * scale / FIRE_FILL, wob)
+        qw = "(%.3ff * %s)" % (FLAME_W * scale * flame / FIRE_FILL, wob)
         frame = "(%s * 64.0f)" % _frac("%s * %.6ff + %.4ff" % (age, FLIPBOOK_FPS * tempo / 64.0, sd))
         pos = "Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)" % root
         size = "float2(%s, %s * %.1ff)" % (qw, qw, FIRE_CELL_ASPECT)
@@ -350,7 +350,7 @@ def build_wreck():
     h = "(pow(%s, 0.7f) * %.1ff)" % (t, COLUMN_HEIGHT)
     w = "(lerp(%.1ff, %.1ff, sqrt(%s)) * (1.0f + 0.6f * %s))" % (COLUMN_BASE_W, COLUMN_TOP_W, t, birth)
     wan = "(%s * 0.3f * %s)" % (w, t)
-    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE)
+    origin = (centre[0], centre[1], centre[2] + SMOKE_RISE * flame)
     pos = ("Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)"
            " + float3(%.4ff * %s + sin(%s * 37.0f + %s * 0.35f) * %s, %.4ff * %s + cos(%s * 23.0f + %s * 0.27f) * %s, %s)"
            % (origin + (lean[0], h, SD, age, wan, lean[1], h, SD, age, wan, h)))
@@ -403,8 +403,8 @@ def build_wreck():
     s.floats(gl, "ParticleSpawnScript", "InitializeParticle", Lifetime_Min=1.0e7, Lifetime_Max=1.0e7)
     flick = "(0.85f + 0.3f * %s)" % _vnoise("%s * 1.2f + 13.0f" % age)
     glow = {"Position": "Engine.Owner.Position + float3(%.1ff, %.1ff, %.1ff)" % (centre[0], centre[1], centre[2] + 0.12 * TILE),
-            "Color": "float4(%.3ff, %.3ff, %.3ff, 1.0f) * %.1ff * %s" % (FIRE_LIGHT_RGB + (FIRE_LIGHT_INTENSITY, flick)),
-            "LightRadius": "%.1ff" % FIRE_LIGHT_RADIUS}
+            "Color": "float4(%.3ff, %.3ff, %.3ff, 1.0f) * %.1ff * %s" % (FIRE_LIGHT_RGB + (FIRE_LIGHT_INTENSITY * light_k, flick)),
+            "LightRadius": "%.1ff" % light_radius}
     s.set_params(gl, "ParticleSpawnScript", glow)
     s.set_params(gl, "ParticleUpdateScript", glow)
     tool(NS + "RemoveRenderer", {"rendererRef": s._ref(gl, renderer=0)})
@@ -433,3 +433,9 @@ if __name__ == "__main__":
         build_rain_phone()
     if "wreck" in which:
         build_wreck()
+    if "wreck_phone" in which:
+        # Phone critic (round 5): at the phone's zoom the flame read twice too big over the hull,
+        # and the hull wanted a warm flickering light about a tile across. Niagara lights cast no
+        # shadow; phone_map.py links this copy on River_Phone only. At the desktop intensity the
+        # phone showed no warm cast at all on the hull or the ground (s41).
+        build_wreck("NS_WreckFirePhone", flame=0.5, light_radius=1.0 * TILE, light_k=4.0)

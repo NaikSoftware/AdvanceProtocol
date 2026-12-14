@@ -124,6 +124,39 @@ def sun_shadow(h_ground, h_occ, px_cm):
     return lit / len(rays)
 
 
+# Bank reflection (T_PhoneRiverDepth B): mobile single-layer water has no screen-space reflection,
+# so the dark mirror of the banks, bushes and trees that lines the desktop river (critic round 5)
+# is baked. Seen from the fixed rig (yaw -135, pitch ~40-55 deg) the mirror image of anything on
+# the bank lies on the water toward the camera (+X +Y), as far out as the object stands tall over
+# the water times cot(pitch); a water pixel takes the tallest such occluder behind it. At the true
+# cot(45 deg) = 1 the low banks gave a hairline (s41 bake: 0.6 % of the water); the desktop's
+# rippled mirror smears it, so the reach is stretched.
+REFL_STRETCH = 2.5
+REFL_MAX_CM = 900.0
+
+
+def bank_reflection(hl2, ho2, wz_full, n):
+    m = hl2.shape[0]
+    px = SIZE / m
+    wz = cv2.resize(np.nan_to_num(wz_full, nan=-1e4).astype(np.float32), (m, m), interpolation=cv2.INTER_NEAREST)
+    # The spline is drawn as wide segments over the banks too: water is where it stands over the land.
+    water = (wz > -1e3) & (wz > hl2 + 1.0)
+    # Height over the nearest water level: the land pixels have no surface of their own; the
+    # river's level is close to constant over a few metres, so dilate it out from the water.
+    lvl = np.where(water, wz, -1e4).astype(np.float32)
+    lvl = cv2.dilate(lvl, np.ones((3, 3), np.uint8), iterations=int(REFL_MAX_CM / px) + 2)
+    rel = np.where(water, 0.0, np.clip(np.maximum(ho2, hl2) - lvl, 0.0, 1e4))
+    out = np.zeros((m, m), np.float32)
+    step = px * np.sqrt(2.0)          # one image diagonal: -X is row +, -Y is column -
+    for k in range(1, int(REFL_MAX_CM / step) + 1):
+        src = np.roll(np.roll(rel, -k, axis=0), k, axis=1)
+        t = k * step
+        out = np.maximum(out, np.clip((src * REFL_STRETCH - t) / 150.0, 0.0, 1.0) * (1.0 - t / REFL_MAX_CM) ** 0.5)
+    out = cv2.GaussianBlur(out * water, (0, 0), 1.5)
+    print("bank reflection: water share %.3f, mean on water %.3f" % (water.mean(), out[water].mean()), flush=True)
+    return np.clip(out, 0.0, 1.0)
+
+
 def water_surface(n):
     """Water surface height per pixel near the river (NaN elsewhere): the river spline drawn as
     wide segments carrying its height."""
@@ -244,7 +277,7 @@ def main():
     # weak sun's shadow and the sky occlusion, the contact ring round piers and abutments included.
     ao2 = cv2.resize(ao.astype(np.float32), (2048, 2048), interpolation=cv2.INTER_AREA)
     wshade = (1.0 - (1.0 - WATER_SUN_SHADE) * (1.0 - lit)) * ao2
-    rgb = np.dstack([d2, np.clip(wshade, 0, 1), np.zeros_like(d2)])
+    rgb = np.dstack([d2, np.clip(wshade, 0, 1), bank_reflection(hl2, ho2, wz, n)])
     Image.fromarray((rgb * 255 + 0.5).astype(np.uint8), "RGB").save(os.path.join(D, "T_PhoneRiverDepth.png"))
 
     c = np.asarray(Image.open(os.path.join(D, "T_PhoneGround_C.png")).convert("RGB"))
