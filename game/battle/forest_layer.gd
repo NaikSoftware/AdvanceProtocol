@@ -1036,8 +1036,12 @@ func intact_crowns(bare: bool = false) -> PackedVector3Array:
 		if _is_bare(c["node"]) == bare:
 			out.append(Vector3(c["pos"].x, c["pos"].y, float(c["own_r"])))
 	for e: Dictionary in plan:
-		# Колода лежить на землі й неба не закриває.
-		if not e["ground"] and not String(e["node"]).begins_with("Log") and _is_bare(e["node"]) == bare:
+		# Колода лежить на землі й неба не закриває. Підлісок (до LOW_KEEP) закриває його не більше за голе дерево: де дерево
+		# біля дроту стало кущем, глибина намету лягала б чорною дірою посеред лісу.
+		if e["ground"] or String(e["node"]).begins_with("Log"):
+			continue
+		var low: bool = float(_lib[e["node"]]["h"]) * (e["xf"] as Transform3D).basis.get_scale().y <= LOW_KEEP
+		if (_is_bare(e["node"]) or low) == bare:
 			out.append(Vector3(e["pos"].x, e["pos"].y, float(e["r"])))
 	return out
 

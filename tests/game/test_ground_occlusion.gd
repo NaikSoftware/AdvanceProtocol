@@ -305,8 +305,9 @@ func test_late_birches_and_shrubs_are_bare_and_logs_shade_nothing() -> void:
 	var f: ForestLayer = _cached("river").forest()
 	var leafy: PackedVector3Array = f.intact_crowns()
 	var bare: PackedVector3Array = f.intact_crowns(true)
-	# Голих крон на Ріці 380 (берези, дуби й кущі без листя): ±10 ловить і зниклі голі дуби, і зайвий підріст.
-	assert_almost_eq(bare.size(), 380, 10)
+	# Голих крон на Ріці 565 (берези, дуби й кущі без листя та підлісок до LOW_KEEP): ±10 ловить і зниклі голі дуби, і
+	# зайвий підріст.
+	assert_almost_eq(bare.size(), 565, 10)
 	for c: Vector3 in bare:
 		assert_false(c in leafy)
 	assert_true(f._is_bare("Birch_A"), "гола береза")
@@ -319,3 +320,24 @@ func test_late_birches_and_shrubs_are_bare_and_logs_shade_nothing() -> void:
 		if String(e["node"]).begins_with("Log"):
 			var at := Vector3(e["pos"].x, e["pos"].y, float(e["r"]))
 			assert_false(at in leafy or at in bare, "колода")
+
+
+## Підлісок (не вищий за ForestLayer.LOW_KEEP) неба не закриває, як і голе дерево: під ним слабка пляма BARE_K, а не
+## глибина намету. Інакше там, де дерево біля дроту стало кущем (Ridge, південно-східний гай), земля між кущами лягала
+## майже чорними дірами посеред лісу.
+func test_low_undergrowth_shades_like_a_bare_tree() -> void:
+	var f: ForestLayer = _cached("ridge").forest()
+	var leafy: PackedVector3Array = f.intact_crowns()
+	var bare: PackedVector3Array = f.intact_crowns(true)
+	var low: int = 0
+	for e: Dictionary in f._intact_plan:
+		if e["ground"] or String(e["node"]).begins_with("Log"):
+			continue
+		var top: float = float(f._lib[e["node"]]["h"]) * (e["xf"] as Transform3D).basis.get_scale().y
+		var at := Vector3(e["pos"].x, e["pos"].y, float(e["r"]))
+		if top <= ForestLayer.LOW_KEEP:
+			low += 1
+			assert_true(at in bare and not at in leafy, "%s %.2f: підлісок" % [e["node"], top])
+		elif not f._is_bare(e["node"]):
+			assert_true(at in leafy, "%s %.2f: дерево" % [e["node"], top])
+	assert_gt(low, 20, "передумова: підлісок на Ridge")
