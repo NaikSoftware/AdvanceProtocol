@@ -13,7 +13,10 @@ Same tile rig as phone_ground_bake.py (orthographic SceneCapture2D straight down
 target exported as EXR, so height = CAM_Z - depth. The level is left as it was: the temporary
 PhoneHeightBakeCapture actor is removed and the two LOD cvars are restored to their previous values.
 
-Env: RIVER_HBAKE_TILE_PX (1024), RIVER_HBAKE_MODES (land,all), RIVER_HBAKE_ONLY=i_j.
+Mode "col" (s57): the props alone (no landscape), SCS_BASE_COLOR, h_col_x<i>_y<j>.exr: the colour
+phone_ground_ao.py projects into the river's baked mirror (T_PhoneRiverReflection).
+
+Env: RIVER_HBAKE_TILE_PX (1024), RIVER_HBAKE_MODES (land,all; col), RIVER_HBAKE_ONLY=i_j.
 """
 import os
 import sys
@@ -82,8 +85,11 @@ def main():
         ses.execute_console_command(world, "foliage.ForceLOD 0")
         for mode in MODES:
             cc.clear_show_only_components()
-            cc.show_only_actor_components(land[0], True)
-            if mode == "all":
+            cc.set_editor_property("capture_source", unreal.SceneCaptureSource.SCS_BASE_COLOR if mode == "col"
+                                   else unreal.SceneCaptureSource.SCS_SCENE_DEPTH)
+            if mode != "col":
+                cc.show_only_actor_components(land[0], True)
+            if mode in ("all", "col"):
                 for a in props:
                     cc.show_only_actor_components(a, True)
             for i in range(TILES):

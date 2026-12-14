@@ -180,6 +180,69 @@ def bank_reflection(hl2, ho2, wz_full, n):
     return np.clip(out, 0.0, 1.0)
 
 
+# The river's mirror in colour (s57, T_PhoneRiverReflection, river plan step 4): the owner found no
+# reflections on the phone river, where the desktop's Lumen mirrors the reeds, crowns, banks and
+# bridges. Same projection as bank_reflection (seen from the rig, the mirror image of something of
+# height h over the water lies ~h * cot(elevation) toward the camera), but front to back with
+# colour: a water texel shows the first thing its mirrored ray meets, in the colour of that thing
+# seen from above (the props' base colour, h_col tiles; the bank's from the ground bake). RGB sRGB,
+# A coverage. A top view keeps crowns and banks; truss openings close up.
+MIRROR_STRETCH = 1.25
+MIRROR_MAX_CM = 1400.0
+MIRROR_EDGE_CM = 60.0              # soft top edge of a reflected silhouette
+MIRROR_PROP_MAX = 0.35
+
+
+def stitch_col():
+    rows = []
+    for i in reversed(range(TILES)):
+        rows.append(np.concatenate([cv2.imread(os.path.join(T, "h_col_x%d_y%d.exr" % (i, j)), cv2.IMREAD_UNCHANGED)[..., 2::-1]
+                                    for j in range(TILES)], axis=1))
+    return np.concatenate(rows, axis=0).astype(np.float32)
+
+
+def mirror_colour(hl2, ho2, wz_full, ground_srgb):
+    m = hl2.shape[0]
+    px = SIZE / m
+    col = stitch_col()
+    col = cv2.resize(col, (m, m), interpolation=cv2.INTER_AREA)
+    col = np.where(col <= 0.0031308, col * 12.92, 1.055 * np.power(np.clip(col, 0.0, 1.0), 1.0 / 2.4) - 0.055)
+    # Seen from above the crowns and roofs are lit; in the mirror one sees their shaded sides and
+    # undersides: capped at the withered bank's value (sRGB max 0.35), hue kept.
+    col = col * np.minimum(1.0, MIRROR_PROP_MAX / np.maximum(col.max(axis=2, keepdims=True), 1e-4))
+    prop = ((ho2 - hl2) > 30.0)[..., None]
+    # Thin reeds and twigs average out against the capture's black background at 20 cm: where a
+    # prop's colour came out near black, the bank's own colour, darkened.
+    seen = (col.max(axis=2, keepdims=True) > 0.08)
+    src_c = np.where(prop, np.where(seen, col, ground_srgb * 0.6), ground_srgb).astype(np.float32)
+    wz = cv2.resize(np.nan_to_num(wz_full, nan=-1e4).astype(np.float32), (m, m), interpolation=cv2.INTER_NEAREST)
+    water = (wz > -1e3) & (wz > hl2 + 1.0)
+    lvl = np.where(water, wz, -1e4).astype(np.float32)
+    lvl = cv2.dilate(lvl, np.ones((3, 3), np.uint8), iterations=int(MIRROR_MAX_CM / px) + 2)
+    rel = np.where(water, 0.0, np.clip(np.maximum(ho2, hl2) - lvl, 0.0, 1e4)).astype(np.float32)
+    acc_a = np.zeros((m, m), np.float32)
+    acc_c = np.zeros((m, m, 3), np.float32)
+    step = px * np.sqrt(2.0)
+    for k in range(1, int(MIRROR_MAX_CM / step) + 1):
+        sr = np.roll(np.roll(rel, -k, axis=0), k, axis=1)
+        t = k * step
+        cov = np.clip((sr * MIRROR_STRETCH - t) / MIRROR_EDGE_CM, 0.0, 1.0) * (1.0 - t / MIRROR_MAX_CM) ** 0.5
+        new = cov * (1.0 - acc_a)
+        if not new.any():
+            continue
+        sc = np.roll(np.roll(src_c, -k, axis=0), k, axis=1)
+        acc_c += new[..., None] * sc
+        acc_a += new
+    rgb = acc_c / np.maximum(acc_a, 1e-4)[..., None]
+    a = acc_a * water
+    a = cv2.GaussianBlur(a, (0, 0), REFL_BLUR_PX)
+    rgb = cv2.GaussianBlur(rgb * acc_a[..., None], (0, 0), REFL_BLUR_PX) / np.maximum(cv2.GaussianBlur(acc_a, (0, 0), REFL_BLUR_PX), 1e-4)[..., None]
+    # Onto the land a few texels, so the water outline ends the mirror (as bank_reflection).
+    a = np.maximum(a, cv2.dilate(a, np.ones((5, 5), np.uint8)) * (1.0 - water))
+    print("mirror: coverage on water mean %.3f, >0.5 share %.3f" % (a[water].mean(), (a[water] > 0.5).mean()), flush=True)
+    return np.dstack([np.clip(rgb, 0, 1), np.clip(a, 0, 1)])
+
+
 def water_surface(n):
     """Water surface height per pixel near the river (NaN elsewhere): the river spline drawn as
     wide segments carrying its height."""
@@ -311,6 +374,11 @@ def main():
 
     c = np.asarray(Image.open(os.path.join(D, "T_PhoneGround_C.png")).convert("RGB"))
     big = c.shape[0]
+    if os.path.exists(os.path.join(T, "h_col_x0_y0.exr")):
+        g2 = cv2.resize(c, (2048, 2048), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+        mir = mirror_colour(hl2, ho2, wz, g2)
+        Image.fromarray((mir * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(D, "T_PhoneRiverReflection.png"))
+        del g2, mir
     up = lambda a: cv2.resize(a, (big, big), interpolation=cv2.INTER_LINEAR)  # noqa: E731
     wet_b = up(wet)
     shade = 1.0 - (1.0 - SUN_SHADE) * (1.0 - np.clip(up(lit), 0.0, 1.0))

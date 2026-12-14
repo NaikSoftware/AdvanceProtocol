@@ -161,6 +161,15 @@ return float3(0.78, 0.82, 0.86) * (b * k * Amount * Exposure);
 """
 
 
+def import_river_reflection():
+    """T_PhoneRiverReflection (phone_ground_ao.mirror_colour): the river's baked mirror, sRGB colour
+    and linear coverage in alpha. M_RiverWaterBody samples it, so it is imported before that
+    material is built (in the editor) as well as with the ground textures."""
+    p = os.path.join(GROUND_PNG, "T_PhoneRiverReflection.png")
+    if os.path.exists(p):
+        import_png(p, "T_PhoneRiverReflection", True, "TC_DEFAULT")
+
+
 def build_ground():
     src = {k: os.path.join(GROUND_PNG, "T_PhoneGround_%s.png" % k) for k in ("CA", "N")}
     src["D"] = os.path.join(GROUND_PNG, "T_PhoneRiverDepth.png")
@@ -180,6 +189,7 @@ def build_ground():
         import_png(src["CA"], "T_PhoneGround_C", True, "TC_DEFAULT")
         import_png(src["N"], "T_PhoneGround_N", False, "TC_NORMALMAP")
         import_png(src["D"], "T_PhoneRiverDepth", False, "TC_DEFAULT")   # R depth, G water shade
+        import_river_reflection()
     mat = new_material("M_PhoneLandscape")
     mat.set_editor_property("tangent_space_normal", False)    # the bake holds world normals
     wp = node(mat, unreal.MaterialExpressionWorldPosition, -1400, 0)
@@ -873,6 +883,7 @@ FAR_PROP_SATURATION = 0.25    # the chords read cream at z20 against the desktop
 # 71 against the desktop's 55, the near faces 90 against 87, the deck equal (68 / 67). Lumen keeps
 # the inner faces in the sky's shade; here the parapets and abutments take x0.85, the deck as it is.
 BRIDGE_ALBEDO = 0.92 * 0.85      # M_PropDetail's PhonePropAlbedo default is 0.92
+BRIDGE_INNER_SHADE = 0.2          # the parapets' inner faces: 66 against the desktop's 55 (s56)
 
 
 def bridge_material(src):
@@ -885,6 +896,7 @@ def bridge_material(src):
         mi, _ = uu.create_asset(name, DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, src)
     MEL.set_material_instance_scalar_parameter_value(mi, "PhonePropAlbedo", BRIDGE_ALBEDO)
+    MEL.set_material_instance_scalar_parameter_value(mi, "PhoneInnerShade", BRIDGE_INNER_SHADE)
     MEL.update_material_instance(mi)
     uu.save(mi)
     return mi

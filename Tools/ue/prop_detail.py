@@ -573,6 +573,25 @@ def build_master(defaults, tmap, masked):
     pcol = _custom(g, "PD_PhoneSaturation", "float l = dot(C, float3(0.2126, 0.7152, 0.0722));\n"
                    "return lerp(float3(l, l, l), C, S);", "CMOT_FLOAT3",
                    [("C", g.mul(color, alb)), ("S", g.scalar("PhonePropSaturation", 1.0, "Phone"))], x=-300)
+    # Per instance (default 0, no change): faces that look back at the object's own long axis (a
+    # bridge parapet's inner side, between the two parapets) lose the sky the mobile renderer gives
+    # every face; the desktop's Lumen keeps them in shade (s56: inner faces 66 against 55, the
+    # outer faces already matched). Local space: the cross axis is the shorter of the bounds' x, y.
+    lpos = g.node(unreal.MaterialExpressionTransformPosition, -700,
+                  transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
+                  transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    g.link(wp, lpos, "")
+    lnrm = g.node(unreal.MaterialExpressionTransform, -700,
+                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    g.link(g.node(unreal.MaterialExpressionVertexNormalWS, -900), lnrm, "")
+    pcol = _custom(g, "PD_PhoneInnerShade",
+                   "float a = B.x < B.y ? P.x : P.y;\n"
+                   "float n = B.x < B.y ? N.x : N.y;\n"
+                   "float k = saturate(-sign(a) * n * 2.0) * saturate(abs(a) / 40.0);\n"
+                   "return C * (1.0 - S * k);", "CMOT_FLOAT3",
+                   [("C", pcol), ("P", lpos), ("N", lnrm), ("B", g.node(unreal.MaterialExpressionObjectBounds, -900)),
+                    ("S", g.scalar("PhoneInnerShade", 0.0, "Phone"))], x=-200)
     g.link(pcol, bc_sw, "ES3_1")
     color, fem = M.phone_edge_fog(g, bc_sw)
     g.out(fem, "MP_EMISSIVE_COLOR")
