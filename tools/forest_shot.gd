@@ -2,9 +2,11 @@ extends Node
 ## Кадри лісу для порівняння «до/після» й з референсом: екран бою (світло, небо, запечена земля карти) камерою гри,
 ## без MSAA і з масштабом 1, як на телефоні. Один запуск — серія кадрів:
 ##   tools/godot_run.sh --path . res://tools/forest_shot.tscn --fixed-fps 30 -- <out_dir> <кадр> [<кадр> ...]
-## Кадр — `назва=карта:зум:x,y[:lane=x0-x1,y][:unit=x,y]`:
+## Кадр — `назва=карта:зум:x,y[:lane=x0-x1,y][:unit=x,y][:msaa=n]`:
 ## - lane: клітинки x0..x1 рядка y — проламаний ліс (просіка танка), показаний так, ніби глядач її знає;
-## - unit: перший юніт активного гравця стоїть у клітинці x,y (юніт під кроною) — лише в цьому кадрі.
+## - unit: перший юніт активного гравця стоїть у клітинці x,y (юніт під кроною) — лише в цьому кадрі;
+## - msaa: Viewport.MSAA цього кадру (2 — 4×; решта кадрів — без MSAA). Перемикання перезбирає шейдери крон,
+##   тож такий кадр — останнім.
 ## Кадр — <out_dir>/<назва>.png; у лог іде FOREST_SHOT <назва> renderer msaa scale.
 
 const SETTLE_FRAMES: int = 60
@@ -50,6 +52,11 @@ func _shot(out_dir: String, spec: String) -> void:
 		if c is CanvasLayer:
 			(c as CanvasLayer).visible = false
 	var board_view: BoardView = _screen.get_node("%BoardView")
+	var msaa: int = Viewport.MSAA_DISABLED
+	for extra: String in parts.slice(3):
+		if extra.begins_with("msaa="):
+			msaa = int(extra.get_slice("=", 1))
+	get_viewport().msaa_3d = msaa as Viewport.MSAA
 	board_view.apply_msaa(get_viewport().msaa_3d)
 	var state: BattleState = MatchService.state
 	var moved: bool = false
