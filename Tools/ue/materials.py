@@ -960,6 +960,9 @@ def phone_edge_fog(g, base, emissive=None, x=-300):
         "return " + EDGE_FOG_HLSL + " * 0.97;") % (bx0, by0, bx1, by1),
         "CMOT_FLOAT1", [("WP", g.node(unreal.MaterialExpressionWorldPosition, x - 300)),
                         ("C", g.node(unreal.MaterialExpressionCameraPositionWS, x - 300))], x=x)
+    # Per instance: the far west truss lost its chords in the full haze (critic s52, p5-p95 spread
+    # 6 against the desktop's 14); phone_map gives that bridge instances at 0.5.
+    fog = g.mul(fog, g.scalar("PhoneEdgeFogScale", 1.0, "Phone"))
     g.last_edge_fog = fog          # for a caller that fades its opacity mask with the fog too
     em0 = emissive if emissive is not None else g.const3((0.0, 0.0, 0.0))
     haze = g.mul(g.mul(g.const3(PHONE_HAZE), PHONE_EXPOSURE_INV), fog)

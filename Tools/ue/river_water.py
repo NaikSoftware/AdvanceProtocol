@@ -222,14 +222,22 @@ def build(Graph, materials_mod, log):
     # where the specular still mirrors the sky. The baked bank mirror (t.b) keeps it dark under
     # the banks, and the baked shade and the edge fog take it like the body. At 1.4 (s52b) the
     # pond read 119 against 107 and the upstream reach 116 against 102: 0.8 from the linear excess.
+    # Critic s52: at z6 the far water read +6..+14 over the desktop (bands 0-240: 107 against
+    # 93-102) while z12 matched, so the term eases with the camera height: x0.55 at the zoom-6
+    # camera (z 36 m), full from the zoom-12 one (86 m) up.
     nw = g.node(unreal.MaterialExpressionTransform, -400,
                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     g.link(g.lerp(comb, g.const3((0.0, 0.0, 1.0)), flat), nw, "")
     fres = materials_mod.custom(g, "PhoneSkyFresnel",
                                 "float nv = saturate(dot(normalize(N), V));\n"
-                                "return max(pow(1.0 - nv, 5.0) - B, 0.0) * lerp(Wo, 1.0, G) * (1.0 - Tb);", "CMOT_FLOAT1", [
+                                "float h = lerp(Lo, 1.0, saturate((C.z - Z0) / (Z1 - Z0)));\n"
+                                "return max(pow(1.0 - nv, 5.0) - B, 0.0) * lerp(Wo, 1.0, G) * (1.0 - Tb) * h;", "CMOT_FLOAT1", [
         ("N", nw), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
+        ("C", g.node(unreal.MaterialExpressionCameraPositionWS, -800)),
+        ("Lo", g.scalar("PhoneFresnelLowCam", 0.55, "Phone")),
+        ("Z0", g.scalar("PhoneFresnelLowCamZ", 3600.0, "Phone")),
+        ("Z1", g.scalar("PhoneFresnelHighCamZ", 8640.0, "Phone")),
         ("B", g.scalar("PhoneFresnelBase", 0.3 ** 5, "Phone")), ("G", glint),
         ("Wo", g.scalar("PhoneFresnelOutsideGlint", 0.3, "Phone")), ("Tb", g.mask(phone, b=True))], x=-600)
     refl = g.mul(g.mul(g.const3((0.118 / 0.135, 1.0, 0.132 / 0.135)), g.scalar("PhoneSkyReflection", 0.8, "Phone")), fres)

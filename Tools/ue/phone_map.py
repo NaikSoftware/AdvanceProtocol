@@ -186,6 +186,19 @@ def phone_swaps(sub):
                     shrub_mi = pa.yard_shrub_material(c.get_material(0))
                 c.set_material(0, shrub_mi)
                 log("yard shrub material on %s" % a.get_actor_label())
+    import river_common as rc
+    bx0, by0, bx1, by1 = rc.BOARD_EXTENT_CM
+    for a in sub.get_all_level_actors():
+        if str(a.get_folder_path()) != "River/Bridge":
+            continue
+        p = a.get_actor_location()
+        if bx0 <= p.x <= bx1 and by0 <= p.y <= by1:
+            continue
+        for c in a.get_components_by_class(unreal.StaticMeshComponent):
+            for i, m in enumerate(c.get_materials()):
+                if m is not None:
+                    c.set_material(i, pa.far_prop_material(m))
+        log("far bridge %s: edge fog x%.2f" % (a.get_actor_label(), pa.FAR_PROP_EDGE_FOG))
     phone_no_nanite(sub)
     phone_lighting(sub)
 

@@ -824,7 +824,10 @@ def build_time_debug():
 # at 0.55 for the bare cherries (materials.PHONE_BARE_ALBEDO), which these shrubs share; on the
 # phone map (phone_map.py) they take this instance of it instead, lit like the meadow bushes and
 # with less of the inner-crown shade in their sky term.
-PHONE_YARD_SHRUB = {"PhoneBareAlbedo": 1.0, "PhoneBareInner": 0.7, "PhoneBareTop": 1.0, "PhoneCrownInner": 0.8}
+# At bare albedo 1.0 (s52) they overshot: tight boxes 66-69 against the desktop's 42-44 (critic
+# s52), and grey: half the albedo and a slight olive cast (blue down).
+PHONE_YARD_SHRUB = {"PhoneBareAlbedo": 0.5, "PhoneBareInner": 0.7, "PhoneBareTop": 1.0, "PhoneCrownInner": 0.8}
+PHONE_YARD_SHRUB_TINT = (1.0, 0.97, 0.82)
 YARD_SHRUB_KEYS = ("yard_lilac", "yard_berry", "yard_elder")
 
 
@@ -837,9 +840,33 @@ def yard_shrub_material(parent):
     MEL.set_material_instance_parent(mi, parent)
     for k, v in PHONE_YARD_SHRUB.items():
         MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+    MEL.set_material_instance_vector_parameter_value(mi, "FoliageTint", unreal.LinearColor(*PHONE_YARD_SHRUB_TINT, 1.0))
     MEL.update_material_instance(mi)
     uu.save(mi)
     log("yard shrubs: %s over %s" % (mi.get_name(), parent.get_name()))
+    return mi
+
+
+# Bridges past the board edge (the far west truss, critic s52: dotted, p5-p95 spread 6 against the
+# desktop's 14 in the full haze): instances of their slots at half the edge fog
+# (materials.phone_edge_fog PhoneEdgeFogScale), on the phone map only. Half the fog alone left the
+# pale chords as light dots over the haze (s53a); the desktop reads them as dark lines, so the
+# albedo drops too (PhonePropAlbedo, prop_detail, 0.92 elsewhere).
+FAR_PROP_EDGE_FOG = 0.5
+FAR_PROP_ALBEDO = 0.35
+
+
+def far_prop_material(src):
+    """MI_PhoneFar_<src> over a prop slot's instance; updated in place, never deleted."""
+    name = "MI_PhoneFar_" + src.get_name()
+    mi = uu.load(DIR + "/" + name)
+    if mi is None:
+        mi, _ = uu.create_asset(name, DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, src)
+    MEL.set_material_instance_scalar_parameter_value(mi, "PhoneEdgeFogScale", FAR_PROP_EDGE_FOG)
+    MEL.set_material_instance_scalar_parameter_value(mi, "PhonePropAlbedo", FAR_PROP_ALBEDO)
+    MEL.update_material_instance(mi)
+    uu.save(mi)
     return mi
 
 
