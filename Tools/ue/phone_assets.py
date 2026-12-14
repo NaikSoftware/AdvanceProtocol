@@ -219,6 +219,22 @@ def build_ground():
                                   ("RG", node(mat, unreal.MaterialExpressionScalarParameter, -900, 400, parameter_name="RoughGloss", default_value=0.3))],
                 otype="CMOT_FLOAT1", x=-300, y=300, desc="GlossFromTint")
     MEL.connect_material_property(gl, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # The glossy asphalt mirrored the bright overcast sky through the default specular 0.5 and read
+    # pale and speckled (critic s22: L118 against the desktop's wet asphalt L59): on the cool-tint
+    # mask the specular drops (as the desktop puddles, PuddleSpecular) and the albedo darkens.
+    kw = custom(mat, "return saturate((C.b / max(C.r, 0.004) - 0.75) * 3.0);", [("C", (out["C"], "RGB"))],
+                otype="CMOT_FLOAT1", x=-450, y=450, desc="WetMask")
+    spl = node(mat, unreal.MaterialExpressionLinearInterpolate, -250, 450, const_a=0.5)
+    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 520, parameter_name="WetSpecular", default_value=0.3), spl, "B")
+    link(kw, spl, "Alpha")
+    MEL.connect_material_property(spl, "", unreal.MaterialProperty.MP_SPECULAR)
+    abl = node(mat, unreal.MaterialExpressionLinearInterpolate, -250, 600, const_a=1.0)
+    link(node(mat, unreal.MaterialExpressionScalarParameter, -450, 600, parameter_name="WetAlbedo", default_value=0.8), abl, "B")
+    link(kw, abl, "Alpha")
+    bc = node(mat, unreal.MaterialExpressionMultiply, -100, -300)
+    link(out["C"], bc, "A", "RGB")
+    link(abl, bc, "B")
+    MEL.connect_material_property(bc, "", unreal.MaterialProperty.MP_BASE_COLOR)
     # Rain on the puddles and the wet asphalt (the same cool-tint mask as the gloss): expanding
     # ring glints, so the rain reads on the ground too, not only in the air.
     import fx_materials
@@ -520,7 +536,8 @@ float keep = Density * pow(6.0 / zoom, 2.0);
 float3 outp = c;     // hidden: the quad collapses onto its centre and draws nothing
 float vis = 0.0;
 if (Dbg > 0.5) {
-    outp = WP; vis = 1.0;
+    // Probe: every base quad drawn, bobbing 1 m with Time like the debug cubes.
+    outp = WP + float3(0.0, 0.0, sin(T * 3.0) * 100.0); vis = 1.0;
 } else if (rank < keep) {
     float ph = T / 0.25 + h1;
     float k = floor(ph);
@@ -532,9 +549,9 @@ if (Dbg > 0.5) {
     float3 vel = float3(Wind.x * 0.25 * fall, Wind.y * 0.25 * fall, -fall);
     // A 0.2 s flash: the drop slides a third of its fall, which keeps it inside the mesh bounds.
     float3 head = float3(c.xy + (float2(j1, j2) - 0.5) * 1600.0, G + 300.0 + j3 * (Top - 300.0)) + vel * age * 0.3;
-    // Streak 0.5-1 m at zoom 6 (critic s20: 40 px scratches read as lavender wire): a shorter
-    // exposure than Godot's 0.033 s, which on this taller fall drew 1.5 m.
-    float3 tail = head - vel * 0.018 * lerp(0.7, 1.3, h2);
+    // Streak 15-25 px at zoom 6 (critic s22): a short exposure, so a drop reads as a tick, not wire;
+    // the 0.033 s of Godot drew 1.5 m on this taller fall.
+    float3 tail = head - vel * 0.010 * lerp(0.7, 1.3, h2);
     float dist = length(Cam - head);
     vis = (age < 0.2 ? sin(3.14159 * age / 0.2) : 0.0) * smoothstep(1.5 * TILE, 4.0 * TILE, dist)
           * lerp(0.6, 1.5, frac(h2 * 5.17)) * lerp(1.0, 0.55, saturate(dist / (60.0 * TILE)));
@@ -551,9 +568,13 @@ if (Dbg > 0.5) {
 """
 
 
-def build_rain_material(name="M_PhoneRain"):
+def build_rain_material(name="M_PhoneRain", blend=unreal.BlendMode.BLEND_OPAQUE, dbg=None):
+    """Opaque on the phone: no translucent material on SM_PhoneRain draws there (s27/s28 probes: the
+    same drops through an opaque copy drew, the translucent ones did not, a flat opacity included),
+    so a streak is a thin opaque line in the grey a 15% blend would give over the meadow."""
+    dbg = RAIN_DEBUG if dbg is None else dbg
     mat = new_material(name)
-    uu.set_props(mat, {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT,
+    uu.set_props(mat, {"blend_mode": blend,
                        "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "two_sided": True},
                  None, "M_PhoneRain")
     import fx_materials
@@ -568,27 +589,28 @@ def build_rain_material(name="M_PhoneRain"):
     link(camw, cam)
     tm = node(mat, unreal.MaterialExpressionTime, -1200, 300, ignore_pause=True)
     sp = lambda n, v, y: node(mat, unreal.MaterialExpressionScalarParameter, -1200, y, parameter_name=n, default_value=v)
-    px = sp("QuadPx", 2.0, 500)
+    px = sp("QuadPx", 1.5, 500)
     ins = [("WP", wp), ("Cam", cam), ("T", tm), ("Px", px), ("G", sp("GroundZ", 0.0, 600)),
            ("Top", sp("Top", RAIN_TOP, 650)), ("Density", sp("Density", 0.25, 680)),
            ("Wind", node(mat, unreal.MaterialExpressionVectorParameter, -1200, 700, parameter_name="WindDir",
                          default_value=unreal.LinearColor(0.7071, -0.7071, 0.0, 0.0))),
-           ("Dbg", sp("DebugAllDrops", RAIN_DEBUG, 800))]
+           ("Dbg", sp("DebugAllDrops", dbg, 800))]
     wpo = custom(mat, RAIN_BODY + "return outp - WP;", ins, x=-500, y=300, desc="RainDrop")
     MEL.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-    # The quad corner and the drop's visibility, to the pixel shader in one interpolator.
-    visn = custom(mat, RAIN_BODY + "return float3(cr, vis);", ins, x=-500, y=600, desc="RainVis")
-    interp = node(mat, unreal.MaterialExpressionVertexInterpolator, -300, 600)
-    link(visn, interp, "VS")
-    op = custom(mat, "float across = 1.0 - smoothstep(0.0, 1.0, abs(V.x - 0.5) * Px);\n"
-                     "return A * across * sin(3.14159 * saturate(V.y)) * saturate(V.z);",
-                [("Px", px), ("V", interp), ("A", sp("Alpha", 0.2, 900))],
+    # The streak's shape from the quad's own UVs (U across, V along), not from the interpolator: a
+    # Custom-node VertexInterpolator is not proven on the phone, and a dead one zeroes the opacity.
+    # The flash and the distance dimming ride on the geometry instead (hidden drops collapse).
+    uv0 = node(mat, unreal.MaterialExpressionTextureCoordinate, -300, 0)
+    op = custom(mat, "float across = 1.0 - smoothstep(0.0, 1.0, abs(UV.x - 0.5) * Px);\n"
+                     "return A * across * sin(3.14159 * saturate(UV.y));",
+                [("Px", px), ("UV", uv0), ("A", sp("Alpha", 0.2, 900))],
                 otype="CMOT_FLOAT1", x=-100, y=0, desc="StreakShape")
-    MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
+    if blend != unreal.BlendMode.BLEND_OPAQUE:
+        MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
     # Godot's tint (0.66, 0.69, 0.72) read lavender over the olive ground at 4x: a neutral grey
     # a little above the water and the asphalt, so a streak reads as wet light, not wire.
-    em = custom(mat, "return float3(0.42, 0.43, 0.44) * B * E * max(V.z, 1.0);",
-                [("B", sp("Brightness", 2.5, 1000)), ("V", interp),
+    em = custom(mat, "return float3(0.42, 0.43, 0.44) * B * E;",
+                [("B", sp("Brightness", 0.3, 1000)),
                  ("E", sp("RainExposure", fx_materials.SCENE_EXPOSURE_INV, 1100))], x=-100, y=200, desc="RainColour")
     MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(mat)
@@ -640,11 +662,42 @@ def build_rain_mesh(mat):
     # Drops wander 8 m per cycle and slide a little down their streak: grow the bounds to match.
     sm.set_editor_property("positive_bounds_extension", unreal.Vector(1000.0, 1000.0, 0.0))
     sm.set_editor_property("negative_bounds_extension", unreal.Vector(1000.0, 1000.0, 1500.0))
+    # The OBJ import leaves the mesh with no material slot at all, and set_material(0) on it does
+    # nothing: from s8 to s23 the phone drew the bare quads with the default surface material,
+    # still and lilac-grey, and no change to M_PhoneRain ever reached the screen.
+    sm.set_editor_property("static_materials", [unreal.StaticMaterial(material_interface=mat,
+                                                                     material_slot_name="Rain")])
     sm.set_material(0, mat)
+    if sm.get_material(0) != mat:
+        raise RuntimeError("SM_PhoneRain: material slot not set")
     uu.save(sm)
     bb = sm.get_bounding_box()
     log("SM_PhoneRain: %d drops, bounds %s .. %s, %d tris" % (n, bb.min, bb.max, sm.get_num_triangles(0)))
     return sm
+
+
+def build_time_debug():
+    """Rain-motion probe (PHONE_TIME_DEBUG=1): three unlit cubes bobbing 1 m on Z with sin(Time):
+    Time with Ignore Pause on, off, and Time through a Custom node on LocalPosition as the rain
+    does. A cube that stands still in a real-speed recording shows which path is frozen."""
+    out = []
+    for name, ign, via_custom in (("M_DbgTimeIgnore", True, False), ("M_DbgTimePause", False, False),
+                                  ("M_DbgTimeCustom", True, True)):
+        mat = new_material(name)
+        uu.set_props(mat, {"shading_model": unreal.MaterialShadingModel.MSM_UNLIT}, None, name)
+        tm = node(mat, unreal.MaterialExpressionTime, -900, 0, ignore_pause=ign)
+        if via_custom:
+            lp = node(mat, unreal.MaterialExpressionLocalPosition, -900, 200)
+            w = custom(mat, "return float3(0, 0, sin(T * 3.0) * 100.0) + LP * 0.0;", [("T", tm), ("LP", lp)], desc="Bob")
+        else:
+            w = custom(mat, "return float3(0, 0, sin(T * 3.0) * 100.0);", [("T", tm)], desc="Bob")
+        MEL.connect_material_property(w, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+        col = node(mat, unreal.MaterialExpressionConstant3Vector, -400, 300,
+                   constant=unreal.LinearColor(*((5, 0, 0) if not via_custom and ign else (0, 5, 0) if not ign else (0, 0, 5)), 1))
+        MEL.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        finish(mat)
+        out.append(mat)
+    return out
 
 
 def build_all():
@@ -652,4 +705,6 @@ def build_all():
            "water_mat": build_water_material()}
     res["river"] = build_river_mesh()
     res["rain"] = build_rain_mesh(build_rain_material())
+    if os.environ.get("PHONE_TIME_DEBUG") == "1":
+        res["time_debug"] = build_time_debug()
     return res

@@ -128,6 +128,9 @@ class Graph:
     def max(self, a, b, x=-400):
         return self._bin(unreal.MaterialExpressionMax, a, b, x)
 
+    def min(self, a, b, x=-400):
+        return self._bin(unreal.MaterialExpressionMin, a, b, x)
+
     def lerp(self, a, b, alpha, x=-400):
         e = self.node(unreal.MaterialExpressionLinearInterpolate, x)
         for pin, v in (("A", a), ("B", b), ("Alpha", alpha)):
@@ -861,10 +864,17 @@ def build_foliage_card():
     bare = g.mul(is_card, g.sub(1.0, g.mask(vc, r=True, src_output="A")))
     phone_base = g.mul(phone_base, g.lerp(1.0, g.mul(g.scalar("PhoneBareAlbedo", 0.5, "Foliage"),
                                                      g.lerp(0.75, 1.0, crown)), bare))
+    # Crowns read cyan-teal against the desktop's dark green-brown (critic s22): 15% toward grey.
+    desat = g.node(unreal.MaterialExpressionDesaturation, -300)
+    g.link(phone_base, desat, "")
+    g.link(g.scalar("PhoneCrownDesat", 0.15, "Foliage"), desat, "Fraction")
+    phone_base = desat
     sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(base, sw, "Default")
     g.link(phone_base, sw, "ES3_1")
-    g.out(sw, "MP_BASE_COLOR")
+    fbase, fem = phone_edge_fog(g, sw)
+    g.out(fbase, "MP_BASE_COLOR")
+    g.out(fem, "MP_EMISSIVE_COLOR")
     sw_ao = g.node(unreal.MaterialExpressionFeatureLevelSwitch, -200)
     g.link(g.const(1.0), sw_ao, "Default")
     g.link(tree_ao, sw_ao, "ES3_1")
@@ -892,6 +902,35 @@ def build_foliage_card():
     g.out(g.lerp(vn, nsw, is_card), "MP_NORMAL")
     compile_or_raise(mat)
     return mat
+
+
+PHONE_HAZE = (0.105, 0.135, 0.150)          # the phone's haze grey (phone_assets M_PhoneHazeFloor)
+PHONE_EXPOSURE_INV = 1.2 * 2.0 ** (11.0 - 3.5)  # fx_materials.SCENE_EXPOSURE_INV
+
+
+def phone_edge_fog(g, base, emissive=None, x=-300):
+    """Phone (ES3_1) only: the ring haze past the board edge. The local fog volumes of the ring do
+    not reach the phone's opaque props and trees, which stood as coloured blobs over the hazy skirt
+    (critic, final2 at ~40 s). A curve steeper than the ring's own (river_common.ring_fog_volumes:
+    clear to 2.5 tiles out, solid by 11.5), clear to 1 tile and solid by 7, because the camera looks
+    through the ring at a grazing angle and the ground's haze builds up along the ray (critic s22:
+    off-board props and the far river still crisp against it); it fades base colour to black and the
+    emissive to the haze grey.
+    Returns (base colour, emissive), each a FeatureLevelSwitch with the desktop pin untouched."""
+    bx0, by0, bx1, by1 = rc.BOARD_EXTENT_CM
+    fog = custom(g, "PhoneEdgeFog", (
+        "float2 o = max(float2(%.1f, %.1f) - WP.xy, WP.xy - float2(%.1f, %.1f));\n"
+        "return smoothstep(1.0 * 800.0, 7.0 * 800.0, length(max(o, 0.0))) * 0.9;") % (bx0, by0, bx1, by1),
+        "CMOT_FLOAT1", [("WP", g.node(unreal.MaterialExpressionWorldPosition, x - 300))], x=x)
+    em0 = emissive if emissive is not None else g.const3((0.0, 0.0, 0.0))
+    haze = g.mul(g.mul(g.const3(PHONE_HAZE), PHONE_EXPOSURE_INV), fog)
+    out = []
+    for desk, mob in ((base, g.mul(base, g.sub(1.0, fog))), (em0, g.add(em0, haze))):
+        sw = g.node(unreal.MaterialExpressionFeatureLevelSwitch, x + 100)
+        g.link(desk, sw, "Default")
+        g.link(mob, sw, "ES3_1")
+        out.append(sw)
+    return out[0], out[1]
 
 
 def build_foliage_shade():

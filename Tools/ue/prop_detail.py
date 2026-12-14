@@ -565,9 +565,12 @@ def build_master(defaults, tmap, masked):
     if masked:
         # The fence boards are thin and lit from both sides by the whole sky: still pale grey at
         # x0.85 where the desktop fence is dark weathered wood (critic s7-s12).
-        alb = g.mul(alb, g.scalar("PhoneFenceAlbedo", 0.6, "Phone"))
+        # Still lighter and greyer than the desktop's dark weathered boards at 0.6 (critic s20):
+        # darker and brown.
+        alb = g.mul(g.mul(alb, g.scalar("PhoneFenceAlbedo", 0.45, "Phone")), g.const3((1.0, 0.82, 0.62)))
     g.link(g.mul(color, alb), bc_sw, "ES3_1")
-    color = bc_sw
+    color, fem = M.phone_edge_fog(g, bc_sw)
+    g.out(fem, "MP_EMISSIVE_COLOR")
     g.out(color, "MP_BASE_COLOR")
     g.out(rough, "MP_ROUGHNESS")
     g.out(normal, "MP_NORMAL")

@@ -129,7 +129,16 @@ def phone_swaps(sub):
         # s21 real-speed video: the streaks stood still frame to frame (Static mobility). Movable,
         # so the mesh is never drawn from a cached static draw list.
         rm.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-        log("rain -> SM_PhoneRain mesh")
+        log("rain -> SM_PhoneRain mesh, material %s" % rm.get_material(0).get_name())
+    for i, m in enumerate(res.get("time_debug", [])):
+        # Rain-motion probe beside the wreck, in the zoom-6 comparison view (red, green, blue).
+        cube = sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(9600.0 + 300.0 * i, 11200.0, 200.0),
+                                          unreal.Rotator(0, 0, 0))
+        cube.set_actor_label("DbgTimeCube_%d" % i)
+        cm = cube.get_editor_property("static_mesh_component")
+        cm.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cube"))
+        cm.set_material(0, m)
+        log("time debug cube %d: %s" % (i, m.get_name()))
     phone_no_nanite(sub)
     phone_lighting(sub)
 
@@ -216,14 +225,14 @@ def phone_lighting(sub):
                          # water, sky and rain included (-0.9 measured p50 ~48: too dark). Relative to River's own bias, which
                          # carries the manual exposure (replacing it blacked the frame out).
                          "auto_exposure_bias": st.get_editor_property("auto_exposure_bias")
-                                               + float(os.environ.get("PHONE_EXPOSURE_DELTA", "-0.38")),
+                                               + float(os.environ.get("PHONE_EXPOSURE_DELTA", "-0.26")),
                          # s15 against desktop: p50 2-3 lower, std 2-5 lower, saturation 0.02 lower
                          # in every view. A touch of grading, which the mobile tonemapper does free.
                          # (River's own saturation is 0.85: scaled, like the exposure.)
                          "override_color_saturation": True,
                          "color_saturation": unreal.Vector4(0.85 * 1.03, 0.85 * 1.03, 0.85 * 1.03, 1.0),
                          "override_color_contrast": True,
-                         "color_contrast": unreal.Vector4(1.07, 1.07, 1.07, 1.0)}.items():
+                         "color_contrast": unreal.Vector4(1.10, 1.10, 1.10, 1.0)}.items():
                 st.set_editor_property(k, v)
             a.set_editor_property("settings", st)
         elif cls == "SkyLight":
