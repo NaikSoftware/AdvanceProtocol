@@ -107,10 +107,10 @@ func test_graphics_taps_apply_once_on_back() -> void:
 	_restore_graphics()
 
 
-## Телефонний тип показується в екрані: 60 % і «Вимкнено» вибрані, а не жодна кнопка.
-func test_phone_default_shows_60_percent_and_msaa_off_selected() -> void:
+## Телефонний тип показується в екрані: 50 % і «Вимкнено» вибрані, а не жодна кнопка.
+func test_phone_default_shows_50_percent_and_msaa_off_selected() -> void:
 	var got: Array[Dictionary] = _stash_graphics()
-	SettingsService.render_scale = 0.6
+	SettingsService.render_scale = SettingsService.PHONE_RENDER_SCALE
 	SettingsService.msaa = SettingsService.Msaa.OFF
 	var scr := preload("res://game/ui/settings_screen.tscn").instantiate() as SettingsScreen
 	add_child_autofree(scr)
@@ -118,7 +118,7 @@ func test_phone_default_shows_60_percent_and_msaa_off_selected() -> void:
 	var scale_buttons: Array = scr.choice_buttons(&"render_scale")
 	assert_eq(scale_buttons.size(), SettingsService.RENDER_SCALES.size())
 	for i in scale_buttons.size():
-		assert_eq((scale_buttons[i] as Button).button_pressed, SettingsService.RENDER_SCALES[i] == 0.6)
+		assert_eq((scale_buttons[i] as Button).button_pressed, SettingsService.RENDER_SCALES[i] == 0.5)
 	assert_true(scr.choice_buttons(&"msaa")[SettingsService.Msaa.OFF].button_pressed)
 	_restore_graphics()
 	assert_eq(got.size(), 0)

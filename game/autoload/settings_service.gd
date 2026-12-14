@@ -17,15 +17,19 @@ enum Shadows { LOW = 1, HIGH = 2 }
 enum Preset { CUSTOM = -1, LOW, MEDIUM, HIGH }
 
 ## Роздільність 3D (частка екрана). На телефоні 0.75 економить ~35 % часу GPU бою, 0.5 — ~60 %.
-## 0.6 — типове на телефоні (PHONE_RENDER_SCALE), тому воно мусить бути в списку: екран налаштувань
-## показує вибране через find().
+## 0.5 — типове на телефоні (PHONE_RENDER_SCALE), тому воно мусить бути в списку: екран налаштувань
+## показує вибране через find(). 0.6 лишається вибором гравця.
 const RENDER_SCALES: Array[float] = [0.5, 0.6, 0.75, 1.0]
-## Типове на телефоні, коли гравець ще нічого не зберігав: 60 % роздільності й без MSAA тримають
-## кадр бою; на ПК типові значення лишаються повними.
-const PHONE_RENDER_SCALE: float = 0.6
-## Версія файлу налаштувань. 2 — типові значення телефона (60 %, без MSAA, лічильник кадрів): старіший
-## файл на телефоні один раз отримує їх замість збережених 1.0 / MSAA 2x, далі виграє збережене гравцем.
-const SETTINGS_VERSION: int = 2
+## Типове на телефоні, коли гравець ще нічого не зберігав: 50 % роздільності й без MSAA тримають
+## кадр бою; на ПК типові значення лишаються повними. Числа HP малює 2D-шар на повній роздільності
+## (`UnitHpOverlay`), тож нижчий масштаб не розмиває їх.
+const PHONE_RENDER_SCALE: float = 0.5
+## Типове на телефоні у файлах версії 2: збережене 0.6 там — не вибір гравця, а колишнє типове.
+const _V2_PHONE_RENDER_SCALE: float = 0.6
+## Версія файлу налаштувань. 2 — типові значення телефона (без MSAA, лічильник кадрів): файл без версії на
+## телефоні один раз отримує їх замість збережених 1.0 / MSAA 2x. 3 — типове 50 %: файл версії 2 міняє лише
+## збережене 0.6 на 0.5, решту вибору гравця лишає. Далі виграє збережене гравцем.
+const SETTINGS_VERSION: int = 3
 const FPS_CAPS: Array[int] = [60, 90, 120]
 ## Якість м'якого фільтра тіні не міняємо: її зміна наживо коштувала на телефоні +78 мс на кадр.
 ## Повні тіні (HIGH) — атлас, який проєкт уже дає цьому пристрою, прості (LOW) — удвічі менший.
@@ -81,7 +85,7 @@ func _ready() -> void:
 	apply_graphics()
 
 
-## Типові значення графіки цього пристрою. На телефоні — 60 % роздільності без MSAA.
+## Типові значення графіки цього пристрою. На телефоні — 50 % роздільності без MSAA.
 func apply_device_defaults() -> void:
 	if is_mobile:
 		render_scale = PHONE_RENDER_SCALE
@@ -125,9 +129,14 @@ func load(path: String = "") -> void:
 		fx_rain_ripples = bool(cfg.get_value("graphics", "fx_rain_ripples", fx_rain_ripples))
 		fx_cloud_shadows = bool(cfg.get_value("graphics", "fx_cloud_shadows", fx_cloud_shadows))
 		show_fps = bool(cfg.get_value("graphics", "show_fps", show_fps))
-		if is_mobile and int(cfg.get_value("general", "settings_version", 1)) < SETTINGS_VERSION:
+		var version: int = int(cfg.get_value("general", "settings_version", 1))
+		if is_mobile and version < 2:
 			apply_device_defaults()
 			show_fps = true
+			save(path)
+		elif is_mobile and version < SETTINGS_VERSION:
+			if is_equal_approx(render_scale, _V2_PHONE_RENDER_SCALE):
+				render_scale = PHONE_RENDER_SCALE
 			save(path)
 	apply_locale()
 

@@ -94,19 +94,19 @@ func test_load_without_file_keeps_defaults() -> void:
 	assert_eq(s.preset(), SettingsScript.Preset.HIGH)
 
 
-## Телефон без збережених налаштувань: 60 % роздільності й без MSAA (так бій тримає кадр), решта —
+## Телефон без збережених налаштувань: 50 % роздільності й без MSAA (так бій тримає кадр), решта —
 ## як на ПК. Типові значення ставить сервіс до читання файлу, тож файл гравця їх перекриває.
-func test_phone_without_file_defaults_to_60_percent_and_no_msaa() -> void:
+func test_phone_without_file_defaults_to_50_percent_and_no_msaa() -> void:
 	var s: Node = autofree(SettingsScript.new())
 	s.is_mobile = true
 	s.apply_device_defaults()
 	s.load(_test_path)
-	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.render_scale, 0.5)
 	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
 	assert_eq(s.shadows, SettingsScript.Shadows.HIGH)
 	assert_eq(s.fps_cap, 120)
 	var g: Dictionary = s.graphics()
-	assert_eq(g["scaling_3d_scale"], 0.6)
+	assert_eq(g["scaling_3d_scale"], 0.5)
 	assert_eq(g["msaa_3d"], Viewport.MSAA_DISABLED)
 
 
@@ -136,7 +136,7 @@ func _ready_node(mobile: bool) -> Node:
 
 func test_ready_applies_phone_defaults_without_a_file() -> void:
 	var s: Node = _ready_node(true)
-	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.render_scale, 0.5)
 	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
 
 
@@ -150,7 +150,7 @@ func test_ready_lets_the_saved_file_win_over_phone_defaults() -> void:
 	assert_eq(s.msaa, SettingsScript.Msaa.X4)
 
 
-## Файл старої версії на телефоні: один раз типові 60 % / без MSAA / лічильник, решту лишаємо.
+## Файл без версії на телефоні: один раз типові 50 % / без MSAA / лічильник, решту лишаємо.
 func test_old_settings_file_migrates_once_on_a_phone() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("graphics", "render_scale", 1.0)
@@ -160,7 +160,7 @@ func test_old_settings_file_migrates_once_on_a_phone() -> void:
 	cfg.set_value("graphics", "show_fps", false)
 	cfg.save(_test_path)
 	var s: Node = _ready_node(true)
-	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.render_scale, 0.5)
 	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
 	assert_true(s.show_fps)
 	assert_eq(s.shadows, SettingsScript.Shadows.LOW, "решта налаштувань лишається")
@@ -174,6 +174,54 @@ func test_old_settings_file_migrates_once_on_a_phone() -> void:
 	assert_eq(t.render_scale, 0.75)
 	assert_eq(t.msaa, SettingsScript.Msaa.X4)
 	assert_false(t.show_fps)
+
+
+func _v2_file(scale: float) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("general", "settings_version", 2)
+	cfg.set_value("graphics", "render_scale", scale)
+	cfg.set_value("graphics", "msaa", SettingsScript.Msaa.X2)
+	cfg.set_value("graphics", "show_fps", false)
+	cfg.save(_test_path)
+
+
+## Файл версії 2 на телефоні: збережене 60 % — колишнє типове, а не вибір, тож воно стає 50 %;
+## MSAA й лічильник гравця лишаються, а файл переписується версією 3, щоб міграція не повторилась.
+func test_v2_phone_file_moves_only_the_old_default_scale() -> void:
+	_v2_file(0.6)
+	var s: Node = _ready_node(true)
+	assert_eq(s.render_scale, 0.5)
+	assert_eq(s.msaa, SettingsScript.Msaa.X2, "MSAA гравця лишається")
+	assert_false(s.show_fps, "лічильник гравця лишається")
+	var cfg := ConfigFile.new()
+	cfg.load(_test_path)
+	assert_eq(int(cfg.get_value("general", "settings_version", 0)), 3)
+	assert_eq(float(cfg.get_value("graphics", "render_scale", 0.0)), 0.5)
+
+
+func test_v2_phone_file_keeps_any_other_chosen_scale() -> void:
+	for scale: float in [0.5, 0.75, 1.0]:
+		_v2_file(scale)
+		var s: Node = _ready_node(true)
+		assert_eq(s.render_scale, scale, "вибране %s лишається" % scale)
+		assert_eq(s.msaa, SettingsScript.Msaa.X2)
+		assert_false(s.show_fps)
+
+
+## Після міграції 60 % — уже вибір гравця.
+func test_v3_phone_file_keeps_60_percent() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("general", "settings_version", 3)
+	cfg.set_value("graphics", "render_scale", 0.6)
+	cfg.save(_test_path)
+	var s: Node = _ready_node(true)
+	assert_eq(s.render_scale, 0.6)
+
+
+func test_v2_desktop_file_keeps_60_percent() -> void:
+	_v2_file(0.6)
+	var s: Node = _ready_node(false)
+	assert_eq(s.render_scale, 0.6)
 
 
 func test_old_settings_file_is_left_alone_on_desktop() -> void:
@@ -205,7 +253,7 @@ func test_phone_partial_file_keeps_phone_default_for_missing_keys() -> void:
 	s.is_mobile = true
 	s.apply_device_defaults()
 	s.load(_test_path)
-	assert_eq(s.render_scale, 0.6)
+	assert_eq(s.render_scale, 0.5)
 	assert_eq(s.msaa, SettingsScript.Msaa.OFF)
 	assert_eq(s.fps_cap, 60)
 
@@ -216,6 +264,11 @@ func test_desktop_defaults_stay_full_resolution_with_msaa() -> void:
 	s.apply_device_defaults()
 	assert_eq(s.render_scale, 1.0)
 	assert_eq(s.msaa, SettingsScript.Msaa.X2)
+
+
+func test_fifty_percent_is_a_render_scale_option() -> void:
+	assert_true(SettingsScript.RENDER_SCALES.has(0.5))
+	assert_eq(SettingsScript.PHONE_RENDER_SCALE, 0.5)
 
 
 func test_sixty_percent_is_a_render_scale_option() -> void:

@@ -268,7 +268,15 @@ func test_handover_batches_track_exactly_the_incoming_players_known_units() -> v
 	_press_gate_confirm(screen.get_node("%HandoverGate"))
 	var known: int = service.state.known_occupied_map(service.state.active_player).size()
 	assert_gt(known, 0, "передумова: гравець, що заходить, знає юнітів")
-	assert_eq(screen._hp_bars.count(), known, "смуги HP — рівно відомі юніти")
+	assert_eq(screen._hp_overlay.count(), known, "смуги HP — рівно відомі юніти")
+	# §3.5: над дошкою після гейта — числа HP рівно тих юнітів, що їх знає гравець, який заходить.
+	var drawn: Array = []
+	for e: Dictionary in screen._hp_overlay.entries():
+		drawn.append(e["view"])
+	var views: Array = screen._unit_views.values()
+	drawn.sort()
+	views.sort()
+	assert_eq(drawn, views, "намальовано рівно вигляди глядача, без попереднього гравця")
 	assert_eq(screen._contacts.count(), known, "плями-контакт — рівно відомі юніти")
 	assert_not_null(screen._contacts.map, "плями-контакт знають карту: дорога слабшає пляму")
 	assert_eq(screen._unit_views.size(), known)

@@ -293,10 +293,15 @@ func bind(unit: Unit) -> void:
 			contacts.track(self)
 		else:
 			contacts.untrack(self)
-	if hp_bars != null:
-		# Спрайт лишається вузлом стану (текстура, видимість), а малює смугу спільний MultiMesh.
+	if hp_overlay != null:
+		# Спрайт і Label3D лишаються вузлами стану (текст, видимість, місце), а малює їх 2D-шар на повній
+		# роздільності: у 3D масштаб рендера розмивав би цифри.
 		_hp_bar.layers = 0
-		hp_bars.track(self)
+		_hp_label.layers = 0
+		for n: Node3D in [_hp_bar, _hp_label]:
+			if not n.visibility_changed.is_connected(_hp_dirty):
+				n.visibility_changed.connect(_hp_dirty)
+		hp_overlay.track(self)
 
 
 ## Пляма юніта в `UnitContacts` мусить перерахуватися: сам він за вузлами не стежить (нерухомий екран нічого не коштує).
@@ -305,9 +310,16 @@ func _contacts_dirty() -> void:
 		contacts.mark_dirty()
 
 
+## Смуга й число HP в `UnitHpOverlay` мусять перемалюватися: шар за вузлами не стежить.
+func _hp_dirty() -> void:
+	if hp_overlay != null and is_instance_valid(hp_overlay):
+		hp_overlay.request_redraw()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSFORM_CHANGED or what == NOTIFICATION_VISIBILITY_CHANGED:
 		_contacts_dirty()
+		_hp_dirty()
 
 
 ## Силует перебудовується на кожен bind(), тож шар ставиться після нього.
@@ -758,6 +770,7 @@ func set_hp(hp: int, max_hp: int) -> void:
 	_hp_bar.modulate = Color.WHITE
 	_hp_label.text = "%d/%d" % [hp, max_hp]
 	_set_standing(Casualties.figures(hp, max_hp))
+	_hp_dirty()
 
 
 ## Єдине джерело правди про показане HP — для UI й тестів. Колишнє
@@ -1080,8 +1093,8 @@ const CONTACT_SPREAD: float = 1.6
 ## Спільний MultiMesh плям екрана (`UnitContacts`); без нього — без плям. Ставить власник
 ## вигляду до bind().
 var contacts: UnitContacts = null
-## Спільний MultiMesh смуг HP екрана (`UnitHpBars`); без нього смугу малює сам спрайт HpBar.
-var hp_bars: UnitHpBars = null
+## Спільний 2D-шар смуг і чисел HP екрана (`UnitHpOverlay`); без нього їх малюють самі HpBar і HpLabel.
+var hp_overlay: UnitHpOverlay = null
 ## Нема, коли вигляд карти тіні-контакту не має: інакше кожен юніт платить прозорий виклик малювання.
 var _contact_on: bool = false
 var _hull_size: Vector3 = Vector3.ZERO
@@ -1166,22 +1179,31 @@ func _has_figures() -> bool:
 func _exit_tree() -> void:
 	if contacts != null and is_instance_valid(contacts):
 		contacts.untrack(self)
-	if hp_bars != null and is_instance_valid(hp_bars):
-		hp_bars.untrack(self)
+	if hp_overlay != null and is_instance_valid(hp_overlay):
+		hp_overlay.untrack(self)
 
 
-## Стан смуги HP для `UnitHpBars`: шар — власник і ширина заливки (текстура спрайта — той самий малюнок),
-## точка — там, де стоїть спрайт, показ — як у спрайта.
+## Стан смуги HP для `UnitHpOverlay`: рядок атласу — власник і ширина заливки (текстура спрайта — той самий
+## малюнок), показ — як у спрайта.
 func hp_bar_layer() -> int:
-	return (_owner % PLAYER_COLORS.size()) * UnitHpBars.fills_per_owner() + _hp_fill(_hp_ratio)
-
-
-func hp_bar_world() -> Vector3:
-	return global_position + Vector3(0.0, _hp_bar.position.y, 0.0)
+	return (_owner % PLAYER_COLORS.size()) * UnitHpOverlay.fills_per_owner() + _hp_fill(_hp_ratio)
 
 
 func hp_bar_shown() -> bool:
 	return _hp_bar.visible and is_visible_in_tree()
+
+
+func hp_label_shown() -> bool:
+	return _hp_label.visible and is_visible_in_tree()
+
+
+## Вузли стану смуги й числа: з них `UnitHpOverlay` бере текст, місце й розмір.
+func hp_bar() -> Sprite3D:
+	return _hp_bar
+
+
+func hp_label() -> Label3D:
+	return _hp_label
 
 
 ## Перебудова юнітів після кожної дії створює десяток вузлів: матеріал і
