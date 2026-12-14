@@ -95,7 +95,7 @@ func test_apply_sends_the_haze_foliage_and_sky_to_every_material() -> void:
 	assert_eq(rig.applied_globals[&"path_earth_dry"], look.path_earth_dry)
 	assert_eq(rig.applied_globals[&"path_trod_dry"], look.path_trod_dry)
 	assert_eq(rig.applied_globals[&"path_dry_k"], look.path_dry_k)
-	for g: String in ["sun_dir", "sky_clear", "foliage_tint", "haze_color", "water_murk", "path_earth_dry", "path_trod_dry", "path_dry_k"]:
+	for g: String in ["sun_dir", "sky_clear", "foliage_tint", "foliage_ambient", "haze_color", "water_murk", "path_earth_dry", "path_trod_dry", "path_dry_k"]:
 		assert_true(ProjectSettings.has_setting("shader_globals/" + g), g)
 
 
@@ -526,3 +526,52 @@ func test_sun_ground_points_away_from_the_sun_and_is_zero_when_overcast() -> voi
 	rig.apply(BattleLook.for_map_path("res://maps/river.tres"))
 	assert_eq(WeatherRig.sun_ground, Vector2.ZERO)
 	WeatherRig.sun_ground = Vector2.ZERO
+
+
+## Жодне налаштування не гасить тіні сонця: юніти кидають справжню тінь на кожній мапі (§8).
+func test_sun_shadows_stay_on_at_every_shadow_setting() -> void:
+	var before: int = SettingsService.shadows
+	var sink_before: Callable = SettingsService.sink
+	SettingsService.sink = func(_g: Dictionary) -> void: pass
+	var rig: WeatherRig = autofree(WeatherRig.new())
+	assert_eq(SettingsService.Shadows.size(), 2, "вимкнених тіней серед варіантів нема")
+	for v: int in [SettingsService.Shadows.LOW, SettingsService.Shadows.HIGH]:
+		SettingsService.shadows = v
+		SettingsService.apply_graphics()
+		assert_true(rig.sun.shadow_enabled)
+	SettingsService.shadows = before
+	SettingsService.sink = sink_before
+
+
+## Дешевший шлях листя (BoardView.apply_msaa) іде за MSAA кореня: на старті бою й коли налаштування
+## застосовано (SettingsService.graphics_applied).
+func test_the_board_follows_msaa_for_the_foliage_probe() -> void:
+	var root: Window = get_tree().root
+	var was: Viewport.MSAA = root.msaa_3d
+	var service: Node = (load("res://game/autoload/match_service.gd") as GDScript).new()
+	add_child_autofree(service)
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	var screen: Node = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
+	add_child_autofree(screen)
+	screen.setup(load("res://maps/river.tres") as MapData, 2, 1, service)
+	var probe: ReflectionProbe = (screen.get_node("%BoardView") as BoardView).reflection_probe()
+	assert_eq(probe.reflection_mask & BoardView.FOLIAGE_BIT, 0, "без MSAA на старті")
+	root.msaa_3d = Viewport.MSAA_2X
+	(root.get_node("SettingsService") as Node).graphics_applied.emit()
+	assert_eq(probe.reflection_mask, 0xFFFFF, "MSAA увімкнено в налаштуваннях")
+	root.msaa_3d = was
+
+
+## Крони не беруть розсіяного світла від рушія (ambient_light_disabled — найдорожче на телефоні) і додають
+## його самі: колір (лінійний: рушій читає колір оточення як sRGB) × сила оточення, тим самим числом, що й `Environment` та зонд дошки.
+func test_the_crown_ambient_is_the_environment_ambient_on_every_map() -> void:
+	var rig: WeatherRig = _rig()
+	for path: String in MAPS:
+		var look: BattleLook = BattleLook.for_map_path(path)
+		rig.apply(look)
+		var c: Color = look.ambient_color
+		var lin: Color = c.srgb_to_linear()
+		var want := Vector3(lin.r, lin.g, lin.b) * look.ambient_energy
+		assert_eq(rig.applied_globals[&"foliage_ambient"], want, path)
+		assert_eq(rig.environment.ambient_light_color, c, path)
+		assert_almost_eq(rig.environment.ambient_light_energy, look.ambient_energy, 1e-5, path)

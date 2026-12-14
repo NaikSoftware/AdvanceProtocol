@@ -22,6 +22,26 @@ func _layer(season: StringName = &"summer") -> ForestLayer:
 	return f
 
 
+## Клітинка в глибині лісу, найближча до (5, 5), чий центр під деревом: без камери крону розчиняє лише стовбур
+## ближче за FADE_MARGIN + UNIT_HALF, а дерева стоять із відстанню (ForestScatter.SPACING_*), не в кожній клітинці.
+func _under_tree(f: ForestLayer) -> Vector2i:
+	var best := Vector2i(5, 5)
+	var best_d: float = INF
+	for e: Dictionary in f.board_plan:
+		var p: Vector2 = e["pos"]
+		var c := Vector2i(roundi(p.x), roundi(p.y))
+		# Лише дерево намету чи узлісся: кущ чи колода в клітинці не дають крони, що розчиняється.
+		if e["ground"] or not e.get("tree", false) or p.distance_to(Vector2(c)) > ForestLayer.FADE_MARGIN + ForestLayer.UNIT_HALF - ForestLayer.FADE_SOFT:
+			continue
+		if c.x < 3 or c.x > 8 or c.y < 3 or c.y > 6:
+			continue
+		var d: float = Vector2(c).distance_to(Vector2(5, 5))
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
 func _keys(plan: Array[Dictionary]) -> Array[String]:
 	var out: Array[String] = []
 	for e: Dictionary in plan:
@@ -98,7 +118,7 @@ func test_fade_only_over_shown_units() -> void:
 		var tag: String = "з камерою" if with_camera else "без камери"
 		f.set_reveal_cells([])
 		assert_eq(_fade_alphas(f).size(), 0, "%s: нікого не показано — жодна крона не розчиняється" % tag)
-		var u := Vector2i(5, 5)
+		var u := _under_tree(f)
 		f.set_reveal_cells([u] as Array[Vector2i])
 		assert_gt(_fade_alphas(f).size(), 0, "%s: над показаним юнітом крони розчиняються" % tag)
 		# Далекі крони (далі 4 клітинок від юніта) лишаються цілими.
@@ -285,13 +305,14 @@ func test_crown_on_higher_ground_covers_a_slot_it_would_miss_on_flat() -> void:
 ## висоті середини фігури) — лише тих, над ким крону справді розчинено; юніт у полі точки не займає.
 func test_fade_colour_gets_only_the_units_under_a_faded_crown() -> void:
 	var f := _layer(&"summer")
-	f.set_reveal_cells([Vector2i(5, 5), Vector2i(-40, -40)] as Array[Vector2i])
-	assert_true(f._fading.has(Vector2i(5, 5)), "передумова: над (5, 5) крону розчинено")
+	var u := _under_tree(f)
+	f.set_reveal_cells([u, Vector2i(-40, -40)] as Array[Vector2i])
+	assert_true(f._fading.has(u), "передумова: над %s крону розчинено" % u)
 	assert_false(f._fading.has(Vector2i(-40, -40)), "далеко від лісу — нічого не розчинено")
 	for m: ShaderMaterial in f._fade_color.values():
 		assert_eq(m.get_shader_parameter("fade_count"), f._fading.size())
 		var pts: PackedVector4Array = m.get_shader_parameter("fade_points")
-		assert_eq(pts[0], Vector4(5.0, ForestLayer.FIGURE_MID_Y, 5.0, 0.0), "середина фігури над клітинкою")
+		assert_eq(pts[0], Vector4(u.x, ForestLayer.FIGURE_MID_Y, u.y, 0.0), "середина фігури над клітинкою")
 	f.set_reveal_cells([] as Array[Vector2i])
 	for m: ShaderMaterial in f._fade_color.values():
 		assert_eq(m.get_shader_parameter("fade_count"), 0)
@@ -381,11 +402,11 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 	var mobile: String = ForestLayer.batch_code("mobile")
 	var gl: String = ForestLayer.batch_code("gl_compatibility")
 	assert_true(mobile.contains("ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge;"), "Mobile: поріг із краєм a2c, як був")
-	assert_true(mobile.contains("render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;"), "Mobile: режими без змін")
+	assert_true(mobile.contains("render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage, ambient_light_disabled, shadows_disabled;"), "Mobile: режими")
 	assert_false(mobile.contains("ALPHA = 1.0;"), "Mobile: без ручної прозорості")
 	assert_false(gl.contains("ALPHA_SCISSOR_THRESHOLD"), "Compatibility: поріг альфи зробив би крону непрозорою")
 	assert_true(gl.contains("if (t.a < cut) { discard; }\n\tALPHA = 1.0;"), "Compatibility: та сама вирізка, прозорий прохід")
-	assert_true(gl.contains("render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"), "Compatibility: прозора крона пише глибину")
+	assert_true(gl.contains("render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"), "Compatibility: прозора крона пише глибину, розсіяне світло й тіні рушія")
 	# Злита крона — один меш на всю дошку, і за відстанню до його центру дим перед лісом сортувався б
 	# під крони за ним: крона малюється одразу після запеченої тіні, раніше за дим і наліпки.
 	assert_eq(ForestLayer.BATCH_PRIORITY, ForestLayer.FOREST_PRIORITY + 1, "одразу після запеченої тіні")
@@ -396,7 +417,7 @@ func test_ordinary_crowns_draw_before_the_fade_copies_on_every_renderer() -> voi
 	assert_gt(drawn.size(), 0)
 	for n: Node in drawn:
 		var mat := (n as GeometryInstance3D).material_override as ShaderMaterial
-		assert_eq(mat.shader.code, ForestLayer.batch_code(RenderingServer.get_current_rendering_method()), "%s: шейдер свого рендерера" % n.name)
+		assert_eq(mat.shader.code, ForestLayer.opaque_cut(ForestLayer.batch_code(RenderingServer.get_current_rendering_method())), "%s: шейдер свого рендерера" % n.name)
 		assert_lt(mat.render_priority, depth_priority, "%s: до розчинених копій, їхня глибина лягає поверх" % n.name)
 		assert_eq(mat.render_priority, ForestLayer.BATCH_PRIORITY, "%s: раніше за дим" % n.name)
 
@@ -479,3 +500,399 @@ func test_contour_edges_reach_every_crown_but_not_the_fade() -> void:
 	for n: Node in _drawn(f):
 		assert_eq(((n as GeometryInstance3D).material_override as ShaderMaterial).get_shader_parameter("contour_on"), false,
 				"%s: без контуру крона лінію не шукає" % n.name)
+
+
+## Розсіяне світло й тіні рушія на кроні — п'ята частина кадру телефона (ліс 8–12 мс). Кожен шейдер крони
+## (злитий, розчинення кольору й глибини, обидва рендерери) вимикає їх і додає розсіяне світло сам, у fragment().
+func test_every_crown_shader_skips_the_engine_ambient_and_shadows_and_adds_its_own() -> void:
+	var f := _layer(&"summer")
+	var codes: Dictionary = {"mobile": ForestLayer.batch_code("mobile")}
+	for atlas: Texture2D in f._fade_mat:
+		codes["depth"] = (f._fade_mat[atlas] as ShaderMaterial).shader.code
+		codes["color"] = (f._fade_color[atlas] as ShaderMaterial).shader.code
+	assert_eq(codes.size(), 3)
+	for k: String in codes:
+		var code: String = codes[k]
+		assert_true(code.contains("ambient_light_disabled"), "%s: без розсіяного світла рушія" % k)
+		assert_true(code.contains("shadows_disabled"), "%s: без тіней, що падають на крону" % k)
+		assert_true(code.contains("global uniform vec3 foliage_ambient;"), "%s: розсіяне світло — глобальний uniform" % k)
+		assert_true(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "%s: розсіяне світло додано в fragment()" % k)
+
+
+## Compatibility лишає рушієві розсіяне світло й тіні: сталий колір там не збігся з рушієм у кадрі (до 50 рівнів).
+func test_compatibility_crowns_keep_the_engine_ambient_and_shadows() -> void:
+	var gl: String = ForestLayer.batch_code("gl_compatibility")
+	assert_false(gl.contains("ambient_light_disabled"))
+	assert_false(gl.contains("shadows_disabled"))
+	assert_false(gl.contains("EMISSION += ALBEDO * foliage_ambient;"), "інакше розсіяне світло вдвічі")
+	var mobile_fade: String = ForestLayer.engine_light("render_mode a, ambient_light_disabled, shadows_disabled;\n\tEMISSION += ALBEDO * foliage_ambient;\n}", "mobile")
+	assert_true(mobile_fade.contains("ambient_light_disabled"), "Mobile не чіпаємо")
+
+
+func _crown_codes(f: ForestLayer) -> Array[String]:
+	var out: Array[String] = [f._batch_shader.code]
+	for atlas: Texture2D in f._fade_mat:
+		out.append((f._fade_mat[atlas] as ShaderMaterial).shader.code)
+		out.append((f._fade_color[atlas] as ShaderMaterial).shader.code)
+	return out
+
+
+## Дешеве світло крон іде за тим самим перемикачем, що й маска зонда (BoardView.apply_msaa): з MSAA крона, як
+## і раніше, бере розсіяне світло й тіні рушія, без нього — своє, стале. Перемикання діє наживо.
+func test_crown_light_follows_the_msaa_switch_on_every_shader() -> void:
+	var f := _layer(&"summer")
+	f.set_cheap_light(false)
+	for code: String in _crown_codes(f):
+		assert_false(code.contains("ambient_light_disabled"), "MSAA: розсіяне світло рушія")
+		assert_false(code.contains("shadows_disabled"), "MSAA: тіні рушія")
+		assert_false(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "MSAA: без власного, інакше удвічі")
+	f.set_cheap_light(true)
+	for code: String in _crown_codes(f):
+		assert_true(code.contains("ambient_light_disabled, shadows_disabled"), "без MSAA: дешеве світло")
+		assert_true(code.contains("EMISSION += ALBEDO * foliage_ambient;"), "без MSAA: власне розсіяне світло")
+	f.set_cheap_light(false)
+	assert_false(f._batch_shader.code.contains("ambient_light_disabled"), "знову з MSAA")
+
+
+const _A2C_LINE: String = "ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));"
+const _CUT_LINE: String = "if (t.a < cut) { discard; }"
+
+
+## Без MSAA (Mobile) злита крона без alpha-to-coverage: відсікання наприкінці fragment(), після блоку ліній, щоб
+## контури й мітки над лісом не рвались. З MSAA — alpha-to-coverage, як було. Копії розчинення не міняються.
+func test_batch_crown_drops_alpha_to_coverage_only_without_msaa() -> void:
+	var f := _layer(&"summer")
+	f.set_cheap_light(false)
+	var fades_msaa: Array[String] = _crown_codes(f).slice(1)
+	var msaa: String = f._batch_shader.code
+	assert_true(msaa.contains(", alpha_to_coverage"), "MSAA: alpha-to-coverage")
+	assert_true(msaa.contains(_A2C_LINE), "MSAA: поріг і край a2c")
+	f.set_cheap_light(true)
+	var code: String = f._batch_shader.code
+	assert_false(code.contains(", alpha_to_coverage"), "без MSAA: режиму нема")
+	assert_false(code.contains(_A2C_LINE), "без MSAA: альфа не пишеться, крона лишається в непрозорому проході")
+	assert_eq(code.count(_CUT_LINE), 1, "одне відсікання")
+	assert_true(code.rfind(_CUT_LINE) > code.find("EMISSION += ALBEDO * foliage_ambient;"), "відсікання — після блоку ліній")
+	assert_true(code.find("}", code.rfind(_CUT_LINE)) > 0 and code.substr(code.rfind(_CUT_LINE) + _CUT_LINE.length(), 8).strip_edges().begins_with("}"), "відсікання — останній рядок fragment()")
+	f.set_cheap_light(false)
+	assert_eq(f._batch_shader.code, msaa, "знову з MSAA — той самий код")
+	assert_eq(_crown_codes(f).slice(1), fades_msaa, "копії розчинення не міняються")
+
+
+func test_crown_light_stays_with_the_engine_on_compatibility() -> void:
+	var gl: String = ForestLayer.batch_code("gl_compatibility")
+	assert_eq(ForestLayer.without_cheap_light(gl), gl, "уже без дешевого світла — без змін")
+
+
+# Shader.code перекомпільовує шейдер навіть із тим самим кодом: повторний виклик з тим самим станом
+# не має чіпати шейдери, бо apply_msaa приходить після будь-якої зміни графіки.
+func test_same_light_state_leaves_the_shaders_alone() -> void:
+	var layer := _layer(&"summer")
+	layer.set_cheap_light(false)
+	var changes: Array[int] = [0]
+	var on_changed := func() -> void: changes[0] += 1
+	for e: Array in layer._light_codes:
+		(e[0] as Shader).changed.connect(on_changed)
+	layer.set_cheap_light(false)
+	assert_eq(changes[0], 0, "той самий стан — без перекомпіляції")
+	layer.set_cheap_light(true)
+	assert_eq(changes[0], 3, "інший стан міняє всі три шейдери")
+	for e: Array in layer._light_codes:
+		(e[0] as Shader).changed.disconnect(on_changed)
+
+
+## Без MSAA звичайні крони лежать у глибині кадру, тож копія розчинення відрізняє корпус від листя маскою клітинок
+## (`hull_at` у світовій точці глибини); з MSAA й у Compatibility текст шейдера — той самий, що був, без жодної добавки.
+func test_fade_copy_tells_hulls_from_foliage_only_on_the_opaque_cut_path() -> void:
+	var f := _ring_layer()
+	var color_shader: Shader = (f._fade_color.values()[0] as ShaderMaterial).shader
+	var code: String = ""
+	for e: Array in f._light_codes:
+		if e[0] == color_shader:
+			code = e[1]
+	assert_true(code.contains("float above_mark = above * mark_clear("), "передумова: код копії розчинення")
+	var full: String = ForestLayer.opaque_cut(code)
+	var engine: String = ForestLayer.without_cheap_light(code)
+	assert_eq(engine, code.replace(", ambient_light_disabled, shadows_disabled", "").replace("\tEMISSION += ALBEDO * foliage_ambient;\n", ""), "з MSAA: лише світло рушія, жодної іншої різниці")
+	assert_false(engine.contains("hull_at"), "з MSAA корпус — будь-що ближче за мітку")
+	assert_true(full.contains("float above_mark = above * mark_hull_clear("), "без MSAA: корпус — над клітинкою маски")
+	assert_true(full.contains("texelFetch(unit_cells, q, 0).g > 0.5"), "маска — канал G")
+
+
+## Маска корпусів: юніти без мін, будівлі й уламки в G; R лишається тим, що було (юніти й міни розчиняють крони).
+func test_hull_mask_excludes_mines_and_adds_solids() -> void:
+	var f := _ring_layer()
+	f.set_reveal_cells([Vector2i(1, 1), Vector2i(2, 2)] as Array[Vector2i], [Vector2i(2, 2)] as Array[Vector2i])
+	f.set_solid_cells([Vector2i(3, 1)] as Array[Vector2i])
+	var img: Image = f._unit_img
+	assert_eq(img.get_pixelv(Vector2i(1, 1)), Color(1, 1, 0), "юніт: розчиняє й закриває")
+	assert_eq(img.get_pixelv(Vector2i(2, 2)), Color(1, 0, 0), "міна: розчиняє, корпусу нема")
+	assert_eq(img.get_pixelv(Vector2i(3, 1)), Color(0, 1, 0), "будівля чи уламок: лише закриває")
+
+
+## Світло крони (BattleLook.foliage_floor, foliage_wrap) — на кожному матеріалі крони: дошки, кільця, розчинення.
+## Злиті сітки пролом перебудовує з новими матеріалами, і вони мусять взяти те саме світло, а не типове шейдера.
+func test_foliage_light_reaches_every_crown_and_survives_a_rebuild() -> void:
+	var f := _ring_layer()
+	f.set_foliage_light(0.25, 0.5, ForestLayer.BROADLEAF_CAP.x)
+	f.set_broken({Vector2i(7, 6): true})
+	# Юніт під кронами гаю: розчинені крони — окремі вузли з власними матеріалами (глибина й колір), і вони теж мусять
+	# узяти світло карти.
+	f.set_reveal_cells([Vector2i(5, 3), Vector2i(4, 4)] as Array[Vector2i])
+	var mats: Array[ShaderMaterial] = []
+	var faded: int = 0
+	for n: Node in f.get_children():
+		if n is GeometryInstance3D and n.name != &"Forest_Shadow" and n.name != &"Forest_Soil_Lane":
+			var m := (n as GeometryInstance3D).material_override as ShaderMaterial
+			if m != null and not mats.has(m):
+				mats.append(m)
+				faded += 1 if String(n.name).begins_with("Fade_") else 0
+	assert_gt(faded, 1, "передумова: розчинені крони (глибина й колір) є серед матеріалів")
+	assert_gt(mats.size(), 3)
+	for m: ShaderMaterial in mats:
+		assert_eq(m.get_shader_parameter("crown_floor"), 0.25, "%s: тінь крони" % m.resource_name)
+		assert_eq(m.get_shader_parameter("wrap"), 0.5, "%s: огортання світлом" % m.resource_name)
+
+
+## Листяна крона читається куполом: верхні пучки світліші (cap_gain від cap_lo до cap_hi місця пучка в кроні) на кожному
+## матеріалі атласу листяних — злитих сітках і розчиненні; хвоя без шапки (її пучки сягають верху крони й так). Сила
+## шапки — з вигляду карти (BattleLook.foliage_cap, set_foliage_light): вона доходить і до матеріалів, які пролом
+## перебудовує пізніше, і до розчинених крон.
+func test_broadleaf_crowns_have_a_lit_top() -> void:
+	var f := _ring_layer(&"late")
+	assert_almost_eq(f.foliage_cap, 0.45, 1e-6, "типова шапка — похмурої River")
+	f.set_foliage_light(0.25, 0.5, 0.2)
+	f.set_broken({Vector2i(7, 6): true})
+	f.set_reveal_cells([Vector2i(5, 3), Vector2i(4, 4)] as Array[Vector2i])
+	var broad: int = 0
+	var conifer: int = 0
+	var mats: Array = f._fade_mat.values() + f._fade_color.values()
+	for n: Node in f.get_children():
+		if n is GeometryInstance3D and (n as GeometryInstance3D).material_override is ShaderMaterial:
+			mats.append((n as GeometryInstance3D).material_override)
+	for m: ShaderMaterial in mats:
+		var atlas: Texture2D = m.get_shader_parameter("albedo_tex")
+		if atlas == null:
+			continue
+		if atlas.resource_path.contains("broadleaf"):
+			broad += 1
+			assert_almost_eq(float(m.get_shader_parameter("cap_gain")), 0.2, 1e-6, "листяна: шапка карти")
+			assert_eq(m.get_shader_parameter("cap_lo"), ForestLayer.BROADLEAF_CAP.y)
+			assert_eq(m.get_shader_parameter("cap_hi"), ForestLayer.BROADLEAF_CAP.z)
+		else:
+			conifer += 1
+			assert_eq(m.get_shader_parameter("cap_gain"), 0.0, "хвоя без шапки")
+	assert_gt(broad, 2, "передумова: матеріали листяних")
+	assert_gt(conifer, 2, "передумова: матеріали хвої")
+
+
+## Шапка листяної крони йде за власною висотою форми: у COLOR.g вершин картки — місце пучка в кроні (COLOR.r), поділене
+## на найвище в цій формі. Без цього вікно шапки, спільне для атласу, світлило верх берези на ~45 %, а дуба (пучки до 0,5
+## крони) — ледве на 12 %. Кора (вершини без UV2) не змінюється.
+func test_crown_cap_height_is_relative_to_each_form() -> void:
+	var f := _ring_layer(&"late")
+	for name: String in ["Oak_A", "Birch_A", "Shrub_Hazel"]:
+		var src: Array = (f._mesh[name] as Mesh).surface_get_arrays(0)
+		var got: Array = ForestLayer.with_cap_height(src)
+		var col: PackedColorArray = src[Mesh.ARRAY_COLOR]
+		var uv2: PackedVector2Array = src[Mesh.ARRAY_TEX_UV2]
+		var top: float = 0.0
+		for i in col.size():
+			if uv2[i] != Vector2.ZERO:
+				top = maxf(top, clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0))
+		assert_gt(top, 0.0, "передумова: %s має картки" % name)
+		var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+		var lo: float = INF
+		var hi: float = -INF
+		for i in col.size():
+			if uv2[i] != Vector2.ZERO:
+				lo = minf(lo, v[i].y + uv2[i].y * 0.7)
+				hi = maxf(hi, v[i].y + uv2[i].y * 0.7)
+		var out: PackedColorArray = got[Mesh.ARRAY_COLOR]
+		for i in col.size():
+			var want: Color = col[i]
+			if uv2[i] != Vector2.ZERO:
+				want.g = clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0) / top
+				want.b = (v[i].y + uv2[i].y * 0.7 - lo) / (hi - lo)
+			assert_almost_eq(out[i].r, want.r, 1e-6, "%s: вершина %d, R" % [name, i])
+			assert_almost_eq(out[i].g, want.g, 1e-6, "%s: вершина %d, G" % [name, i])
+			assert_almost_eq(out[i].b, want.b, 1e-5, "%s: вершина %d, B — висота кута в кроні" % [name, i])
+			assert_eq(out[i].a, want.a, "%s: вершина %d, A" % [name, i])
+	var shader: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	assert_true(shader.contains("smoothstep(cap_lo, cap_hi, COLOR.g)"), "шапка читає відносну висоту")
+
+
+## Крона читається об'ємом: небо крони (sky_floor → sky_top) іде за висотою кута картки в кроні (COLOR.b з
+## `with_cap_height`), а не за нормаллю картки. Нормалі карток бібліотеки — лише ±Y з випадковим знаком: картка з −Y
+## лягала темною поруч зі світлою сусідкою, і крона рябіла крапом. Тож і світло сонця бере нормаль угору, а не нормаль
+## картки, а різниця між картками стиснута (card_contrast).
+func test_crown_shade_follows_height_in_the_crown_not_the_card_normal() -> void:
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	var vert: String = code.substr(code.find("void vertex()"), code.find("void fragment()") - code.find("void vertex()"))
+	assert_true(vert.contains("NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));"),
+			"картка бере нормаль угору")
+	assert_false(vert.contains("normalize(NORMAL + card_round"), "нормаль картки з бібліотеки не світить")
+	assert_true(vert.contains("mix(sky_floor, sky_top, clamp(COLOR.b, 0.0, 1.0))"), "небо — за висотою в кроні")
+	assert_true(vert.contains("pow(mix(1.0 - lobe_depth, 1.0, lobe) * occ_c, card_contrast)"), "різниця карток стиснута")
+	for r: String in ["mobile", "gl_compatibility"]:
+		assert_true(ForestLayer.batch_code(r).contains("mix(sky_floor, sky_top, clamp(COLOR.b, 0.0, 1.0))"), r)
+
+
+## Дрібний малюнок листя в атласі — від темних до світлих листків у п'ять разів (p10–p90 яскравості): на різкому mip
+## він рябів крапом, а розмитий mip гасив і сам малюнок. Тож яскравість картки стискається до медіани листя атласу
+## (leaf_mid, leaf_contrast) — малюнок лишається, крап гасне. Медіана — з самого PNG атласу, лінійна, бо шейдер бере
+## колір після source_color; кора (не картка) не стискається.
+func test_leaf_brightness_is_compressed_toward_the_atlas_median() -> void:
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	assert_true(code.contains("t.rgb *= mix(1.0, mix(1.0, leaf_mid_tex / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);"),
+			"стискання яскравості картки, лише здаля")
+	# Mobile — лінійна медіана як є; Compatibility не переводить вибірку в лінійний простір, тож ціль там у sRGB.
+	assert_true(code.contains("#else\n\tfloat leaf_mid_tex = leaf_mid;\n#endif"), "Mobile: ціль — лінійна leaf_mid")
+	assert_true(code.contains("#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\n") and code.contains("1.055 * pow(leaf_mid, 1.0 / 2.4) - 0.055"),
+			"Compatibility: ціль — sRGB-кодування leaf_mid")
+	# Зблизька (z6, mip ≈ 1,6) малюнок листя — деталь, а не крап: стискання вмикається від mip 1,6 до повного на 2,2 (z12).
+	for u: String in ["leaf_contrast = 0.65;", "leaf_lo = 1.6;", "leaf_hi = 2.2;"]:
+		assert_true(code.contains("uniform float " + u), u)
+	for season: StringName in [&"late", &"early", &"summer"]:
+		var f := _ring_layer(season)
+		var checked: int = 0
+		for n: Node in f.find_children("*", "GeometryInstance3D", true, false):
+			var m := (n as GeometryInstance3D).material_override as ShaderMaterial
+			if m == null or m.get_shader_parameter("albedo_tex") == null:
+				continue
+			var atlas: Texture2D = m.get_shader_parameter("albedo_tex")
+			assert_almost_eq(float(m.get_shader_parameter("leaf_mid")), _atlas_median(atlas.resource_path), 0.003,
+					"%s: %s" % [season, atlas.resource_path])
+			checked += 1
+		assert_gt(checked, 0, "%s: передумова — є матеріали крон" % season)
+
+
+## Медіана лінійної яскравості непрозорих текселів PNG атласу.
+func _atlas_median(path: String) -> float:
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	img.convert(Image.FORMAT_RGBA8)
+	var lum := PackedFloat32Array()
+	var data: PackedByteArray = img.get_data()
+	for i in range(0, data.size(), 4 * 7):
+		if data[i + 3] > 127:
+			var c := Color8(data[i], data[i + 1], data[i + 2]).srgb_to_linear()
+			lum.append(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b)
+	lum.sort()
+	return lum[lum.size() / 2]
+
+
+## Висота кута в кроні нормована на форму: від найнижчого кута (0) до найвищого (1), тож небо крони (sky_floor →
+## sky_top) однаково охоплює і низький дуб, і високу березу.
+func test_corner_height_spans_each_form() -> void:
+	var f := _ring_layer(&"late")
+	for name: String in ["Oak_R", "Birch_R", "Pine_A"]:
+		var src: Array = (f._mesh[name] as Mesh).surface_get_arrays(0)
+		var col: PackedColorArray = ForestLayer.with_cap_height(src)[Mesh.ARRAY_COLOR]
+		var uv2: PackedVector2Array = src[Mesh.ARRAY_TEX_UV2]
+		var lo: float = INF
+		var hi: float = -INF
+		for i in col.size():
+			if uv2[i] != Vector2.ZERO:
+				lo = minf(lo, col[i].b)
+				hi = maxf(hi, col[i].b)
+		assert_almost_eq(lo, 0.0, 1e-6, "%s: найнижчий кут — 0" % name)
+		assert_almost_eq(hi, 1.0, 1e-6, "%s: найвищий кут — 1" % name)
+
+
+## Мереживо гілок (bare_lod_shift) — властивість сітки, яку малюють, а не дерева з плану: проксі кільця пізньої осені
+## малює й листяне `*_R` голою `*_A_Shadow`, тож і прапорець — голий. Кущ живоплоту (`Hedge_Shrub`) — ті самі голі гілки,
+## що й кущ підліску. Затінення землі (`_is_bare`) — окрема класифікація і від цього не змінюється.
+func test_lace_flag_follows_the_drawn_mesh() -> void:
+	assert_true(ForestLayer.draws_lace("Birch_A_Shadow", &"late"), "проксі берези — голе")
+	assert_true(ForestLayer.draws_lace("Oak_B", &"late"), "голий дуб")
+	assert_true(ForestLayer.draws_lace("Hedge_Shrub", &"late"), "кущ живоплоту — голі гілки")
+	assert_true(ForestLayer.draws_lace("Shrub_Hazel", &"late"), "кущ підліску")
+	assert_false(ForestLayer.draws_lace("Birch_R", &"late"), "листяна береза")
+	assert_false(ForestLayer.draws_lace("Hedge_Spruce", &"late"), "хвойний живопліт")
+	assert_false(ForestLayer.draws_lace("Pine_A_Shadow", &"late"), "хвоя")
+	assert_false(ForestLayer.draws_lace("Hedge_Shrub", &"summer"), "улітку кущ у листі")
+	var f := _ring_layer(&"late")
+	var leafy_on_bare: int = 0
+	for g: Dictionary in f._ring_fadable + f._fadable:
+		var drawn: String = ""
+		for name: String in f._mesh:
+			if f._mesh[name] == g["mesh"]:
+				drawn = name
+		for it: Dictionary in g["list"]:
+			assert_eq(float(it["lace"]), 1.0 if ForestLayer.draws_lace(drawn, &"late") else 0.0, "%s малюється як %s" % [it.get("node", "?"), drawn])
+			if String(it.get("node", "")).ends_with("_R") and drawn.ends_with("_A_Shadow"):
+				leafy_on_bare += 1
+	assert_gt(leafy_on_bare, 0, "передумова: листяну крону кільце малює голим проксі")
+	assert_false(f._is_bare("Hedge_Shrub"), "затінення землі під живоплотом — як було")
+
+
+## Стенд розсадки (tools/forest_scatter_preview.gd) — той самий шейдер крони, і альфа custom data там — прапорець голої
+## крони, а не «ціле дерево»: з 1 у кожного дерева листяні крони стенда бралися б у рампу mip пізніше, ніж у бою.
+func test_scatter_preview_flags_lace_like_the_battle() -> void:
+	var code: String = (load("res://tools/forest_scatter_preview.gd") as GDScript).source_code
+	assert_false(code.contains("Color(c.r, c.g, c.b, 1.0)"), "альфа custom data — не стала 1")
+	assert_true(code.contains("ForestLayer.draws_lace("), "прапорець — тим самим правилом, що в бою")
+
+
+## Атлас крони читається одним texture() на фрагмент (ліс — найдорожчий за фрагментами шар кадру на телефоні), а
+## зміщення mip цієї вибірки росте з рівнем mip: зблизька −0,5, здаля +1. Із −0,5 і здаля дрібний малюнок пучка рябів
+## крапом. Числа точні: зсунута межа розмиває крони z6 або повертає крап на z12.
+func test_crown_samples_the_atlas_once_with_a_bias_rising_with_distance() -> void:
+	var code: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	for u: String in ["near_bias = -0.5;", "far_bias = 0.5;", "bias_lo = 2.0;", "bias_hi = 3.0;"]:
+		assert_true(code.contains("uniform float " + u), u)
+	# Кожен код, який збирає шар: злиті крони обох рендерерів, дешеве світло й світло рушія, колір і глибина розчинення.
+	var f := _ring_layer(&"late")
+	var codes: Dictionary = {"файл": code, "batch mobile": ForestLayer.batch_code("mobile"),
+			"batch compatibility": ForestLayer.batch_code("gl_compatibility")}
+	for k in f._light_codes.size():
+		var c: String = f._light_codes[k][1]
+		codes["шар %d, дешеве світло" % k] = ForestLayer.opaque_cut(c)
+		codes["шар %d, світло рушія" % k] = ForestLayer.without_cheap_light(c)
+	for name: String in codes:
+		assert_eq(_fetch_problems(codes[name]), [] as Array[String], name)
+	# Перевірка сама ловить те, від чого береже: рівень mip без похідних, вибірку в допоміжній функції, другу вибірку.
+	var lod_line: String = "float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);"
+	assert_ne(_fetch_problems(code.replace(lod_line, "float lod = 0.0;")), [] as Array[String], "мутант: lod = 0")
+	assert_ne(_fetch_problems(code.replace(lod_line, "")), [] as Array[String], "мутант: lod не оголошено")
+	assert_ne(_fetch_problems(code.replace("void vertex() {", "vec4 peek(vec2 uv) { return texture(albedo_tex, uv); }\n\nvoid vertex() {")),
+			[] as Array[String], "мутант: вибірка в допоміжній функції")
+	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = textureLod(albedo_tex, UV, 4.0).a;")),
+			[] as Array[String], "мутант: друга вибірка")
+	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = texture( albedo_tex, UV ).a;")),
+			[] as Array[String], "мутант: друга вибірка з пробілами")
+	assert_ne(_fetch_problems(code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = textureOffset(albedo_tex, UV, ivec2(1, 0)).a;")),
+			[] as Array[String], "мутант: друга вибірка textureOffset")
+	assert_ne(_fetch_problems(code.replace("vec2 texel = UV", "if (COLOR.a < 0.5) { discard; }\n\tvec2 texel = UV")),
+			[] as Array[String], "мутант: ранній discard")
+
+
+## Чому код крони порушує правило «одна вибірка атласу, зміщення mip від рівня з похідних, рівень — до вибірки».
+func _fetch_problems(code: String) -> Array[String]:
+	const FETCH: String = "vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));"
+	const LOD: String = "float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);"
+	var out: Array[String] = []
+	# Будь-яка вибірка атласу, хоч з пробілами чи в формі textureLod/Offset/Grad/Gather/Proj/texelFetch; textureSize і
+	# textureQueryLod пікселя не читають, тож не рахуються.
+	var fetch_re := RegEx.new()
+	fetch_re.compile("\\b(?:texture(?!Size|QueryLod|QueryLevels)\\w*|texelFetch)\\s*\\(\\s*albedo_tex\\b")
+	var fetches: int = fetch_re.search_all(code).size()
+	if fetches != 1:
+		out.append("вибірок атласу: %d" % fetches)
+	# Раннього discard до вибірки нема: відкидання до неї не заощадило б вибірку, а лише змінило б, що вона читає.
+	var discard_re := RegEx.new()
+	discard_re.compile("\\bdiscard\\s*;")
+	var first: RegExMatch = discard_re.search(code)
+	var first_discard: int = first.get_start() if first != null else -1
+	if first_discard >= 0 and code.find(FETCH) >= 0 and first_discard < code.find(FETCH):
+		out.append("discard до вибірки")
+	if code.count(FETCH) != 1:
+		out.append("вибірка не та")
+	if code.count(LOD) != 1:
+		out.append("рівень mip не з похідних")
+	elif code.find(LOD) > code.find(FETCH):
+		out.append("рівень mip після вибірки")
+	var frag: int = code.find("void fragment()")
+	if frag < 0 or code.find(FETCH) < frag or code.find(FETCH) > code.find("void light()"):
+		out.append("вибірка не у fragment()")
+	return out

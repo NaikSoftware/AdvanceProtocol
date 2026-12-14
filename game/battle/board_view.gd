@@ -19,8 +19,12 @@ enum { LAYER_ZONES, LAYER_PATH, LAYER_TARGETS, LAYER_INSPECT }
 ## Шар рендеру для накладок (контури, кільця). Не шар світу (1): зонд відбиттів
 ## знімає шар 1, і накладки активного гравця в знімку побачив би наступний гравець
 ## у річці. Шар 2 — юніти, 3 — міни (MineLayer.MARKER_LAYER). Лінії, які домальовують крони лісу
-## (шар 1), шейдер крони малює лише для камери з цим шаром — зонд їх теж не бачить.
+## (шар листя, FOLIAGE_LAYER), шейдер крони малює лише для камери з цим шаром — зонд їх теж не бачить.
 const OVERLAY_LAYER: int = 4
+## Шар листя (ForestLayer, VegetationLayer): зонд його знімає завжди, а відбиває на ньому лише з MSAA
+## (`apply_msaa`).
+const FOLIAGE_LAYER: int = 5
+const FOLIAGE_BIT: int = 1 << (FOLIAGE_LAYER - 1)
 
 ## Крок часу імли (`fog_time` у surroundings.gdshaderinc), секунд. Кожне оновлення коштує
 ## один намальований кадр: на 10 Гц дошка без руху малює 10 кадрів на секунду, а крок не міняє
@@ -102,6 +106,11 @@ var structure_shadows: bool = false
 ## забирає крона. Ставить екран бою з вигляду карти до першого build().
 var sun_dir := Vector3(0.5, 0.7071, 0.5)
 var forest_shadow: float = 0.15
+## Світло крон лісу з вигляду карти (BattleLook.foliage_floor, foliage_wrap, foliage_cap); set_foliage_light ставить і
+## на ліс.
+var foliage_floor: float = 0.12
+var foliage_wrap: float = 0.3
+var foliage_cap: float = ForestLayer.BROADLEAF_CAP.x
 ## Мокра карта (PropLayer.wet): ставить екран бою з вигляду карти до першого build().
 var wet: bool = false
 ## Час імли для всіх матеріалів світу; з боєм не скидається, бо візерунку однаково, з якого
@@ -276,6 +285,7 @@ func _build_terrain(board: Board, ctx: Dictionary) -> void:
 	_board_size = Vector2i(board.width, board.height)
 	if _ground == null:
 		_ground = GroundSurface.new()
+		_ground.hold_until_baked = hold_ground_until_baked
 		_ground.name = "Ground"
 		_ground.season = &"" if season == &"late" else season
 		add_child(_ground)
@@ -302,8 +312,8 @@ func _build_terrain(board: Board, ctx: Dictionary) -> void:
 	prebaked_height = null
 	TerrainHeight.active = _height
 	_ground.build(world, 0, world_surface, _height, ring)
-	if scar_map != null and _ground.material_override is ShaderMaterial:
-		scar_map.apply(_ground.material_override)
+	if scar_map != null and _ground.full_material() != null:
+		scar_map.apply(_ground.full_material())
 
 	if _water == null:
 		_water = WaterSurface.new()
@@ -354,6 +364,11 @@ func _build_fields(board: Board, ctx: Dictionary) -> void:
 
 
 func _build_forest(board: Board, ctx: Dictionary) -> void:
+	_building_cells.clear()
+	for y in board.height:
+		for x in board.width:
+			if board.kind_at(Vector2i(x, y)) == Terrain.Kind.BUILDING:
+				_building_cells.append(Vector2i(x, y))
 	var ring: int = ctx["ring"]
 	var world: Board = ctx["world"]
 	var world_surface: PackedByteArray = ctx["world_surface"]
@@ -363,17 +378,46 @@ func _build_forest(board: Board, ctx: Dictionary) -> void:
 		add_child(_forest)
 	_forest.sun_dir = sun_dir
 	_forest.shadow_strength = forest_shadow
+	_forest.set_foliage_light(foliage_floor, foliage_wrap, foliage_cap)
 	_forest.spans = _props.span_lines()
 	_forest.fences.assign(VegetationLayer.obstacles(_props)["fences"])
 	if board.width > 0 and board.height > 0:
 		_forest.build(world, world_surface, ring, _board_size, season, relief_seed)
+	_publish_solid_cells()
 
 
 func _build_paths(board: Board, ctx: Dictionary) -> void:
 	var ship_parts: Array = ctx["ship_parts"]
 	# Стежки публічні (§3.5): маска зносу не залежить від туману й ставиться разом із землею.
-	if _ground.material_override is ShaderMaterial and not _props.footpaths.is_empty():
-		Footpaths.apply(_ground.material_override, Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
+	if _ground.full_material() != null and not _props.footpaths.is_empty():
+		Footpaths.apply(_ground.full_material(), Footpaths.bake(_props.footpaths, _props.trodden, _board_size, _dry_grid(), true, ship_parts), _board_size)
+	_apply_occlusion(ctx)
+
+
+## Затінення землі (GroundOcclusion) на повний матеріал, до запікання. Лише з даних карти й розставленого з
+## них при побудові — крони цілого лісу (без пролому), будівлі, мости, паркани, кущі й дерева поза лісом, — а
+## не з проламаного чи розчавленого (§3.5): маска однакова для всіх гравців.
+func _apply_occlusion(ctx: Dictionary) -> void:
+	var mat: ShaderMaterial = _ground.full_material()
+	if mat == null:
+		return
+	var world: Board = ctx["world"]
+	var ring: int = ctx["ring"]
+	var origin := Vector2i(-ring, -ring)
+	var crowns: PackedVector3Array = _forest.intact_crowns() if _forest != null else PackedVector3Array()
+	var bare: PackedVector3Array = _forest.intact_crowns(true) if _forest != null else PackedVector3Array()
+	var obst: Dictionary = VegetationLayer.obstacles(_props)
+	var plants := PackedVector3Array()
+	if _vegetation != null:
+		for pl: Dictionary in _vegetation.placements:
+			# Очерет стоїть у воді: темну воду під ним малює шейдер води (reed_mask).
+			if pl["kind"] == "bush" or pl["kind"] == "tree":
+				var at: Vector3 = pl["pos"]
+				plants.append(Vector3(at.x, at.z, VegetationLayer.crown_of(pl["node"]) * float(pl.get("scale", 1.0))))
+	var img: Image = GroundOcclusion.visibility(origin, Vector2i(world.width, world.height), crowns, obst["roofs"], obst["fences"], plants, bare)
+	mat.set_shader_parameter("has_occlusion", true)
+	mat.set_shader_parameter("occlusion_map", GroundBake.tagged(img))
+	mat.set_shader_parameter("occlusion_size", Vector2(world.width, world.height))
 
 
 func _build_finish(board: Board, ctx: Dictionary) -> void:
@@ -402,7 +446,7 @@ func _build_finish(board: Board, ctx: Dictionary) -> void:
 		_probe = ReflectionProbe.new()
 		_probe.name = "ReflectionProbe"
 		_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-		_probe.cull_mask = 1
+		_probe.cull_mask = 1 | FOLIAGE_BIT
 		_probe.box_projection = true
 		# З кільцем зонд гасне плавно за 1.5 клітинки від краю коробки (дошка + 2): інакше вода
 		# кільця міняла б яскравість різкою прямою лінією. Клітинки дошки лишаються в неослабленій
@@ -535,6 +579,26 @@ static func _stroke_end(edges: Dictionary, seg: Dictionary, toward: Vector2i) ->
 ## Перебудова тайлів після зміни виду (міст підірвано чи відновлено, BridgeChanged).
 ## build() знімає й контури, а зони й цілі в цю мить досі правдиві — тож
 ## малюємо їх наново тими самими сегментами.
+## Земля пектиметься (GroundSurface.hold_until_baked): ставить бій, що вантажиться поетапно на пристрої.
+var hold_ground_until_baked: bool = false
+
+
+## Пече статичну частину землі (GroundSurface.bake) з глобальними uniform-ами вигляду `globals`.
+func bake_ground(globals: Dictionary, progress: Callable = Callable()) -> void:
+	if _ground == null:
+		return
+	await _ground.bake(globals, progress)
+	# Зонд знімає світ раз, а під завантаженням земля до запікання схована: без нової зйомки у відбитті
+	# води землі не було б.
+	if _probe != null:
+		_request_probe_capture()
+
+
+## Скільки тривало останнє запікання землі, мс.
+func ground_bake_msec() -> int:
+	return _ground.bake_msec if _ground != null else 0
+
+
 func rebuild_tiles(board: Board) -> void:
 	var kept: Dictionary = _contour_segments.duplicate()
 	var kept_circles: Dictionary = _circles.duplicate()
@@ -946,16 +1010,63 @@ func vegetation() -> VegetationLayer:
 
 ## Клітинки юнітів, що зараз на дошці: будівлі над ними й між ними та камерою розчиняються.
 ## instant — без переходу (гейт передачі, §3.5): див. PropLayer.set_reveal_cells.
-func set_reveal_cells(cells: Array[Vector2i], instant: bool = false) -> void:
+## mines — клітинки мін серед cells: крони над ними розчиняються, але корпусу в них немає (ForestLayer.set_reveal_cells).
+func set_reveal_cells(cells: Array[Vector2i], instant: bool = false, mines: Array[Vector2i] = []) -> void:
 	_props.set_reveal_cells(cells, instant)
-	if _vegetation != null:
-		_vegetation.set_reveal_cells(cells)
 	if _forest != null:
-		_forest.set_reveal_cells(cells)
+		_forest.set_reveal_cells(cells, mines)
+	if _vegetation != null:
+		# Клітинки юнітів — раніше за самі розчинені рослини: їхні матеріали беруть текстуру під час збирання.
+		_vegetation.set_unit_cells(_forest.unit_cells_texture() if _forest != null else null, not cells.is_empty())
+		_vegetation.set_reveal_cells(cells)
 
 
 func forest() -> ForestLayer:
 	return _forest
+
+
+## Уламки на дошці: разом із будівлями вони лежать у глибині кадру й закривають мітку (ForestLayer.set_solid_cells).
+func set_wreck_cells(cells: Array[Vector2i]) -> void:
+	_wreck_cells = cells.duplicate()
+	_publish_solid_cells()
+
+
+var _building_cells: Array[Vector2i] = []
+var _wreck_cells: Array[Vector2i] = []
+
+
+func _publish_solid_cells() -> void:
+	if _forest == null:
+		return
+	var all: Array[Vector2i] = _building_cells.duplicate()
+	all.append_array(_wreck_cells)
+	_forest.set_solid_cells(all)
+
+
+## Без MSAA зонд не світить на листя (ліс і рослинність): кадр той самий, а на телефоні це близько −7 мс
+## кадру River z12 (масштаб 60 %) — вибірка зонда в кожному пікселі кількох шарів карток крон. З MSAA край
+## крони — alpha-to-coverage, і на Pixel та сама маска помітно рідшала голі крони, тож там зонд світить на все.
+## Compatibility не змінюється: там листя поза зондом бере інше розсіяне світло й темнішає на ~12 рівнів.
+## `msaa` — Viewport.msaa_3d кореня; `renderer` — RenderingServer.get_current_rendering_method() (тести
+## підставляють інший).
+func apply_msaa(msaa: Viewport.MSAA, renderer: String = RenderingServer.get_current_rendering_method()) -> void:
+	var cheap: bool = msaa == Viewport.MSAA_DISABLED and renderer != "gl_compatibility"
+	if _probe != null:
+		_probe.reflection_mask = (0xFFFFF & ~FOLIAGE_BIT) if cheap else 0xFFFFF
+	# Крони лісу без зонда світять сталим кольором, а з MSAA — як раніше, рушієм (інакше з MSAA темнішають на ~8 рівнів).
+	if _forest != null:
+		_forest.set_cheap_light(cheap)
+	# Рослинність так само (на телефоні без MSAA це близько −1,4 мс кадру на 60 %); шейдери спільні для всіх дощок.
+	VegetationLayer.set_cheap_light(cheap, renderer)
+
+
+## Світло крон лісу з вигляду карти (BattleLook.foliage_floor, foliage_wrap, foliage_cap) — на кожен матеріал крони.
+func set_foliage_light(floor_k: float, wrap_k: float, cap_k: float) -> void:
+	foliage_floor = floor_k
+	foliage_wrap = wrap_k
+	foliage_cap = cap_k
+	if _forest != null:
+		_forest.set_foliage_light(floor_k, wrap_k, cap_k)
 
 
 ## Проламаний ліс, який знає глядач (BattleState.known_broken_map), — ніколи не правда.

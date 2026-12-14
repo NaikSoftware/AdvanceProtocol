@@ -13,6 +13,8 @@ func _props(name: String) -> PropLayer:
 		view.ring_map = m
 		view.surface = m.surface
 		view.relief_seed = m.name_key.hash()
+		# Сезон — як у бою (Ridge — рання осінь, Crossroads — літо), а не типовий пізній.
+		view.season = BattleLook.for_map_path(m.resource_path).season
 		view.build(m.to_board())
 		_views[name] = view
 	return (_views[name] as BoardView).props()
@@ -73,35 +75,11 @@ func test_fed_homes_per_map() -> void:
 		assert_eq([g.fed.size(), g.skipped.size(), g.transformers.size()], want[p], "%s: живлені хати, пропущені, ТП" % p)
 
 
-## Крони дерев (вищих за LOW_KEEP) дошки й кільця лежать на екрані поза дротом: тіло крони й дріт на висоті опори
-## проєктуються вздовж погляду, і зазор між ними не менший за CROWN_MARGIN. Низький підлісок під дротом лишається.
-func test_no_tree_crown_under_a_power_line_on_screen(p = use_parameters(MAPS)) -> void:
-	_props(p)
-	var view: BoardView = _views[p]
-	var spans: Array = view.props().span_lines()
-	var f: ForestLayer = view.forest()
-	var items: Array[Dictionary] = []
-	for e: Dictionary in f.board_plan:
-		var species: String = str(e["node"]).get_slice("_", 0)
-		if e["ground"] or not f._lib.has(e["node"]) or not species in ForestLayer.TREES:
-			continue
-		var top: float = float(f._lib[e["node"]]["h"]) * e["xf"].basis.get_scale().y
-		if top > ForestLayer.LOW_KEEP:
-			items.append({"pos": e["pos"], "r": e["r"], "top": top, "node": e["node"]})
-	for e: Dictionary in f._ring_crowns:
-		items.append({"pos": e["pos"], "r": e["r"], "top": e["top"], "node": e["node"]})
-	assert_gt(items.size(), 0, "%s: передумова — крони є" % p)
-	for it: Dictionary in items:
-		var gap: float = ForestLayer.screen_gap(it["pos"], it["top"], it["r"], spans, it["node"])
-		assert_gte(gap, ForestLayer.CROWN_MARGIN - 1e-4, "%s: %s (h=%.2f) %s на екрані за %.2f від дроту" % [p, it["node"], it["top"], it["pos"], gap])
-
-
-## Підлісок під проводом лишається: просіка не знімає низьких кущів і живоплоту — вони тримають клітину лісом. Скільки
-## рослин лишилось у лісовій клітині під прольотом (на екрані тут видно, що ліс не лисіє), тест лише друкує.
+## Підлісок під проводом лишається: просіка не знімає низьких кущів і живоплоту — вони тримають клітину лісом (у смузі
+## просіки їх лишається понад нуль). Скільки рослин лишилось у лісовій клітині під прольотом, тест лише друкує.
 func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> void:
 	_props(p)
 	var view: BoardView = _views[p]
-	var spans: Array = view.props().span_lines()
 	var f: ForestLayer = view.forest()
 	var low_under: int = 0
 	var bare: Array[Vector2i] = []
@@ -112,12 +90,12 @@ func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> voi
 		var c := Vector2i(roundi(e["pos"].x), roundi(e["pos"].y))
 		count[c] = int(count.get(c, 0)) + 1
 		var top: float = float(f._lib[e["node"]]["h"]) * e["xf"].basis.get_scale().y
-		if top <= ForestLayer.LOW_KEEP and ForestLayer.screen_gap(e["pos"], top, e["r"], spans, e["node"]) < 0.0:
+		if top <= ForestLayer.LOW_KEEP and f._ground_gap(e["pos"]) - float(e["r"]) < ForestLayer.WIRE_STRIP:
 			low_under += 1
 	for c: Vector2i in f._cells:
 		if f._in_board(Vector2(c)) and int(count.get(c, 0)) < 3 and f._ground_gap(Vector2(c)) < 1.5:
 			bare.append(c)
-	gut.p("%s: низького підліску на дроті %d; лісових клітин під прольотом майже без рослин: %s" % [p, low_under, bare])
+	gut.p("%s: низького підліску в смузі просіки %d; лісових клітин під прольотом майже без рослин: %s" % [p, low_under, bare])
 	if p == "river":
 		var tall: Dictionary = {}
 		for e: Dictionary in f.board_plan:
@@ -128,29 +106,19 @@ func test_low_undergrowth_stays_under_the_wires(p = use_parameters(MAPS)) -> voi
 		gut.p("river, лісосмуга x=13: рослин (13,0) %d, (13,1) %d, (13,2) %d; високих дерев (13,0) %d, (13,1) %d, (13,2) %d" % [count.get(Vector2i(13, 0), 0), count.get(Vector2i(13, 1), 0), count.get(Vector2i(13, 2), 0), tall.get(Vector2i(13, 0), 0), tall.get(Vector2i(13, 1), 0), tall.get(Vector2i(13, 2), 0)])
 	assert_eq(bare, [] as Array[Vector2i], "%s: лісові клітини під прольотом без рослин" % p)
 	if p != "crossroads":
-		assert_gt(low_under, 0, "%s: низький підлісок під дротом лишається" % p)
+		assert_gt(low_under, 0, "%s: низький підлісок у смузі просіки лишається" % p)
 
 
-## Група дерев Ріки біля (17, 1) стоїть за дротом (13.9, 3.51)–(20.51, 3.51) на 2.5 тайла вглиб, але на екрані дріт
-## на висоті опори лягає їй на крони: камера гри зсуває точку на K тайлів вглиб (ForestLayer.view_k) на кожен тайл висоти. Такого
-## дерева в плані немає, а штучне — лягає на дріт.
+## Дерево лугу за дротом на 2,5 тайла вглиб на екрані лежить на ньому: камера гри зсуває точку на K тайлів вглиб
+## (ForestLayer.view_k) на кожен тайл висоти. Цим зазором VegetationLayer не ставить дерев біля ЛЕП.
 func test_tree_behind_the_wire_lies_on_it_on_screen() -> void:
 	var wire: Array = [[Vector2(13.9, 3.51), Vector2(20.51, 3.51)]]
 	assert_lt(ForestLayer.screen_gap(Vector2(17.0, 1.0), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "крона 1.4 тайла за дротом на екрані лежить на ньому")
-	assert_gt(ForestLayer.screen_gap(Vector2(17.0, 8.5), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "а перед дротом (ближче до камери) — ні")
-	_props("river")
-	var f: ForestLayer = (_views["river"] as BoardView).forest()
-	for e: Dictionary in f.board_plan:
-		var h: float = float(f._lib[e["node"]]["h"]) * e["xf"].basis.get_scale().y if f._lib.has(e["node"]) else 0.0
-		# Ялини групи, на чиї крони лягали три дроти.
-		for at: Vector2 in [Vector2(16.8126, 1.02538), Vector2(17.00087, 1.391728), Vector2(17.43409, 1.265139)]:
-			if h > 1.0 and (e["pos"] as Vector2).distance_to(at) < 0.05:
-				fail_test("дерево %s %s за дротом лишилось" % [e["node"], e["pos"]])
-				return
-	pass_test("ok")
+	# За 5 тайлів перед дротом (17, 8.5) крона на зумі 6 угорі кадру ще лягає на низ стовпа (13.9, 3.51); за 6,5 — ні.
+	assert_gt(ForestLayer.screen_gap(Vector2(17.0, 10.0), 1.4, 0.5, wire, "Spruce_B"), ForestLayer.CROWN_MARGIN, "а далеко перед дротом (ближче до камери) — ні")
 
 
-## Береза Ріки (16.71, 0.58) у пізню осінь стоїть без листя: це одне ціле дерево з однієї сітки (стовбур і крона — один
+## Береза Ріки (20.35, 1.68) біля дроту у пізню осінь стоїть без листя: це одне ціле дерево з однієї сітки (стовбур і крона — один
 ## екземпляр), просіка знімає рослину цілою, а не крону окремо від стовбура. Тож білий стовбур без крони — голе дерево.
 func test_plants_are_culled_whole() -> void:
 	_props("river")
@@ -160,9 +128,9 @@ func test_plants_are_culled_whole() -> void:
 		assert_eq((f._mesh[name] as Mesh).get_surface_count(), 1, "%s: стовбур і крона — одна поверхня" % name)
 	var kept: bool = false
 	for e: Dictionary in f.board_plan:
-		if e["node"] == "Birch_A" and (e["pos"] as Vector2).distance_to(Vector2(16.71053, 0.58127)) < 0.01:
+		if e["node"] == "Birch_A" and (e["pos"] as Vector2).distance_to(Vector2(20.354836, 1.6815603)) < 0.01:
 			kept = true
-	assert_true(kept, "береза (16.71, 0.58) лишилась цілою: на дроті її крони нема")
+	assert_true(kept, "береза (20.35, 1.68) лишилась цілою: на дроті її крони нема")
 
 
 
@@ -173,8 +141,9 @@ func test_crown_beside_a_pole_lies_on_it() -> void:
 	assert_gt(ForestLayer.screen_gap(Vector2(0.3, 4.0), 1.2, 0.5, span, "Birch_A"), ForestLayer.CROWN_MARGIN, "а на камерному боці далеко — ні")
 
 
-## Проєкція просіки береться з рига, а не з руки: на верху кадру тайл висоти зсуває точку вглиб сильніше, ніж у центрі, і
-## тим сильніше, чим ближчий зум; вглиб на екрані тайл коротший за тайл вшир. Центр кадру збігається з ортографічним cot(нахил).
+## Проєкція зазору до дроту (`ForestLayer.screen_gap`, рослини лугів і дворів) береться з рига, а не з руки: на верху кадру
+## тайл висоти зсуває точку вглиб сильніше, ніж у центрі, і тим сильніше, чим ближчий зум; вглиб на екрані тайл коротший за
+## тайл вшир. Центр кадру збігається з ортографічним cot(нахил).
 func test_view_projection_follows_the_rig() -> void:
 	var near: float = IsoCameraRig.MIN_ZOOM
 	var centre: Vector2 = ForestLayer.view_k(near, 0.0)
@@ -183,12 +152,12 @@ func test_view_projection_follows_the_rig() -> void:
 	assert_almost_eq(centre.x, 1.0 / tan(pitch), 0.01, "у центрі кадру K = ctg(нахил)")
 	assert_gt(ForestLayer.view_k(near, 1.0).x, centre.x, "угорі кадру K більший")
 	assert_gt(ForestLayer.view_k(near, 0.9).x, ForestLayer.view_k(IsoCameraRig.MAX_ZOOM, 0.9).x, "на ближчому зумі K більший")
-	var ref: Vector2 = ForestLayer.ref_k()
-	assert_between(ref.x, 1.5, 3.5, "K на опорному зумі в межах виміряного камерою (2.5 на зумі 8 за стовпом, 3.1 на зумі 6)")
+	assert_eq(ForestLayer.VIEW_ZOOMS.back(), IsoCameraRig.MAX_ZOOM, "зазор міряється й з найдальшого зуму гри")
 
 
-## Дерева й високі кущі лугів і дворів (VegetationLayer) теж не лежать кроною під дротом на екрані: як і в лісі, зазор між тілом
-## крони й дротом на висоті опори, спроєктованими вздовж погляду, не менший за CROWN_MARGIN. Низьке (до LOW_KEEP) лишається.
+## Дерева й високі кущі лугів і дворів (VegetationLayer) не лежать кроною під дротом на екрані: зазор між тілом крони й
+## дротом на висоті опори, спроєктованими вздовж погляду, не менший за CROWN_MARGIN (ліс міряє просіку смугою на землі,
+## а не так). Низьке (до LOW_KEEP) лишається.
 func test_vegetation_crowns_are_off_the_wires_on_screen(p = use_parameters(MAPS)) -> void:
 	_props(p)
 	var view: BoardView = _views[p]

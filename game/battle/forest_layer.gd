@@ -63,9 +63,24 @@ const TREES: PackedStringArray = ["Pine", "Spruce", "Birch", "Oak"]
 ## `*_R` — лише в бібліотеці пізньої осені: листяні, що ще тримають буре листя.
 const FORMS: PackedStringArray = ["Pine_A", "Pine_B", "Spruce_A", "Spruce_B", "Birch_A", "Birch_B", "Oak_A", "Oak_B", "Birch_R", "Oak_R"]
 const BROADLEAF: PackedStringArray = ["Birch", "Oak"]
+## Освітлений верх листяної крони (forest_crown.gdshader: cap_gain, cap_lo, cap_hi): верхні пучки світліші, і крона читається
+## куполом. Нормалі карток бібліотеки — лише ±Y, тож купол береться з відносної висоти пучка (`with_cap_height`), а не з
+## нормалі. Вікно — у частках власної висоти форми. Сила 0,45: верхні пучки крони на екрані світлішають на ~15 %, бо
+## на верхівці лежить лише частка видимих пучків, а нижчі прикриті сусідніми кронами. Сила тут — типова (похмура River);
+## карта ставить свою (`foliage_cap`).
+const BROADLEAF_CAP := Vector3(0.45, 0.4, 1.0)
+## Медіана лінійної яскравості непрозорих текселів атласу (forest_crown.gdshader: leaf_mid) — до неї стискається
+## яскравість карток. Число з самого PNG; зміниться атлас — перерахувати (тест порівнює з файлом).
+const ATLAS_LEAF_MID: Dictionary = {"forest_conifer": 0.0664, "forest_broadleaf_early": 0.1205,
+		"forest_broadleaf_summer": 0.0620, "forest_broadleaf_late": 0.0512}
+## Частка зсуву кута картки на екрані, що у світі йде вгору (`corner_height`).
+const CORNER_UP: float = 0.7
 ## Нижче цієї висоти (тайли) і глибше `UNDER_DEPTH` у лісі — підлісок під наметом.
 const UNDER_TOP: float = 0.45
 const UNDER_DEPTH: float = 0.7
+## Клітинка, чиї видимі на кожному зумі рослини вкривають менше за стільки (сума кругів крон, тайли²), тримає підлісок
+## і понад DETAIL_ZOOM.
+const UNDER_COVER: float = 1.2
 ## Кільце: у смузі `RING_NEAR` клітинок від дошки (її камера бачить біля краю) — повна густота,
 ## крона ширша в `RING_NEAR_WIDE` раза (у кільці немає поясу кущів, смуг узлісся й підросту, що на
 ## дошці закривають просвіти); далі кожне друге дерево з кроною, ширшою ще в √2 раза.
@@ -77,11 +92,17 @@ const RING_DETAIL: float = 1.5
 ## Розчиняється листя від цієї висоти (тайли, ~0,8 м): кущ у півтора метра ховає пригнутого бійця
 ## (1,42 м), а нижчий підріст — ні; кожна група розчинення — виклик малювання.
 const FADE_MIN_TOP: float = 0.1
-## Новий пролам перепланує лише клітинки в межах стількох від зміни (ForestScatter.LANE_NEAR + крона).
-## Стовбур дерева не ближче за стільки до проліту (тайли): сама просіка вільна від стовбурів.
-const TRUNK_CLEAR: float = 0.45
-## Зазор на екрані між краєм рослини й проводом (тайли): просіка рубає лише те, що лягає на дріт.
+## Просіка ЛЕП у лісі — смуга на землі завширшки 2 × WIRE_STRIP тайла вздовж прольоту: високе дерево, чий край крони
+## заходить у неї, знято. Смуга на землі, а не зазор на екрані: зазор залежить від зуму й місця в кадрі, а дріт на
+## висоті опори лягає на основу всього, що стоїть до ~3 тайлів за ним, тож просіка за екраном рубала б гаї до лугу, і
+## жодне зниження дерева за дротом не рятує. Дріт над кронами за смугою видно, як і в справжньому лісі.
+const WIRE_STRIP: float = 0.75
+## Зазор на екрані між краєм рослини й проводом (тайли) для дерев лугів і дворів (VegetationLayer.power_on_screen).
 const CROWN_MARGIN: float = 0.1
+## Рослина біля паркану меншає до цієї частки, щоб крона не нависала над ним; ще менша — знімається.
+const FENCE_SHRINK_MIN: float = 0.4
+## Найближча до камери глибина (тайли), до якої проєкція `screen_gap` відсікає проліт.
+const NEAR_DEPTH: float = 0.1
 ## Висота проводу над землею (тайли) й додатковий зазор до опори: траверса, розтяжка й гілки, що виходять за радіус крони.
 const POLE_PAD: float = 0.5
 const WIRE_HEIGHT: float = 1.2
@@ -89,11 +110,17 @@ const WIRE_HEIGHT: float = 1.2
 const CROWN_FOOT: float = 0.25
 ## Низьким вважається підлісок не вищий за стільки (тайли): просіка його не чіпає, він тримає клітину лісом під проводом.
 const LOW_KEEP: float = 0.4
-## Зум і екранна висота (−1 низ, +1 верх кадру), за яких просіка рахує, що лежить на дроті: зум, на якому дивиться
-## гравець, і верхня частина кадру — там проводи й крони найдалі (view_k). На ближчому зумі зсув більший, тож край
-## крони там ще може торкнутись дроту; на дальшому — менший, і те, що чисте тут, чисте й там.
-const REF_ZOOM: float = 8.0
-const REF_V: float = 0.9
+## Проєкції, на яких `screen_gap` шукає крону на дроті: зуми гри до IsoCameraRig.MAX_ZOOM і дерево вгорі, посередині й унизу
+## кадру (`view_samples`). Найгірший випадок не один: дерево перед дротом лягає на нього на ближньому зумі вгорі кадру
+## (зсув висоти найбільший), а низьке дерево за дротом — на далекому зумі внизу кадру (нахил крутіший, і дріт
+## проєктується ближче до крони). Одна опорна проєкція (зум 8, верх кадру) пропускала друге.
+## shortcut: від зуму 8, а не від MIN_ZOOM 6, і лише в середній вертикалі кадру. Угорі кадру на зумі 6 (K 3,3 проти 2,8
+## на зумі 8) крона перед дротом лягає на нього ще на ~13 клітинках лісу трьох карт, і Ridge лишається без жодного дерева
+## на луках; на краях кадру перспектива нахиляє вертикалі вбік — ще ~40 клітинок. Переробити, якщо дріт на кроні стане
+## видно на зумі 6 чи біля краю кадру.
+const VIEW_ZOOMS: Array[float] = [8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0]
+const VIEW_V: Array[float] = [-1.0, -0.5, 0.0, 0.5, 1.0]
+## Новий пролам перепланує лише клітинки в межах стількох від зміни (ForestScatter.LANE_NEAR + крона).
 const REPLAN_MARGIN: int = 3
 const RING_NEAR_WIDE: float = 1.3
 const RING_KEEP: int = 2
@@ -111,6 +138,12 @@ const SHADOW_BLUR: int = 2
 ## ставить дошка з вигляду карти до build().
 var sun_dir := Vector3(0.5, 0.7071, 0.5)
 var shadow_strength: float = 0.15
+## Світло крони з вигляду карти (BattleLook.foliage_floor, foliage_wrap): тінь у глибині крони й огортання світлом.
+## Типові — похмурої River, як і в шейдері.
+var foliage_floor: float = 0.12
+var foliage_wrap: float = 0.3
+## Сила освітленого верху листяної крони (BattleLook.foliage_cap).
+var foliage_cap: float = BROADLEAF_CAP.x
 ## Проліти ЛЕП (PropLayer.span_lines(), тайли дошки): уздовж них ліс вирубано смугою, а підлісок
 ## і кущі лишаються — справжні лінії йдуть через ліс просікою.
 var spans: Array = []
@@ -127,6 +160,14 @@ var _lib: Dictionary = {}  ## ім'я вузла -> {"h", "half"}
 var _mesh: Dictionary = {}  ## ім'я вузла -> Mesh (і проксі `<вузол>_Shadow`)
 ## Злиті сітки: шейдер із таблицею даних екземплярів і поріг альфи на атлас.
 var _batch_shader: Shader
+## Шейдери крон і їхній код «як у файлі» (з дешевим світлом): [Shader, String]. Світло рушія — той самий код без нього.
+var _light_codes: Array = []
+## Чи крони зараз на дешевому світлі (сталий колір замість розсіяного світла й тіней рушія); за замовчуванням так,
+## а BoardView.apply_msaa вимикає його з MSAA. У Compatibility дешевого світла немає взагалі.
+var _cheap_light: bool = true
+var _cheap_possible: bool = true
+## Варіант, що зараз стоїть у шейдерах: -1 — ще жодного, 0 — світло рушія, 1 — дешеве.
+var _light_applied: int = -1
 var _atlas_cut: Dictionary = {}
 ## Розчинення: атлас -> ShaderMaterial прохід лише глибини (`_fade_color` — прохід кольору; окремі вузли, не
 ## next_pass: next_pass малюється одразу за своїм проходом, і колір ближчого атласу ліг би поверх кольору
@@ -159,6 +200,8 @@ var _zoom: float = 12.0
 var _fade_zoom: float = -100.0  ## зум, з яким розчинення рахували востаннє
 ## Записи плану дошки після останньої перебудови — для тестів і бюджету.
 var board_plan: Array[Dictionary] = []
+## План дошки без жодного пролому (перша повна побудова): з нього затінення землі (`intact_crowns`).
+var _intact_plan: Array[Dictionary] = []
 ## Лінії під кронами (BoardView): картка ребер контурів (null — контурів немає) і кільця дальності —
 ## центр і радіус у Vector4.xyz, колір sRGB. Розчинена крона над юнітом їх не отримує: промінь
 ## крізь неї до землі йде через юніта, і лінія лягла б на нього.
@@ -173,9 +216,19 @@ const EMPTY_RECT := Vector4(1e30, 1e30, -1e30, -1e30)
 ## Клітинки показаних юнітів (set_reveal_cells) картою дошки: лінію за юнітом юніт ховає, тож крона,
 ## чий промінь до землі йде крізь його клітинку, її не малює.
 var _unit_img: Image
+var _mines: Array[Vector2i] = []
+var _solid: Array[Vector2i] = []
 var _unit_tex: ImageTexture
 ## Мітки цілей під юнітами (BoardView.mark_cells); null — міток немає.
 var _mark_tex: Texture2D
+
+
+func _init() -> void:
+	# Кожна сітка шару — на шарі листя (BoardView.FOLIAGE_LAYER): і ті, що з'являються при перебудові.
+	# Ґрунт просіки шар світу повертає собі сам (_rebuild_board).
+	child_entered_tree.connect(func(n: Node) -> void:
+		if n is VisualInstance3D:
+			(n as VisualInstance3D).layers = BoardView.FOLIAGE_BIT)
 
 
 ## `world` — дошка разом із кільцем (Surroundings.world_board), `ring` — ширина кільця;
@@ -196,6 +249,8 @@ func build(world: Board, world_surface: PackedByteArray, ring: int, board_size: 
 	if signature == _signature:
 		return
 	_signature = signature
+	# Інший ліс: план без пролому від попередньої побудови вже не його.
+	_intact_plan = []
 	_cells = cells
 	_wood = wood
 	_board = Rect2i(Vector2i.ZERO, board_size)
@@ -307,11 +362,40 @@ func _wired_marks() -> Array[ShaderMaterial]:
 
 
 func _wire(mat: ShaderMaterial) -> void:
+	_wire_light(mat)
 	mat.set_shader_parameter("contour_on", _contour_edges != null)
 	mat.set_shader_parameter("contour_edges", _contour_edges)
 	mat.set_shader_parameter("contour_half", BoardView._CONTOUR_WIDTH * 0.5)
 	_wire_marks_only(mat)
 	_wire_rings(mat)
+
+
+## Світло крони на всіх її матеріалах, і тих, що пролом перебудує пізніше (_wire): під сонцем крона світліша в глибині й
+## м'якше огортає світлом, ніж під хмарами — інакше нижні лопаті на сонці чорніли поруч з освітленими шапками; і шапка
+## листяної крони під сонцем слабша, бо додається до сонячних плям.
+func set_foliage_light(floor_k: float, wrap_k: float, cap_k: float) -> void:
+	foliage_floor = floor_k
+	foliage_wrap = wrap_k
+	foliage_cap = cap_k
+	var mats: Array[ShaderMaterial] = _wired_marks()
+	mats.append_array(_fade_mat.values())
+	for mat: ShaderMaterial in mats:
+		_wire_light(mat)
+
+
+func _wire_light(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("crown_floor", foliage_floor)
+	mat.set_shader_parameter("wrap", foliage_wrap)
+	# Освітлений верх листяної крони — на атласі листяних (кущі й живопліт у ньому теж куполи); хвоя лишається як була.
+	var atlas: Texture2D = mat.get_shader_parameter("albedo_tex")
+	var cap := Vector3(0.0, 0.85, 1.0)
+	if atlas != null and atlas.resource_path.contains("broadleaf"):
+		cap = Vector3(foliage_cap, BROADLEAF_CAP.y, BROADLEAF_CAP.z)
+	if atlas != null:
+		mat.set_shader_parameter("leaf_mid", float(ATLAS_LEAF_MID.get(atlas.resource_path.get_file().get_basename(), 0.08)))
+	mat.set_shader_parameter("cap_gain", cap.x)
+	mat.set_shader_parameter("cap_lo", cap.y)
+	mat.set_shader_parameter("cap_hi", cap.z)
 
 
 ## Усе, що бере шейдер крони для міток цілей: точка ґрунту під пікселем, юніти між ним і міткою, самі мітки.
@@ -332,22 +416,40 @@ func _wire_rings(mat: ShaderMaterial) -> void:
 
 
 ## Клітинки показаних глядачеві юнітів: крони між ними й камерою стають напівпрозорими.
-func set_reveal_cells(cells: Array[Vector2i]) -> void:
+## `mines` — клітинки мін серед `cells`: вони розчиняють крони як юніт, але корпусу не мають.
+func set_reveal_cells(cells: Array[Vector2i], mines: Array[Vector2i] = []) -> void:
 	_reveal = cells.duplicate()
+	_mines = mines.duplicate()
 	_apply_fade()
 	_publish_unit_cells()
+
+
+## Клітинки, де стоїть те, що не листя й не юніт, але лежить у непрозорій глибині кадру: будівлі й уламки.
+func set_solid_cells(cells: Array[Vector2i]) -> void:
+	_solid = cells.duplicate()
+	_publish_unit_cells()
+
+
+## Картка клітинок показаних юнітів (R = 1): її ж бере розчинена рослинність (VegetationLayer.set_unit_cells).
+func unit_cells_texture() -> Texture2D:
+	return _unit_tex
 
 
 func _publish_unit_cells() -> void:
 	if _board.size.x <= 0 or _board.size.y <= 0:
 		return
 	if _unit_img == null or _unit_img.get_size() != _board.size:
-		_unit_img = Image.create(_board.size.x, _board.size.y, false, Image.FORMAT_R8)
+		_unit_img = Image.create(_board.size.x, _board.size.y, false, Image.FORMAT_RG8)
 		_unit_tex = null
 	_unit_img.fill(Color(0, 0, 0))
+	# R — клітинки, що розчиняють крони (юніти й міни); G — те, що перекриває мітку в глибині кадру: юніти без мін,
+	# будівлі, уламки (див. `_MARK_HULL_GLSL`).
 	for c: Vector2i in _reveal:
 		if _board.has_point(c):
-			_unit_img.set_pixelv(c, Color(1, 0, 0))
+			_unit_img.set_pixelv(c, Color(1, 0 if _mines.has(c) else 1, 0))
+	for c: Vector2i in _solid:
+		if _board.has_point(c):
+			_unit_img.set_pixelv(c, Color(_unit_img.get_pixelv(c).r, 1, 0))
 	if _unit_tex == null:
 		_unit_tex = ImageTexture.create_from_image(_unit_img)
 	else:
@@ -424,6 +526,30 @@ float mark_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view) {
 	vec4 o = inv_proj * vec4(suv * 2.0 - 1.0, d, 1.0);
 	return step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
 }"""
+## Без MSAA на Mobile (`opaque_cut`) звичайні крони й рослини лежать в непрозорому проході, а отже й у глибині кадру:
+## «щось ближче за мітку» там ще не корпус. Корпусом (чи стіною, уламком) вважається лише те, що в світовій точці
+## глибини стоїть над клітинкою з маски `unit_cells.g` — юніти (без мін), будівлі, уламки — із запасом на кути й
+## стики сусідніх клітинок (`hull_at`, 2 × 2 найближчі клітинки). Решта — листя: мітку під ним видно. Текст шейдера
+## на шляху з MSAA й у Compatibility лишається тим, що був.
+const _MARK_HULL_GLSL: String = """const float HULL_REACH = 0.6;
+bool hull_at(vec2 p) {
+	ivec2 c = ivec2(floor(p + 0.5));
+	ivec2 ts = textureSize(unit_cells, 0);
+	ivec2 n = c + ivec2(p.x < float(c.x) ? -1 : 1, p.y < float(c.y) ? -1 : 1);
+	for (int i = 0; i < 4; i++) {
+		ivec2 q = ivec2((i & 1) == 0 ? c.x : n.x, (i & 2) == 0 ? c.y : n.y);
+		if (q.x >= 0 && q.y >= 0 && q.x < ts.x && q.y < ts.y && texelFetch(unit_cells, q, 0).g > 0.5 && length(p - vec2(q)) < HULL_REACH) {
+			return true;
+		}
+	}
+	return false;
+}
+float mark_hull_clear(vec3 w, vec2 suv, mat4 inv_proj, mat4 view, mat4 inv_view) {
+	float d = texture(fade_depth, suv).r;
+	vec4 o = inv_proj * vec4(suv * 2.0 - 1.0, d, 1.0);
+	float nearer = 1.0 - step(o.z / o.w, (view * vec4(w, 1.0)).z + 0.05);
+	return (nearer > 0.5 && units_on && hull_at((inv_view * vec4(o.xyz / o.w, 1.0)).xz)) ? 0.0 : 1.0;
+}"""
 const _FADE_ALPHA_LINE: String = "ALPHA = mix(COLOR.a, 1.0, fade_far(VERTEX, VIEW_MATRIX));"
 
 
@@ -453,16 +579,22 @@ func _load_library() -> void:
 			["\t\t\t\tif (over) {\n\t\t\t\t\tabove_mark = 0.0;\n\t\t\t\t}\n", ""],
 			["ROUGHNESS = 1.0;", "ROUGHNESS = 1.0;\n\t" + _FADE_ALPHA_LINE],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));", "if (t.a < cut) { discard; }"],
-			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", "inst_tone = CUSTOM0.rgb;"]])
+			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", "inst_tone = CUSTOM0.rgb;"],
+			["lace = INSTANCE_CUSTOM.a * bare_lod_shift;", "lace = CUSTOM0.a * bare_lod_shift;"]])
 	var depth_code: String = _replace_checked(color_code, [
 			["render_mode cull_disabled, skip_vertex_transform", "render_mode cull_disabled, depth_draw_always, skip_vertex_transform"],
 			[_FADE_ALPHA_LINE, "ALPHA = 0.0;"]])
+	var renderer: String = RenderingServer.get_current_rendering_method()
+	_cheap_possible = renderer != "gl_compatibility"
 	_batch_shader = Shader.new()
-	_batch_shader.code = batch_code(RenderingServer.get_current_rendering_method())
 	var color_shader := Shader.new()
-	color_shader.code = color_code
 	var depth_shader := Shader.new()
-	depth_shader.code = depth_code
+	# Обидва варіанти шейдера крони (дешеве світло й світло рушія) збирає цей клас; шейдер лишається тим самим
+	# об'єктом, міняється лише код, тож матеріали й `_wired()` нічого не помічають.
+	_light_codes = [[_batch_shader, batch_code(renderer)], [color_shader, color_code], [depth_shader, depth_code]]
+	# Шейдери щойно створені й порожні: код ставиться завжди.
+	_light_applied = -1
+	set_cheap_light(_cheap_light)
 	for path: String in [_DIR + "forest_conifer.glb", _DIR + "forest_broadleaf_%s.glb" % _season]:
 		var root: Node = (load(path) as PackedScene).instantiate()
 		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
@@ -489,6 +621,7 @@ func _load_library() -> void:
 				for fm: ShaderMaterial in [color, depth]:
 					fm.set_shader_parameter("albedo_tex", src.albedo_texture)
 					fm.set_shader_parameter("alpha_cutoff", src.alpha_scissor_threshold)
+					_wire_light(fm)
 				_fade_mat[src.albedo_texture] = depth
 				_fade_color[src.albedo_texture] = color
 		root.free()
@@ -507,40 +640,35 @@ func _in_board(p: Vector2) -> bool:
 	return p.x >= -0.5 and p.y >= -0.5 and p.x < _board.size.x - 0.5 and p.y < _board.size.y - 0.5
 
 
-## Запис плану після просіки під прольотом ЛЕП: дерево із стовбуром у самій просіці (TRUNK_CLEAR)
-## чи з кроною на дроті заміщене низьким кущем (смуга не лисіє), решта —
-## як було, низький підлісок теж лишається. Порожній словник — запису нема. Відводи до хат сюди не входять.
-## widen — у скільки разів проксі розширить крону пізніше (кільце): просіка рахується за кроною, яку побачать.
+## Запис плану після просіки під прольотом ЛЕП: високе дерево, чий край крони заходить у смугу WIRE_STRIP, знято;
+## решта — як була, підлісок (до LOW_KEEP) і кущі лишаються й у смузі. Порожній словник — запису нема. Відводи до хат сюди
+## не входять. widen — у скільки разів проксі може розширити крону пізніше (кільце). Кільце передає найбільше розширення
+## (RING_WIDE, далеке кільце) для кожної своєї крони, тож ближня проксі (RING_NEAR_WIDE) і справжня листяна сітка біля
+## дошки звільняють смугу з запасом: міряється не видима крона, а найширша з можливих.
 func _cleared(e: Dictionary, widen: float = 1.0) -> Dictionary:
 	var node: String = e["node"]
-	if not e["ground"] and fences.any(func(r: Rect2) -> bool:
-			return VegetationLayer._rect_dist(r, e["pos"]) < float(e["r"]) + VegetationLayer.FENCE_CROWN_PAD):
+	if not e["ground"] and not fences.is_empty():
+		var d: float = INF
+		for r: Rect2 in fences:
+			d = minf(d, VegetationLayer._rect_dist(r, e["pos"]))
+		var k: float = (d - VegetationLayer.FENCE_CROWN_PAD) / maxf(float(e["r"]), 1e-3)
+		if k < 1.0:
+			# Крона над парканом читається рослиною, що проросла крізь нього; рослина впритул до паркану стає меншою, а не
+			# зникає: клітинка лісу, обнесена парканом (Ridge, (9, 16)), інакше лишалась голою.
+			if k < FENCE_SHRINK_MIN:
+				return {}
+			var xf: Transform3D = e["xf"]
+			e = e.duplicate()
+			e["xf"] = Transform3D(xf.basis.scaled(Vector3(k, k, k)), xf.origin)
+			e["r"] = float(e["r"]) * k
+	if spans.is_empty() or e["ground"] or not node.get_slice("_", 0) in TREES or not _lib.has(node):
+		return e
+	# Підлісок лишається й під самим проводом: без нього клітина лісу при смузі читалась би лугом.
+	if float(_lib[node]["h"]) * e["xf"].basis.get_scale().y <= LOW_KEEP:
+		return e
+	if _ground_gap(e["pos"]) - float(e["r"]) * widen < WIRE_STRIP:
 		return {}
-	var species: String = node.get_slice("_", 0)
-	if spans.is_empty() or e["ground"] or not (species in TREES or species == "Shrub" or species == "Hedge") or not _lib.has(node):
-		return e
-	var p: Vector2 = e["pos"]
-	var top: float = float(_lib[node]["h"]) * e["xf"].basis.get_scale().y
-	# Просіка в лісі тримає низький підлісок під проводом: без нього клітина лісу читалась би лугом.
-	if top <= LOW_KEEP:
-		return e
-	# Стовбур не стоїть у самій просіці; далі від дроту дерево лишається, поки його крона не лягає на дріт на екрані.
-	if _ground_gap(p) >= TRUNK_CLEAR and screen_gap(p, top, float(e["r"]) * widen, spans, node) >= CROWN_MARGIN:
-		return e
-	# Знято дерево — на його місці низький кущ: ліс під проводом не лисіє.
-	var shrubs: Array[String] = []
-	for k: String in _lib:
-		if k.begins_with("Shrub_") and float(_lib[k]["h"]) <= LOW_KEEP:
-			shrubs.append(k)
-	if shrubs.is_empty():
-		return {}
-	shrubs.sort()
-	var u: float = float(absi(hash(p)) % 1000) / 1000.0
-	var out: Dictionary = e.duplicate()
-	out["node"] = shrubs[int(u * 997.0) % shrubs.size()]
-	out["xf"] = Transform3D(Basis(Vector3.UP, u * TAU), (e["xf"] as Transform3D).origin)
-	out["r"] = 0.3
-	return out
+	return e
 
 
 ## Відстань у плані від точки до найближчого проліту.
@@ -551,76 +679,128 @@ func _ground_gap(p: Vector2) -> float:
 	return d
 
 
-## Рослині основою в p, заввишки top і завширшки r (тайли) — зазор на екрані до найближчого дроту з spans: тіло
-## (від землі до верхівки: ялини сягають землі) й дріт на висоті опори проєктуються на землю вздовж погляду, відстань міряється
-## в екранних одиницях (вшир — тайл, вглиб — S тайла, view_k), мінус радіус. Від’ємний — рослина лежить на дроті.
+## Рослині лугу чи двору (VegetationLayer) основою в p, заввишки top і завширшки r (тайли) — зазор на екрані до
+## найближчого дроту з spans на найгіршій із проєкцій `view_samples()`: тіло (від землі до верхівки: ялини сягають
+## землі) й дріт на висоті опори проєктуються перспективою камери гри, відстань — в екранних ширинах тайла вшир біля
+## рослини, мінус радіус. Від'ємний — рослина лежить на дроті. Перспектива, а не лінійне наближення: збоку кадру
+## вертикаль нахиляється вбік, і стовп за кілька тайлів від дерева нахилений інакше, ніж воно.
 static func screen_gap(p: Vector2, top: float, r: float, span_list: Array, node: String = "") -> float:
 	var fwd: Vector2 = _view_fwd()
-	var kv: Vector2 = ref_k()
+	var side := Vector2(-fwd.y, fwd.x)
 	var foot: float = CROWN_FOOT * top if node.get_slice("_", 0) in BROADLEAF and top > LOW_KEEP else 0.0
-	var a: Vector2 = _scr(p + fwd * kv.x * (foot - WIRE_HEIGHT), kv.y)
-	var b: Vector2 = _scr(p + fwd * kv.x * (top - WIRE_HEIGHT), kv.y)
-	var best: float = INF
-	var item_a: Vector2 = _scr(p + fwd * kv.x * foot, kv.y)
-	var item_b: Vector2 = _scr(p + fwd * kv.x * top, kv.y)
+	# Далі за стільки дріт не дотягнеться до крони на жодній проєкції: найбільший зсув висоти вглиб (найближчий із
+	# VIEW_ZOOMS, верх кадру) плюс радіус і запас опори, перераховані з екранних одиниць у тайли вглиб (найкоротший на
+	# екрані тайл вглиб — S).
+	view_samples()
+	var reach: float = _k_max * maxf(top, WIRE_HEIGHT) + (r + POLE_PAD + CROWN_MARGIN) / _s_min + 1.0
+	var near: Array[Vector2] = []
 	for w: Array in span_list:
-		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, w[0], w[1])) > 12.0:
-			continue
-		best = minf(best, _seg_dist(a, b, _scr(w[0], kv.y), _scr(w[1], kv.y)))
-		# Стовп — вертикаль від землі до дроту на кінцях прольоту: крона не лягає й на нього.
-		for q: Vector2 in w:
-			best = minf(best, _seg_dist(item_a, item_b, _scr(q, kv.y), _scr(q + fwd * kv.x * WIRE_HEIGHT, kv.y)) - POLE_PAD)
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, w[0], w[1])) <= reach:
+			# Кінці прольоту відносно p у (вшир, вглиб).
+			var q0: Vector2 = w[0] - p
+			var q1: Vector2 = w[1] - p
+			near.append(Vector2(q0.dot(side), q0.dot(fwd)))
+			near.append(Vector2(q1.dot(side), q1.dot(fwd)))
+	if near.is_empty():
+		return INF
+	var best: float = INF
+	for v: PackedVector3Array in view_samples():
+		var a: Vector2 = _project(v, Vector3(0.0, 0.0, foot))
+		var b: Vector2 = _project(v, Vector3(0.0, 0.0, top))
+		for i in range(0, near.size(), 2):
+			var c0 := Vector3(near[i].x, near[i].y, 0.0)
+			var c1 := Vector3(near[i].x, near[i].y, WIRE_HEIGHT)
+			var d0 := Vector3(near[i + 1].x, near[i + 1].y, 0.0)
+			var d1 := Vector3(near[i + 1].x, near[i + 1].y, WIRE_HEIGHT)
+			var wire: PackedVector2Array = _project_seg(v, c1, d1)
+			if not wire.is_empty():
+				best = minf(best, _seg_dist(a, b, wire[0], wire[1]))
+			# Стовп — вертикаль від землі до дроту на кінцях прольоту: крона не лягає й на нього.
+			for pole: PackedVector2Array in [_project_seg(v, c0, c1), _project_seg(v, d0, d1)]:
+				if not pole.is_empty():
+					best = minf(best, _seg_dist(a, b, pole[0], pole[1]) - POLE_PAD)
 	return best - r
 
 
-## Перспективна проєкція камери гри (IsoCameraRig: нахил pitch_for(zoom), відстань за FOV): для точки землі на екранній
-## висоті v (−1 низ, +1 верх кадру) — Vector2(K, S): K — на скільки тайлів вглиб зсуває точку на екрані тайл її висоти,
-## S — скільки екрана займає тайл вглиб відносно тайла вшир. Верх кадру — найгірший випадок (там K найбільший).
-static func view_k(zoom: float, v: float) -> Vector2:
+## Точка (вшир, вглиб, вгору) відносно рослини → екран проєкції `v` (view_sample): у ширинах тайла вшир біля рослини.
+static func _project(v: PackedVector3Array, q: Vector3) -> Vector2:
+	var rel: Vector3 = v[0] + q
+	var depth: float = rel.dot(v[1])
+	return Vector2(rel.x, rel.dot(v[2])) / (depth * v[3].x)
+
+
+## Відрізок a–b (як у `_project`) на екрані, відсічений площиною перед камерою: точка за камерою не має проєкції, і без
+## відсікання проліт, що тягнеться за камеру (кільце), перекидався через увесь кадр. Порожній — відрізок цілком за камерою.
+static func _project_seg(v: PackedVector3Array, a: Vector3, b: Vector3) -> PackedVector2Array:
+	var da: float = (v[0] + a).dot(v[1]) - NEAR_DEPTH
+	var db: float = (v[0] + b).dot(v[1]) - NEAR_DEPTH
+	if da <= 0.0 and db <= 0.0:
+		return PackedVector2Array()
+	if da < 0.0:
+		a = a.lerp(b, da / (da - db))
+	elif db < 0.0:
+		b = b.lerp(a, db / (db - da))
+	return PackedVector2Array([_project(v, a), _project(v, b)])
+
+
+## Камера гри на зумі `zoom`, коли рослина стоїть на екрані в (u, v) (половини висоти кадру від центру, v угору):
+## [рослина відносно камери, вісь погляду, вісь угору, (екранна ширина тайла вшир біля рослини, 0, 0)] у координатах
+## (вшир, вглиб, вгору). Нахил — IsoCameraRig.pitch_for(zoom), відстань — за FOV.
+static func view_sample(zoom: float, u: float, v: float) -> PackedVector3Array:
 	var pitch: float = deg_to_rad(IsoCameraRig.PITCH_NEAR_DEG + (IsoCameraRig.PITCH_FAR_DEG - IsoCameraRig.PITCH_NEAR_DEG) \
 			* inverse_lerp(IsoCameraRig.MIN_ZOOM, IsoCameraRig.MAX_ZOOM, zoom))
 	var tan_half: float = tan(deg_to_rad(IsoCameraRig.FOV_DEG) * 0.5)
 	var dist: float = zoom / (2.0 * tan_half)
-	var cam := Vector3(0.0, -dist * cos(pitch), dist * sin(pitch))  # (вшир, вглиб, вгору)
+	var cam := Vector3(0.0, -dist * cos(pitch), dist * sin(pitch))
 	var fwd := Vector3(0.0, cos(pitch), -sin(pitch))
 	var up := Vector3(0.0, sin(pitch), cos(pitch))
-	var sy := func(u: float, d: float, y: float) -> float:
-		var rel := Vector3(u, d, y) - cam
-		return rel.dot(up) / rel.dot(fwd)
-	var sx := func(u: float, d: float, y: float) -> float:
-		var rel := Vector3(u, d, y) - cam
-		return rel.x / rel.dot(fwd)
-	# Глибина точки землі, що стоїть на висоті екрана v: бісекція по d.
+	# Глибина точки землі на висоті екрана v: бісекція по d (висота на екрані від x не залежить).
 	var lo: float = -dist * 0.5
 	var hi: float = dist * 4.0
 	for i in 40:
 		var mid: float = (lo + hi) * 0.5
-		if sy.call(0.0, mid, 0.0) / tan_half < v:
+		var rel: Vector3 = Vector3(0.0, mid, 0.0) - cam
+		if rel.dot(up) / rel.dot(fwd) / tan_half < v:
 			lo = mid
 		else:
 			hi = mid
 	var d: float = (lo + hi) * 0.5
+	var o: Vector3 = Vector3(0.0, d, 0.0) - cam
+	o.x = u * tan_half * o.dot(fwd)
+	var s := PackedVector3Array([o, fwd, up, Vector3(1.0, 0.0, 0.0)])
+	# Ширина тайла вшир біля рослини — одиниця екрана.
 	var e: float = 0.001
-	var dy: float = (sy.call(0.0, d, e) - sy.call(0.0, d, 0.0)) / e
-	var dd: float = (sy.call(0.0, d + e, 0.0) - sy.call(0.0, d, 0.0)) / e
-	var du: float = (sx.call(e, d, 0.0) - sx.call(0.0, d, 0.0)) / e
-	return Vector2(dy / dd, dd / du)
+	s[3] = Vector3((_project(s, Vector3(e, 0.0, 0.0)) - _project(s, Vector3.ZERO)).length() / e, 0.0, 0.0)
+	return s
 
 
-## K і S камери на REF_ZOOM, REF_V (один раз).
-static var _ref: Vector2 = Vector2.ZERO
+## Перспективна проєкція для точки землі на екранній висоті v (−1 низ, +1 верх кадру) — Vector2(K, S): K — на скільки
+## тайлів вглиб зсуває точку на екрані тайл її висоти, S — скільки екрана займає тайл вглиб відносно тайла вшир.
+static func view_k(zoom: float, v: float) -> Vector2:
+	var s: PackedVector3Array = view_sample(zoom, 0.0, v)
+	var e: float = 0.001
+	var o: Vector2 = _project(s, Vector3.ZERO)
+	var dd: float = (_project(s, Vector3(0.0, e, 0.0)) - o).y / e
+	var dy: float = (_project(s, Vector3(0.0, 0.0, e)) - o).y / e
+	return Vector2(dy / dd, dd)
 
 
-static func ref_k() -> Vector2:
-	if _ref == Vector2.ZERO:
-		_ref = view_k(REF_ZOOM, REF_V)
-	return _ref
+## Проєкції `screen_gap` (VIEW_ZOOMS × VIEW_V), один раз.
+## Найбільший K і найменший S серед них — межа, далі за яку дріт до крони не дотягується.
+static var _samples: Array[PackedVector3Array] = []
+static var _k_max: float = 0.0
+static var _s_min: float = 1.0
 
 
-## Точка плану → екранні одиниці (вшир, вглиб·s).
-static func _scr(q: Vector2, s: float) -> Vector2:
-	var fwd: Vector2 = _view_fwd()
-	return Vector2(q.dot(Vector2(-fwd.y, fwd.x)), q.dot(fwd) * s)
+static func view_samples() -> Array[PackedVector3Array]:
+	if _samples.is_empty():
+		for z: float in VIEW_ZOOMS:
+			for v: float in VIEW_V:
+				_samples.append(view_sample(z, 0.0, v))
+				var ks: Vector2 = view_k(z, v)
+				_k_max = maxf(_k_max, ks.x)
+				_s_min = minf(_s_min, ks.y)
+	return _samples
 
 
 ## Напрям погляду камери в плані: від камери вглиб.
@@ -704,7 +884,7 @@ func _build_ring() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		var it: Dictionary = {"xf": _on_ground(xf), "rgb": e["rgb"], "pos": p, "r": float(e["r"]) * xf.basis.get_scale().x / maxf(e["xf"].basis.get_scale().x, 1e-3),
-				"top": top, "node": node}
+				"top": top, "node": node, "own_r": float(e["r"]), "bark": bark_tone(node, e["rgb"]), "lace": 1.0 if draws_lace(key, _season) else 0.0}
 		(groups[key] as Array).append(it)
 		if crown:
 			_ring_crowns.append(it)
@@ -744,9 +924,13 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 				if not c.is_empty():
 					plan.append(c)
 	board_plan = plan
+	if not region.has_area() and _broken.is_empty():
+		_intact_plan = plan
 	var groups: Dictionary = {}  ## "клас/вузол" -> Array[Dictionary]
 	var lanes: Array[Transform3D] = []
 	var crowns: Array[Dictionary] = _ring_crowns.duplicate()
+	var placed: Array = []  ## [клас, вузол, запис]
+	var main_cover: Dictionary = {}  ## клітинка -> площа кругів крон, що видно на будь-якому зумі
 	for e: Dictionary in board_plan:
 		var p: Vector2 = e["pos"]
 		var xf: Transform3D = _on_ground(e["xf"])
@@ -766,10 +950,22 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 			cls = "canopy"
 		elif top < UNDER_TOP and ForestScatter.depth(_cells, p) > UNDER_DEPTH:
 			cls = "under"
-		var key: String = cls + "/" + node
+		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top,
+				"bark": bark_tone(e["node"], e["rgb"]), "lace": 1.0 if draws_lace(node, _season) else 0.0}
+		placed.append([cls, node, it])
+		if cls != "under" and top >= FADE_MIN_TOP:
+			var c := Vector2i(roundi(p.x), roundi(p.y))
+			main_cover[c] = float(main_cover.get(c, 0.0)) + PI * float(e["r"]) * float(e["r"])
+	for pl: Array in placed:
+		var cls: String = pl[0]
+		var it: Dictionary = pl[2]
+		# Клітинка, яку без підліску намет не вкриває (дерева при смузі просіки ЛЕП знято), тримає підлісок і
+		# понад DETAIL_ZOOM: інакше на далекому зумі вона лисіла б до ґрунту.
+		if cls == "under" and float(main_cover.get(Vector2i(roundi(it["pos"].x), roundi(it["pos"].y)), 0.0)) < UNDER_COVER:
+			cls = "other"
+		var key: String = cls + "/" + String(pl[1])
 		if not groups.has(key):
 			groups[key] = []
-		var it: Dictionary = {"xf": xf, "rgb": e["rgb"], "pos": p, "r": e["r"], "top": top}
 		(groups[key] as Array).append(it)
 		if cls == "canopy":
 			crowns.append(it)
@@ -790,9 +986,58 @@ func _rebuild_board(region: Rect2i = Rect2i()) -> void:
 		g.mesh = _drape(_ground_mesh, lanes)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(g)
+		# Ґрунт просіки — освітлена земля, не листя: на шарі світу він бере зонд, як земля довкола, і край
+		# просіки не стає сходинкою тону там, де листя зонда не бере (BoardView.apply_msaa).
+		g.layers = 1
 		_board_nodes.append(g)
 	_bake_shadow(crowns)
 	_apply_fade()
+
+
+## Дерева й кущі цілого лісу, дошки й кільця, як карта їх ставить без жодного пролому: (x, z, радіус
+## крони). Затінення землі печеться з них, і пролом (знання гравця, §3.5) його не міняє. `bare` — лише
+## голі дерева (береза пізньої осені: крізь крону видно небо), інакше — усі решта.
+func intact_crowns(bare: bool = false) -> PackedVector3Array:
+	var plan: Array[Dictionary] = _intact_plan
+	if plan.is_empty() and not _cells.is_empty():
+		var area := Rect2i(_board.position - Vector2i.ONE, _board.size + Vector2i(2, 2))
+		for e: Dictionary in ForestScatter.plan(_cells, _wood_at, {}, _season, _seed, _lib, [], area):
+			if _in_board(e["pos"]):
+				var c: Dictionary = _cleared(e)
+				if not c.is_empty():
+					plan.append(c)
+		_intact_plan = plan
+	var out := PackedVector3Array()
+	# Дальнє кільце малює лише частину дерев, розтягнутих ушир (RING_WIDE), — пляма йде за власною
+	# кроною дерева, а не за розтягнутою: інакше весь ліс кільця лягав чорною заливкою з прямим краєм.
+	for c: Dictionary in _ring_crowns:
+		if _is_bare(c["node"]) == bare:
+			out.append(Vector3(c["pos"].x, c["pos"].y, float(c["own_r"])))
+	for e: Dictionary in plan:
+		# Колода лежить на землі й неба не закриває. Підлісок (до LOW_KEEP) закриває його не більше за голе дерево: де високі
+		# дерева знято (смуга просіки), глибина намету під самим підліском лягала б чорною дірою посеред лісу.
+		if e["ground"] or String(e["node"]).begins_with("Log"):
+			continue
+		var low: bool = float(_lib[e["node"]]["h"]) * (e["xf"] as Transform3D).basis.get_scale().y <= LOW_KEEP
+		if (_is_bare(e["node"]) or low) == bare:
+			out.append(Vector3(e["pos"].x, e["pos"].y, float(e["r"])))
+	return out
+
+
+## Пізньої осені береза, дуб і кущі підліску стоять без листя (хвоя й живопліт — завжди): голі гілки,
+## крізь які видно землю, а не намет. Форма `*_R` ще тримає листя. Дуби `Oak_A`/`Oak_B` пізньої бібліотеки
+## зроблено з голих джерел (oak_*_bare), тож і тінь під ними — як під голою березою.
+func _is_bare(node: String) -> bool:
+	return _season == "late" and node.get_slice("_", 0) in ["Birch", "Oak", "Shrub"] and not node.ends_with("_R")
+
+
+## Чи сітка `mesh_name` пізньої осені — голі гілки, чиє мереживо тримає bare_lod_shift (forest_crown.gdshader): прапорець —
+## від сітки, яку малюють, а не від дерева плану. Проксі кільця малює й листяне `*_R` голою `*_A_Shadow`, а кущ живоплоту
+## (`Hedge_Shrub`) — ті самі голі гілки, що й кущ підліску. Затінення землі класифікує `_is_bare`, окремо.
+static func draws_lace(mesh_name: String, season: String) -> bool:
+	if season != "late" or mesh_name.ends_with("_R"):
+		return false
+	return mesh_name.get_slice("_", 0) in ["Birch", "Oak", "Shrub"] or mesh_name.begins_with("Hedge_Shrub")
 
 
 ## Усе листя шару одним мешем на атлас, а не MultiMesh на форму: кожна форма була окремим викликом
@@ -806,7 +1051,7 @@ func _batch(label: String, entries: Array[Dictionary], nodes: Array[Node]) -> Ar
 		if not by_atlas.has(atlas):
 			by_atlas[atlas] = []
 		if not _arrays.has(e["mesh"]):
-			_arrays[e["mesh"]] = (e["mesh"] as Mesh).surface_get_arrays(0)
+			_arrays[e["mesh"]] = with_cap_height((e["mesh"] as Mesh).surface_get_arrays(0))
 		e["arrays"] = _arrays[e["mesh"]]
 		(by_atlas[atlas] as Array).append(e)
 	var out: Array[Dictionary] = []
@@ -844,6 +1089,47 @@ func _batch(label: String, entries: Array[Dictionary], nodes: Array[Node]) -> Ar
 		for e: Dictionary in by_atlas[atlas]:
 			out.append({"mmi": n, "batch": batch, "first": e["first"], "list": e["list"], "mesh": e["mesh"]})
 	return out
+
+
+## Масиви форми для злиття з відносною висотою пучка в COLOR.g вершин картки: місце пучка в кроні (COLOR.r, як у
+## forest_crown.gdshader), поділене на найвище в цій формі. Шапка крони (cap_lo–cap_hi) читає саме її: пучки дуба сягають
+## лише половини шкали, берези — 0,8, і спільне вікно світлило одні й обминало інші. COLOR.b — висота кута картки в кроні
+## форми (0 — найнижчий кут, 1 — найвищий, `corner_height`): небо крони (sky_floor–sky_top) іде за нею. COLOR.r до неї не
+## годиться — у ньому й глибина, і глибокі пучки, що проглядають крізь крону, лягали б темними цятками. На картці
+## COLOR.rgb колір не множить, тож канали вільні; кора (вершини без UV2) лишається як у бібліотеці.
+static func with_cap_height(a: Array) -> Array:
+	var col: PackedColorArray = a[Mesh.ARRAY_COLOR] if a[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+	if col.is_empty() or uv2.size() != col.size():
+		return a
+	var top: float = 0.0
+	for i in col.size():
+		if uv2[i] != Vector2.ZERO:
+			top = maxf(top, clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0))
+	if top <= 0.0:
+		return a
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var lo: float = INF
+	var hi: float = -INF
+	for i in col.size():
+		if uv2[i] != Vector2.ZERO:
+			lo = minf(lo, corner_height(v[i], uv2[i]))
+			hi = maxf(hi, corner_height(v[i], uv2[i]))
+	col = col.duplicate()
+	for i in col.size():
+		if uv2[i] != Vector2.ZERO:
+			col[i].g = clampf((col[i].r - 0.55) / 0.45, 0.0, 1.0) / top
+			col[i].b = (corner_height(v[i], uv2[i]) - lo) / maxf(hi - lo, 1e-4)
+	var out: Array = a.duplicate()
+	out[Mesh.ARRAY_COLOR] = col
+	return out
+
+
+## Висота кута картки над її центром у моделі: картка розгортається до камери, і зсув кута вгору на екрані (UV2.y) у
+## світі — це UV2.y · CORNER_UP (косинус нахилу камери ≈ 45–55°). Тож градієнт неба крони суцільний через картки, а не
+## ступінчастий по картці.
+static func corner_height(centre: Vector3, corner: Vector2) -> float:
+	return centre.y + corner.y * CORNER_UP
 
 
 ## Запечена тінь лісу: на кожну крону — м'яка пляма, зсунута від сонця на висоту крони ·
@@ -1034,7 +1320,7 @@ func _apply_fade() -> void:
 				var atlas: Texture2D = _atlas_of[g["mesh"]]
 				if not faded.has(atlas):
 					faded[atlas] = []
-				(faded[atlas] as Array).append({"mesh": g["mesh"], "xf": list[i]["xf"], "rgb": list[i]["rgb"], "alpha": lerpf(FADE_ALPHA, 1.0, k)})
+				(faded[atlas] as Array).append(_fade_item(g["mesh"], list[i], lerpf(FADE_ALPHA, 1.0, k)))
 		g["alpha"] = alpha
 	for g: Dictionary in _ring_fadable + _fadable:
 		(g["batch"] as FoliageBatch).upload()
@@ -1056,7 +1342,7 @@ func warm_fade(near: Vector2i) -> Vector2i:
 				continue
 			var d: float = (it["pos"] as Vector2).distance_squared_to(Vector2(near))
 			if not pick.has(atlas) or d < float(pick[atlas][0]):
-				pick[atlas] = [d, {"mesh": g["mesh"], "xf": it["xf"], "rgb": it["rgb"], "alpha": FADE_ALPHA, "pos": it["pos"]}]
+				pick[atlas] = [d, _fade_item(g["mesh"], it, FADE_ALPHA)]
 	_free(_soft_nodes)
 	var faded: Dictionary = {}
 	var cell := Vector2i(-1, -1)
@@ -1093,9 +1379,22 @@ func _show_fade(faded: Dictionary) -> void:
 		_soft_nodes.append(c)
 
 
+## Запис розчиненої копії для `_fade_mesh`: екземпляр `it` форми `mesh` із прозорістю `alpha`.
+func _fade_item(mesh: Mesh, it: Dictionary, alpha: float) -> Dictionary:
+	return {"mesh": mesh, "xf": it["xf"], "rgb": it["rgb"], "bark": it["bark"], "lace": it["lace"], "alpha": alpha, "pos": it["pos"]}
+
+
+## Тон кори екземпляра з тоном `rgb` від розсадки: відтінок тону (бура гола крона, жовтий чи помаранчевий лист) —
+## колір листя, а кора бере лише його яскравість (G): інакше стовбури голих беріз River лягали лососевими смугами.
+## Колода — сама кора, і її бурий тон (ForestScatter.LATE_LOG_WARM) задуманий для кори.
+static func bark_tone(node: String, rgb: Color) -> Color:
+	return Color(rgb.r, rgb.g, rgb.b) if node.begins_with("Log") else Color(rgb.g, rgb.g, rgb.g)
+
+
 ## Розчинені екземпляри одного атласу — одна сітка у світових координатах: вершини й нормалі
 ## перетворені, зсув кута картки (UV2) помножено на горизонтальний масштаб екземпляра (шейдер
-## множить на масштаб моделі, а в злитої сітки він 1), тон — у CUSTOM0, прозорість — в альфі кольору.
+## множить на масштаб моделі, а в злитої сітки він 1), тон — у CUSTOM0 (у вершин кори — тон кори), прапорець голої
+## крони — у CUSTOM0.a, прозорість — в альфі кольору.
 func _fade_mesh(items: Array) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var nrm := PackedVector3Array()
@@ -1107,11 +1406,13 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 	for it: Dictionary in items:
 		var mesh: Mesh = it["mesh"]
 		if not _arrays.has(mesh):
-			_arrays[mesh] = mesh.surface_get_arrays(0)
+			_arrays[mesh] = with_cap_height(mesh.surface_get_arrays(0))
 		var a: Array = _arrays[mesh]
 		var xf: Transform3D = it["xf"]
 		var s: float = xf.basis.x.length()
 		var rgb: Color = it["rgb"]
+		var bark: Color = it.get("bark", rgb)
+		var lace: float = float(it.get("lace", 0.0))
 		var base: int = v.size()
 		var src_v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var src_n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
@@ -1125,7 +1426,8 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 			uv2.append(src_uv2[i] * s)
 			var c: Color = src_c[i] if not src_c.is_empty() else Color.WHITE
 			col.append(Color(c.r, c.g, c.b, float(it["alpha"])))
-			tone.append_array([rgb.r, rgb.g, rgb.b, 1.0])
+			var c_tone: Color = rgb if src_uv2[i] != Vector2.ZERO else bark
+			tone.append_array([c_tone.r, c_tone.g, c_tone.b, lace])
 		for i: int in a[Mesh.ARRAY_INDEX]:
 			idx.append(base + i)
 	var arrays: Array = []
@@ -1143,14 +1445,66 @@ func _fade_mesh(items: Array) -> ArrayMesh:
 	return m
 
 
+## Дешеве світло крон (BoardView.apply_msaa): без MSAA — розсіяне світло й тіні крона рахує сама, з MSAA — рушій,
+## бо тоді старі крони ще брали світло зонда, якого стале розсіяне світло не замінює. Діє наживо.
+func set_cheap_light(on: bool) -> void:
+	_cheap_light = on
+	var cheap: bool = on and _cheap_possible
+	# Кожне присвоєння Shader.code перекомпільовує шейдер навіть із тим самим кодом, а apply_msaa
+	# приходить після будь-якої зміни графіки — без цієї перевірки бій гальмував би на трьох компіляціях.
+	if int(cheap) == _light_applied:
+		return
+	_light_applied = int(cheap)
+	for e: Array in _light_codes:
+		(e[0] as Shader).code = opaque_cut(e[1]) if cheap else without_cheap_light(e[1])
+
+
+## Код шейдера крони з світлом рушія: без `ambient_light_disabled, shadows_disabled` і власного розсіяного світла.
+static func without_cheap_light(code: String) -> String:
+	if not code.contains(", ambient_light_disabled, shadows_disabled"):
+		return code
+	return _replace_checked(code, [
+			[", ambient_light_disabled, shadows_disabled", ""],
+			["\tEMISSION += ALBEDO * foliage_ambient;\n", ""]])
+
+
+## Крона без alpha-to-coverage (дешевий шлях без MSAA, разом із дешевим світлом): непрозорий прохід і відсікання за
+## порогом наприкінці fragment(), після блоку ліній — ранній discard на Pixel ламає контури й мітки, бо блок бере
+## похідні. Код без `alpha_to_coverage` (копії розчинення) лишається як є.
+static func opaque_cut(code: String) -> String:
+	if not code.contains(", alpha_to_coverage"):
+		# Копія розчинення: глибина кадру без MSAA містить і звичайні крони, тож корпус від листя відрізняє маска клітинок.
+		if code.contains("float mark_clear("):
+			return _replace_checked(code, [
+					["// Точка землі, яку закриває точка крони p: перший перетин", _MARK_HULL_GLSL + "\n// Точка землі, яку закриває точка крони p: перший перетин"],
+					["float above_mark = above * mark_clear(", "float above_mark = above * mark_hull_clear("],
+					["INV_PROJECTION_MATRIX, VIEW_MATRIX);", "INV_PROJECTION_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX);"]])
+		return code
+	return _replace_checked(code, [
+			[", alpha_to_coverage", ""],
+			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));",
+					"if (t.a < cut) { discard; }"]])
+
+
+## Розсіяне світло й тіні рушія крона вимикає лише на Mobile (де тінь коштує ≈5 мс на Pixel, розсіяне світло ≈2,5 мс). У Compatibility
+## (запасний шлях старих телефонів) рушій рахує розсіяне світло інакше — не сталим кольором, і жоден множник
+## не збігся з ним у кадрі (розбіжність до 50 рівнів), тож там шейдер лишається з розсіяним світлом і тінями рушія.
+static func engine_light(code: String, renderer: String) -> String:
+	if renderer != "gl_compatibility":
+		return code
+	return without_cheap_light(code)
+
+
 ## Шейдер злитих крон для рендерера `renderer` (RenderingServer.get_current_rendering_method()).
 static func batch_code(renderer: String) -> String:
 	# Злита сітка: тон, масштаб картки й видимість екземпляра беруться з таблиці за номером у
 	# CUSTOM0.x (у MultiMesh це були б INSTANCE_CUSTOM і масштаб матриці).
-	var fetch: String = FoliageBatch.glsl_fetch(true) + "\n\tinst_tone = batch_a.rgb;\n\tCOLOR.a *= batch_a.a;\n\tbase_y = batch_origin.y;"
+	var fetch: String = (FoliageBatch.glsl_fetch(true) + "\n\tinst_tone = dot(UV2, UV2) > 0.0 ? batch_a.rgb : batch_b.gba;"
+			+ "\n\tCOLOR.a *= batch_a.a;\n\tbase_y = batch_origin.y;")
 	var code: String = _replace_checked(_SHADER.code, [
 			["varying flat float piece_hash;", "varying flat float piece_hash;\n" + FoliageBatch.glsl_decl()],
 			["inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);", fetch],
+			["lace = INSTANCE_CUSTOM.a * bare_lod_shift;", "lace = batch_c.a * bare_lod_shift;"],
 			["float s = length(MODEL_MATRIX[0].xyz);", "float s = batch_scale;"]])
 	if renderer != "gl_compatibility":
 		return code
@@ -1159,11 +1513,11 @@ static func batch_code(renderer: String) -> String:
 	# порогом альфи й краєм alpha-to-coverage у прозорий прохід, а Compatibility — у непрозорий, до
 	# маски, і крони між розчиненою та юнітом лишались цілими. Тут крона прозора сама: та сама
 	# вирізка, ALPHA 1 (змішування нічого не міняє), глибину пише, як і непрозора.
-	return _replace_checked(code, [
-			["render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;",
-					"render_mode cull_disabled, depth_draw_always, skip_vertex_transform;"],
+	return engine_light(_replace_checked(code, [
+			["render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage,",
+					"render_mode cull_disabled, depth_draw_always, skip_vertex_transform,"],
 			["ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));",
-					"if (t.a < cut) { discard; }\n\tALPHA = 1.0;"]])
+					"if (t.a < cut) { discard; }\n\tALPHA = 1.0;"]]), renderer)
 
 
 ## Шейдер розчинення збирається заміною рядків forest_crown.gdshader; заміна, що не знайшла

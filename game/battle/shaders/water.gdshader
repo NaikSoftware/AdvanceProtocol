@@ -19,6 +19,9 @@ global uniform float weather_wetness;
 // перевищує ~16 % (SPECULAR = 1), і з ним річка темна; тому небо відбиваємо самі.
 // Типово 1.
 global uniform float sky_reflection_gain;
+// Перемикачі ефектів у налаштуваннях (SettingsService), 1 або 0: множать те, що поставив WeatherRig.
+global uniform float fx_sky_reflection;
+global uniform float fx_rain_ripples;
 // Каламутність води під ясним небом (`BattleLook.water_murk`): 0 — вода як є; більше — відбите
 // небо сіріше й тьмяніше, товща оливково-темна. Сільський став згори на сонці темний, а не
 // блакитний: синє небо віддзеркалюється в ньому лише сірувато.
@@ -246,7 +249,9 @@ void fragment() {
 		float wet = clamp(weather_wetness, 0.0, 1.0);
 		// Нахил кіл дощу ×4 (з ×1.5 у самій rain_ripples — ×6): менші й рідші кола інакше губились
 		// на брижі.
-		slope += rain_ripples(p, TIME) * 4.0 * wet * rv;
+		if (fx_rain_ripples > 0.0) {
+			slope += rain_ripples(p, TIME) * 4.0 * wet * rv;
+		}
 
 		vec3 n = slope_to_world(slope);
 		vec3 v = normalize(CAMERA_POSITION_WORLD - world_pos);
@@ -313,7 +318,7 @@ void fragment() {
 		sky += vec3(0.24, 0.25, 0.26) * glint_strength * lobe;
 		sky = mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.92, 0.98, 1.02),
 				murk_k) * (1.0 - 0.8 * murk_k);
-		vec3 e = sky * reflection_tint * f * sky_reflection_gain * shallow_fade;
+		vec3 e = sky * reflection_tint * f * sky_reflection_gain * fx_sky_reflection * shallow_fade;
 		// Сухі стебла у відбитті — тьмяно-бурі, а не чорні.
 		e += vec3(0.028, 0.02, 0.01) * reed_refl * shallow_fade;
 		// Оливково-бура товща мілководдя (згасає за ~0.2 м глибини).

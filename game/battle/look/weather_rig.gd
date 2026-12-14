@@ -85,9 +85,9 @@ func _init() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.shadow_enabled = true
-	# Дальні каскади тіні мають меншу роздільність і м'якший край; змішування між ними прибирає
-	# видимий шов: тінь чітка зблизька й трохи м'якша здалеку.
-	sun.directional_shadow_blend_splits = true
+	# Змішування каскадів тіні коштує на телефоні (Pixel 10 Pro XL, River z12) ~4,8 мс на кадр, а без нього
+	# кадри різняться з ним на рівні шуму знімка: шва між каскадами тінь юнітів і будинків не показує.
+	sun.directional_shadow_blend_splits = false
 	add_child(sun)
 	rain = MeshInstance3D.new()
 	rain.name = "Rain"
@@ -115,6 +115,9 @@ func apply(look: BattleLook) -> void:
 	sun.light_angular_distance = look.sun_angular_deg
 	environment.ambient_light_color = look.ambient_color
 	environment.ambient_light_energy = look.ambient_energy
+	environment.tonemap_mode = look.tonemap_mode
+	environment.tonemap_exposure = look.tonemap_exposure
+	environment.tonemap_white = look.tonemap_white
 	_look = look
 	_set_rain_motion()
 	_light_probe()
@@ -133,6 +136,7 @@ func apply(look: BattleLook) -> void:
 		_place_rain()
 	_set_global(&"weather_wetness", look.wetness)
 	_set_global(&"cloud_shadow_strength", look.cloud_shadow_strength)
+	_set_global(&"ground_occlusion", look.occlusion)
 	_set_global(&"sky_clear", look.sky_clear)
 	_set_global(&"water_murk", look.water_murk)
 	_set_global(&"water_wind", look.water_wind)
@@ -140,10 +144,15 @@ func apply(look: BattleLook) -> void:
 	unit_contact = look.unit_contact_shadow
 	# Похмура карта (sky_clear 0) має розсіяне світло без напряму.
 	sun_ground = Vector2(-sun.basis.z.x, -sun.basis.z.z).normalized() if look.sky_clear >= 0.5 else Vector2.ZERO
+	# Затінення землі з тіньового боку: маска зсувається туди, куди падає тінь; під хмарами — на місці.
+	_set_global(&"ground_occlusion_shift", sun_ground * GroundOcclusion.SUN_SHIFT)
 	# Світло падає вздовж -Z сонця, тож напрям НА сонце — його +Z.
 	_set_global(&"sun_dir", sun.basis.z)
 	_set_global(&"haze_color", _rgb(look.haze_color))
 	_set_global(&"foliage_tint", _rgb(look.foliage_tint))
+	# Крони самі додають розсіяне світло (forest_crown.gdshader): те саме, що ставлять оточенню й зонду. Колір
+	# оточення рушій читає як sRGB і переводить у лінійний, а глобальний uniform шейдера — лінійний одразу.
+	_set_global(&"foliage_ambient", _rgb(look.ambient_color.srgb_to_linear()) * look.ambient_energy)
 	_set_global(&"path_earth_dry", look.path_earth_dry)
 	_set_global(&"path_trod_dry", look.path_trod_dry)
 	_set_global(&"path_dry_k", look.path_dry_k)

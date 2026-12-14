@@ -87,6 +87,25 @@ settings_quality,Якість,Quality
 settings_quality_low,Низька,Low
 settings_quality_medium,Середня,Medium
 settings_quality_high,Висока,High
+settings_render_scale,Роздільність 3D,3D resolution
+settings_scale_50,50 %,50%
+settings_scale_60,60 %,60%
+settings_scale_75,75 %,75%
+settings_scale_100,100 %,100%
+settings_msaa,Згладжування,Anti-aliasing
+settings_off,Вимкнено,Off
+settings_msaa_2x,2×,2×
+settings_msaa_4x,4×,4×
+settings_shadows,Тіні,Shadows
+settings_shadows_low,Прості,Low
+settings_shadows_high,Повні,High
+settings_fps_cap,Кадрів за секунду,Frame rate
+settings_fx_sky_reflection,Небо в калюжах і воді,Sky in puddles and water
+settings_fx_rain_ripples,Кола й бризки дощу,Rain ripples and splashes
+settings_fx_cloud_shadows,Тіні хмар,Cloud shadows
+settings_show_fps,Лічильник кадрів,Frame counter
+fps_counter_idle,— к/с,— FPS
+fps_counter_value,%d к/с · %.1f мс,%d FPS · %.1f ms
 pause_title,Пауза,Paused
 pause_resume,Продовжити,Resume
 pause_save_quit,Зберегти й вийти,Save and quit

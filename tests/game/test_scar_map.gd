@@ -91,7 +91,10 @@ func test_scorch_shows_only_once_its_source_cell_is_seen() -> void:
 ## Маска розвіданого — тексель на тайл, і читається найближчим текселем: лінійна фільтрація розмазувала б
 ## шрам на пів тайла в нерозвідане (§3.5).
 func test_ground_shader_samples_the_seen_mask_nearest() -> void:
-	var code: String = (load("res://game/battle/shaders/ground.gdshader") as Shader).code
+	# Uniform-и землі — у спільній бібліотеці, яку беруть і повний, і запечений шейдер.
+	var code: String = FileAccess.get_file_as_string("res://game/battle/shaders/ground_lib.gdshaderinc")
+	for shader in ["ground.gdshader", "ground_baked.gdshader"]:
+		assert_true((load("res://game/battle/shaders/" + shader) as Shader).code.contains("ground_lib.gdshaderinc"), shader)
 	var decl := RegEx.create_from_string("uniform\\s+sampler2D\\s+scar_seen\\s*:([^;]*);")
 	var m: RegExMatch = decl.search(code)
 	assert_not_null(m, "маска оголошена")

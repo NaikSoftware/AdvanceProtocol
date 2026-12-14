@@ -6,6 +6,10 @@
 // Альфа кольору екземпляра — розчинення над юнітом: у veg.gdshader цілими пучками (як у
 // лісі), у veg_fade.gdshader — справжньою прозорістю (VEG_FADE), без растру.
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+#if defined(VEG_CHEAP_LIGHT)
+// Розсіяне світло карти, сталий колір (WeatherRig), — як у кроні лісу.
+global uniform vec3 foliage_ambient;
+#endif
 uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.5;
 // Тон листя під світло карти (BattleLook.foliage_tint, ставить WeatherRig): похмуре
 // синювате розсіяне світло робить буре фіолетовим, і цей множник його повертає.
@@ -26,6 +30,14 @@ uniform float a2c_edge = 0.3;
 // Темний обідок пучка: м'який край замість різкої вирізаної лінії наліпки.
 uniform float rim = 0.15;
 uniform float card_round = 0.7;
+// Рампа зміщення mip дерев — ті самі числа, що в кроні лісу (forest_crown.gdshader).
+uniform float near_bias = -0.5;
+uniform float far_bias = 0.5;
+uniform float bias_lo = 2.0;
+uniform float bias_hi = 3.0;
+// Частка кольору з ширшого mip зблизька в дерева (кущі й очерет — 0,15): дрібний малюнок листя дерева лугу рябів
+// крапом поруч зі спокійнішим лісом.
+uniform float coarse_near = 0.35;
 uniform float card_up = 1.2;
 // Нижня межа альфи над юнітом для дерев (ставить розстановка для пізньої пори, напр. 0,6): гола
 // крона юніта не ховає, а без межі дерево зникало б зовсім. Кущі й очерет (G ≥ 0,5) — без межі.
@@ -57,6 +69,25 @@ uniform float height_origin = -0.5;
 uniform float water_level = -0.15625;
 // Поверхня за пікселем вища за ґрунт більше ніж на стільки — це вже не земля.
 const float MARK_ON_GROUND = 0.05;
+#if defined(VEG_OPAQUE_CUT)
+// Клітинки з маски ForestLayer.unit_cells_texture (G — юніти без мін, будівлі, уламки): без MSAA глибина кадру містить і
+// звичайне листя, тож корпус чи стіну від нього відрізняє лише те, що стоїть над такою клітинкою (як hull_at в кроні).
+uniform bool units_on = false;
+uniform sampler2D unit_cells : filter_nearest, repeat_disable;
+const float HULL_REACH = 0.6;
+bool hull_at(vec2 p) {
+	ivec2 c = ivec2(floor(p + 0.5));
+	ivec2 ts = textureSize(unit_cells, 0);
+	ivec2 n = c + ivec2(p.x < float(c.x) ? -1 : 1, p.y < float(c.y) ? -1 : 1);
+	for (int i = 0; i < 4; i++) {
+		ivec2 q = ivec2((i & 1) == 0 ? c.x : n.x, (i & 2) == 0 ? c.y : n.y);
+		if (q.x >= 0 && q.y >= 0 && q.x < ts.x && q.y < ts.y && texelFetch(unit_cells, q, 0).g > 0.5 && length(p - vec2(q)) < HULL_REACH) {
+			return true;
+		}
+	}
+	return false;
+}
+#endif
 #include "res://game/battle/shaders/unit_mark.gdshaderinc"
 
 float mark_ground(vec2 g) {
@@ -102,21 +133,19 @@ void vertex() {
 	}
 	VERTEX = v;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	if (is_card > 0.5) {
-		// Кути картки нахилені назовні: світло котиться по пучку, як по кулі, і крона
-		// світлішає до сонця плавно, а не ступенями світлий/темний пучок.
+	vec3 up_v = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	if (is_card > 0.5 && is_fixed < 0.5) {
+		// Як у кроні лісу: нормалі карток у бібліотеці — лише ±Y з випадковим знаком, і картка з −Y лягала
+		// темною поруч зі світлою сусідкою. Розгорнута картка бере нормаль угору, кути нахилені назовні.
+		NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));
+	} else if (is_card > 0.5) {
+		// Нерухома картка (сніп очерету) — справжня площина: її нормаль лишається, лише нахилена вгору.
 		NORMAL = normalize(NORMAL + card_round * vec3(normalize(UV2), 0.0));
-		// Нормаль пучка нахилена вгору: задні пучки крони, що проглядають між передніми,
-		// інакше стоять до сонця спиною й темніють — крона рябіє світлими й темними
-		// грудками. Так уся крона світиться як один купол згори; низ темнить occ.
-		NORMAL = normalize(NORMAL + card_up * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		NORMAL = normalize(NORMAL + card_up * up_v);
 	}
 }
 
 void fragment() {
-	// Зміщення mip на −0,5: ближні крони на мінімальному зумі інакше розмиті. Сніп очерету — без
-	// зміщення: його стебла на піксель-два, і різкіший mip робить із них мерехтливі сходинки.
-	vec4 t = texture(albedo_tex, UV, mix(-0.5, 0.0, is_fixed));
 	// Тінь напрямленого світла рендериться ортографічно, а камера гри — у перспективі.
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;
 	// На далеких mip-рівнях тонкі гілки усереднюються з прозорим тлом і тануть під порогом:
@@ -132,6 +161,12 @@ void fragment() {
 	float ax = dot(dFdx(texel), dFdx(texel));
 	float ay = dot(dFdy(texel), dFdy(texel));
 	float lod = max(0.5 * log2(max(min(ax, ay), max(ax, ay) / 16.0)), 0.0);
+	// Зміщення mip: зблизька −0,5 (ближні крони інакше розмиті), а в дерева (нижня половина G) — та сама рампа,
+	// що в кроні лісу (near_bias → far_bias від bias_lo до bias_hi): дерево лугу чи двору здаля інакше
+	// рябіло різкішим листям, ніж ліс поруч. Сніп очерету — без зміщення: його стебла на піксель-два, і різкіший
+	// mip робить із них мерехтливі сходинки.
+	float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor) * is_card);
+	vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));
 	// Сніп — від mip 1,5: волоть і вістря стебел тонші за тексель уже на найближчому зумі, і з
 	// повним порогом верх снопа зрізається рівною лінією.
 	float cut = shadow_pass ? alpha_cutoff : alpha_cutoff * mix(1.0, 0.3, clamp((lod - mix(2.5, 1.5, is_fixed)) / 2.0, 0.0, 1.0));
@@ -158,7 +193,7 @@ void fragment() {
 	vec3 coarse = textureLod(albedo_tex, UV, lod + 2.0).rgb;
 	// Зблизька — трохи ширшого mip: світлі й темні листки всередині пучка спокійніші, але
 	// дрібне листя лишається; більше — і пучок стає пласкою лопатевою плямою.
-	vec3 rgb = mix(t.rgb, coarse, is_card * mix(0.15, 0.85, smoothstep(2.0, 3.5, lod)));
+	vec3 rgb = mix(t.rgb, coarse, is_card * mix(mix(coarse_near, 0.15, no_floor), 0.85, smoothstep(2.0, 3.5, lod)));
 	float crown = clamp((COLOR.r - 0.55) / 0.45, 0.0, 1.0);
 	float lobe = clamp(0.5 + 0.5 * UV2.y / max(card_half * 0.7071, 1e-4), 0.0, 1.0);
 	float occ = mix(1.0, mix(1.0 - lobe_depth, 1.0, lobe) * mix(1.0 - crown_depth, 1.0, crown), is_card);
@@ -171,6 +206,9 @@ void fragment() {
 	ALBEDO = rgb * mix(vec3(COLOR.r), vec3(1.0), is_card) * inst_tone * tint * r * occ;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.15;
+#if defined(VEG_CHEAP_LIGHT)
+	EMISSION += ALBEDO * foliage_ambient;
+#endif
 	// Край пучка — alpha-to-coverage (MSAA): м'який перехід на 1–2 пікселі без растру й без
 	// окремого прозорого проходу. Без MSAA це звичайний alpha-cut за тим самим порогом.
 #if defined(VEG_FADE_DEPTH)
@@ -199,8 +237,17 @@ void fragment() {
 		// розгалуженням: усередині нерівномірної гілки вони не визначені.
 		vec3 eye = CAMERA_POSITION_WORLD;
 		vec2 g = mix(eye.xz, behind.xz, (eye.y - h - mark_lift) / max(eye.y - behind.y, 1e-4));
+#if defined(VEG_OPAQUE_CUT)
+		// Прозора рослина над міткою лишається лише там, де перед міткою стоїть корпус, стіна чи уламок; листя в глибині — не перешкода.
+		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * ((units_on && hull_at(behind.xz)) ? step(behind.y, h + MARK_ON_GROUND) : 1.0);
+#else
 		ALPHA *= 1.0 - unit_mark_cover(g, dFdx(g), dFdy(g), mark_cells) * step(behind.y, h + MARK_ON_GROUND);
+#endif
 	}
+#elif defined(VEG_OPAQUE_CUT)
+	// Без MSAA (VegetationLayer.set_cheap_light): край — відсікання за порогом, без alpha-to-coverage. Наприкінці
+	// fragment(): ранній discard на Pixel ламає блок ліній, який бере похідні.
+	if (t.a < cut) { discard; }
 #else
 	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
 #endif

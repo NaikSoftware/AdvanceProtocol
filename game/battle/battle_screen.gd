@@ -243,6 +243,12 @@ func _ready() -> void:
 	add_child(_contacts)
 	add_child(_hp_bars)
 	_prev_max_fps = Engine.max_fps
+	# Частота кадрів з налаштувань, змінена з паузи, — нова «частота поза спокоєм».
+	# Автозавантаження — під час роботи, не іменем: скрипти інструментів (-s) компілюють бій раніше, ніж
+	# автозавантаження стають іменами.
+	var settings: Node = get_tree().root.get_node_or_null(^"SettingsService")
+	if settings != null:
+		settings.graphics_applied.connect(_on_graphics_applied)
 	_idle_timer = Timer.new()
 	_idle_timer.one_shot = true
 	_idle_timer.autostart = true
@@ -361,6 +367,7 @@ func _run_now(steps: Array[Array]) -> bool:
 
 func _run_staged(steps: Array[Array], report: Callable) -> bool:
 	_loading = true
+	_board_view.hold_ground_until_baked = GroundBake.can_bake()
 	var last_stage: int = -1
 	for entry in steps:
 		var stage: int = entry[0]
@@ -373,6 +380,11 @@ func _run_staged(steps: Array[Array], report: Callable) -> bool:
 		if not (entry[1] as Callable).call():
 			_loading = false
 			return false
+	# Земля печеться останньою: після стежок і WeatherRig.apply, бо їхні параметри теж у запеченому.
+	# Без вікна (тести) запікання нема, і етап не звітується.
+	if GroundBake.can_bake():
+		report.call(LoadStage.BATTLEFIELD, 0.0)
+		await _board_view.bake_ground(_weather.applied_globals, func(part: float) -> void: report.call(LoadStage.BATTLEFIELD, part))
 	return true
 
 
@@ -570,6 +582,7 @@ func _wire_view_post(board: Board) -> void:
 				_board_view.props().ruin_smoke_point_at)
 	_camera_rig.set_bounds(Vector2i(board.width, board.height))
 	_weather.attach_probe(_board_view.reflection_probe())
+	_board_view.apply_msaa(get_viewport().msaa_3d)
 	_follow_weather()
 
 	_zone_overlay = ZoneOverlay.new(_board_view)
@@ -1091,6 +1104,13 @@ func _input(_event: InputEvent) -> void:
 		Engine.max_fps = _prev_max_fps
 
 
+func _on_graphics_applied() -> void:
+	_prev_max_fps = Engine.max_fps
+	# Дешевший шлях листя залежить від MSAA (BoardView.apply_msaa).
+	if _board_view != null:
+		_board_view.apply_msaa(get_viewport().msaa_3d)
+
+
 func _on_idle_timeout() -> void:
 	if _camera_rig.is_processing() or (_event_player != null and _event_player.is_playing()):
 		_idle_timer.start()
@@ -1266,7 +1286,7 @@ func _on_unit_appeared(unit_id: int, pos: Vector2i, facing: int) -> void:
 	_on_unit_vanished(unit_id)
 	_add_unit_view(shown)
 	_shown_cells.append(pos)
-	_board_view.set_reveal_cells(_shown_cells)
+	_board_view.set_reveal_cells(_shown_cells, false, _mine_layer.cells())
 
 
 func _on_unit_vanished(unit_id: int) -> void:
@@ -1287,7 +1307,7 @@ func _sync_replay_views(on_screen: Dictionary) -> void:
 	for id: int in _unit_views:
 		_shown_cells.append(_state().get_unit(id).pos)
 	_shown_cells.append_array(_mine_layer.cells())
-	_board_view.set_reveal_cells(_shown_cells)
+	_board_view.set_reveal_cells(_shown_cells, false, _mine_layer.cells())
 
 
 ## Міст змінився. На повторі на копію дошки лягає лише ця переправа (§3.5): стан такту вже несе й
@@ -1309,6 +1329,8 @@ func _show_tiles(board: Board) -> void:
 		return
 	_drawn_tiles = board.tiles.duplicate()
 	_board_view.rebuild_tiles(board)
+	# Перебудована земля доти малюється з попереднього запеченого (GroundSurface.hold_until_baked).
+	_board_view.bake_ground(_weather.applied_globals)
 
 
 func _unit_for(unit_id: int) -> Unit:
@@ -1458,7 +1480,7 @@ func _rebuild_units_for_active_player(instant: bool = false, drawn: Dictionary =
 	_shown_cells.append_array(_mine_layer.cells())
 	# HUD ставить плити за екранними прямокутниками саме цих вузлів (§3.5: лише видимі гравцеві).
 	_hud.units_changed()
-	_board_view.set_reveal_cells(_shown_cells, instant)
+	_board_view.set_reveal_cells(_shown_cells, instant, _mine_layer.cells())
 	var crushed: Array[Vector2i] = []
 	for pos: Vector2i in _crushed_truth:
 		if state.vision[_viewer()].is_seen(pos):
@@ -1491,7 +1513,7 @@ func _on_unit_found(unit_id: int) -> void:
 		return
 	_add_unit_view(unit)
 	_shown_cells.append(unit.pos)
-	_board_view.set_reveal_cells(_shown_cells)
+	_board_view.set_reveal_cells(_shown_cells, false, _mine_layer.cells())
 
 
 ## §3.5: уламки, вогонь і дим — лише над розвіданим (`seen`) гравцем, що сідає.
@@ -1502,6 +1524,7 @@ func _rebuild_wrecks() -> void:
 	_shown_viewer = _viewer()
 	_event_player.viewer = _shown_viewer
 	_wreck_layer.rebuild(_state(), _shown_viewer)
+	_board_view.set_wreck_cells(_wreck_layer.cells())
 	# Плями — за загиблими показаного стану (на повторі — його початку): відділення, що на повторі ще
 	# стоїть, плями під собою не має, а пляма вигорілих уламків лишається.
 	_scars.reset_scorches()
@@ -1527,6 +1550,7 @@ func _on_wreck_left(pos: Vector2i, type_id: int, facing: int, owner: int) -> voi
 		_scars.stamp_scorch(pos)
 	if _state().vision[_shown_viewer].is_seen(pos):
 		_wreck_layer.add(pos, type_id, 1.0, facing, UnitSilhouettes.set_of(owner))
+		_board_view.set_wreck_cells(_wreck_layer.cells())
 
 
 ## Бійці лягають там, де відділення стояло, у мить влучання; події не фільтровані за гравцем (§6),
@@ -1569,6 +1593,7 @@ func _no_scorch(pos: Vector2i) -> bool:
 ## Прибрати показане — нічого не розкриває. Решту на гейті перемалює _rebuild_wrecks().
 func _on_wreck_removed(pos: Vector2i, _reason: int) -> void:
 	_wreck_layer.remove(pos)
+	_board_view.set_wreck_cells(_wreck_layer.cells())
 
 
 ## Перше вбивство не сміє застигати на компіляції шейдерів ефектів: малюємо кожен раз,
@@ -1644,6 +1669,7 @@ func _warm_tick() -> void:
 func _apply_forest_sun(look: BattleLook) -> void:
 	_board_view.sun_dir = Basis.from_euler(Vector3(deg_to_rad(-look.light_pitch_deg), deg_to_rad(look.light_yaw_deg), 0.0)).z
 	_board_view.forest_shadow = FOREST_SHADOW * clampf(look.light_energy / 1.5, 0.4, 1.0)
+	_board_view.set_foliage_light(look.foliage_floor, look.foliage_wrap, look.foliage_cap)
 
 
 ## Зум камери для лісу: підлісок лише до ForestLayer.DETAIL_ZOOM.

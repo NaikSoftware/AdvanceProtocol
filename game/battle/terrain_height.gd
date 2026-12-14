@@ -450,7 +450,7 @@ func image() -> Image:
 ## image() як текстура, одна на карту: земля й вода беруть ту саму, а не будують її двічі.
 func texture() -> ImageTexture:
 	if _texture == null:
-		_texture = ImageTexture.create_from_image(image())
+		_texture = GroundBake.tagged(image())
 	return _texture
 
 
@@ -475,7 +475,7 @@ func gradient_image() -> Image:
 ## gradient_image() як текстура, одна на карту, як texture().
 func gradient_texture() -> ImageTexture:
 	if _gradient_texture == null:
-		_gradient_texture = ImageTexture.create_from_image(gradient_image())
+		_gradient_texture = GroundBake.tagged(gradient_image())
 	return _gradient_texture
 
 
@@ -942,10 +942,14 @@ func finish_pads() -> void:
 	_mark_cut_feet()
 	_bounds()
 	if _texture != null:
-		_texture.update(image())
+		var img: Image = image()
+		_texture.update(img)
+		GroundBake.tag(_texture, img)
 		texture_updates += 1
 	if _gradient_texture != null:
-		_gradient_texture.update(gradient_image())
+		var gimg: Image = gradient_image()
+		_gradient_texture.update(gimg)
+		GroundBake.tag(_gradient_texture, gimg)
 	revision += 1
 
 

@@ -366,5 +366,5 @@ static func tone(alb: Color, pm: Vector2, wet_p: float, earth_dry: Vector3 = EAR
 static func apply(mat: ShaderMaterial, img: Image, board_size: Vector2i) -> void:
 	img.generate_mipmaps()
 	mat.set_shader_parameter("has_paths", true)
-	mat.set_shader_parameter("path_map", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("path_map", GroundBake.tagged(img))
 	mat.set_shader_parameter("path_size", Vector2(board_size))

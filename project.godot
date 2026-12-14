@@ -71,6 +71,18 @@ sky_reflection_gain={
 "type": "float",
 "value": 1.0
 }
+fx_sky_reflection={
+"type": "float",
+"value": 1.0
+}
+fx_rain_ripples={
+"type": "float",
+"value": 1.0
+}
+fx_cloud_shadows={
+"type": "float",
+"value": 1.0
+}
 fog_time={
 "type": "float",
 "value": 0.0
@@ -86,6 +98,10 @@ sky_clear={
 foliage_tint={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
+}
+foliage_ambient={
+"type": "vec3",
+"value": Vector3(0.342, 0.408, 0.522)
 }
 path_earth_dry={
 "type": "vec3",
@@ -126,4 +142,12 @@ replay_grade_lo={
 replay_grade_hi={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
+}
+ground_occlusion={
+"type": "float",
+"value": 0.0
+}
+ground_occlusion_shift={
+"type": "vec2",
+"value": Vector2(0, 0)
 }

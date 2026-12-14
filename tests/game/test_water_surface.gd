@@ -43,8 +43,82 @@ func test_reflection_probe_never_sees_units() -> void:
 	var probe: ReflectionProbe = view.reflection_probe()
 	assert_not_null(probe)
 	assert_eq(probe.cull_mask & (1 << (UnitView.UNIT_LAYER - 1)), 0, "зонд не бачить шару юнітів")
-	assert_eq(probe.cull_mask, 1, "зонд бачить лише світ")
+	assert_eq(probe.cull_mask, 1 | BoardView.FOLIAGE_BIT, "зонд бачить лише світ і листя")
 	assert_eq(probe.update_mode, ReflectionProbe.UPDATE_ONCE)
+
+
+func _forest_river() -> void:
+	var m: MapData = load("res://maps/river.tres") as MapData
+	view.ring_map = m
+	view.surface = m.surface
+	view.build(m.to_board())
+
+
+func _foliage() -> Array[Node]:
+	var out: Array[Node] = []
+	for layer: String in ["Forest", "Vegetation"]:
+		out.append_array(view.get_node(layer).find_children("*", "VisualInstance3D", true, false))
+	return out.filter(func(n: Node) -> bool: return n.name != &"Forest_Soil_Lane")
+
+
+## Перша лісова клітинка River: на ній танк проламує просіку.
+func _forest_cell(m: MapData) -> Vector2i:
+	var b: Board = m.to_board()
+	for y in b.height:
+		for x in b.width:
+			if b.kind_at(Vector2i(x, y)) == Terrain.Kind.FOREST:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+## Листя (ліс і рослинність) — на власному шарі, і зонд його знімає за будь-якого MSAA. Ґрунт просіки
+## (Forest_Soil_Lane) — земля, не листя: лишається на шарі світу.
+func test_foliage_has_its_own_layer_inside_the_probe_capture() -> void:
+	_forest_river()
+	var foliage: Array[Node] = _foliage()
+	assert_gt(foliage.size(), 4, "на River є і ліс, і рослини")
+	for v: VisualInstance3D in foliage:
+		assert_eq(v.layers, BoardView.FOLIAGE_BIT, "%s — шар листя" % v.name)
+		assert_ne(v.layers & view.reflection_probe().cull_mask, 0, "%s — у знімку зонда" % v.name)
+	var camera := Camera3D.new()
+	assert_ne(camera.cull_mask & BoardView.FOLIAGE_BIT, 0, "камера за замовчуванням малює листя")
+	camera.free()
+
+
+## З MSAA край крон — alpha-to-coverage, і на Pixel маска зонда на ньому рідшала голі крони: зонд світить
+## на листя, як і досі.
+func test_with_msaa_foliage_keeps_the_probe() -> void:
+	_forest_river()
+	view.apply_msaa(Viewport.MSAA_DISABLED)
+	view.apply_msaa(Viewport.MSAA_2X)
+	var probe: ReflectionProbe = view.reflection_probe()
+	assert_eq(probe.reflection_mask, 0xFFFFF)
+
+
+## Без MSAA кадр той самий і без зонда на листі; на телефоні це близько −7 мс кадру River z12 (масштаб 60 %).
+func test_without_msaa_foliage_skips_the_probe() -> void:
+	_forest_river()
+	view.apply_msaa(Viewport.MSAA_DISABLED)
+	var probe: ReflectionProbe = view.reflection_probe()
+	for v: VisualInstance3D in _foliage():
+		assert_eq(v.layers & probe.reflection_mask, 0, "%s — без відбиття зонда" % v.name)
+	for name: String in ["Ground", "Water"]:
+		assert_ne((view.get_node(name) as VisualInstance3D).layers & probe.reflection_mask, 0, "%s відбиває зонд" % name)
+	assert_ne(probe.reflection_mask & (1 << (UnitView.UNIT_LAYER - 1)), 0, "юніти відбивають зонд")
+	view.apply_msaa(Viewport.MSAA_4X)
+	assert_eq(probe.reflection_mask, 0xFFFFF, "MSAA знову ввімкнено — як було")
+
+
+## Світло крон іде за тим самим перемикачем, що й маска зонда: без MSAA — своє, з MSAA — рушія; Compatibility не міняється.
+func test_crown_light_follows_apply_msaa() -> void:
+	_forest_river()
+	var code: Callable = func() -> String: return view.forest()._batch_shader.code
+	view.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_true((code.call() as String).contains("ambient_light_disabled"), "без MSAA — дешеве світло")
+	view.apply_msaa(Viewport.MSAA_2X, "mobile")
+	assert_false((code.call() as String).contains("ambient_light_disabled"), "з MSAA — рушій")
+	view.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_true((code.call() as String).contains("ambient_light_disabled"), "знову без MSAA")
 
 
 ## Міни теж прихована інформація (§3.11): маркер власника, що потрапив у знімок
@@ -289,3 +363,35 @@ func test_ring_lies_on_the_water_not_the_bed() -> void:
 			on_water += 1
 			assert_almost_eq(v.y, TerrainHeight.WATER_LEVEL + 0.04, 1e-6, "float32 вершини")
 	assert_gt(on_water, 0, "передумова: кільце заходить на річку")
+
+
+## Зонд знімає світ один раз, а під завантаженням земля схована до запікання: після запікання він мусить
+## зняти її ще раз, інакше у відбитті води землі нема.
+func test_ground_bake_requests_a_probe_recapture() -> void:
+	view.build(_river())
+	var before: int = view.probe_captures_requested
+	await view.bake_ground({})
+	assert_eq(view.probe_captures_requested, before + 1)
+	assert_eq(view.reflection_probe().update_mode, ReflectionProbe.UPDATE_ONCE)
+
+
+## Ґрунт просіки освітлений, як і земля довкола: без зонда на ньому край просіки став би сходинкою тону.
+func test_the_broken_lane_soil_keeps_the_probe_without_msaa() -> void:
+	_forest_river()
+	var m: MapData = load("res://maps/river.tres") as MapData
+	view.set_forest_broken({_forest_cell(m): true})
+	view.apply_msaa(Viewport.MSAA_DISABLED)
+	var lane: VisualInstance3D = view.get_node_or_null("Forest/Forest_Soil_Lane")
+	assert_not_null(lane, "проламана клітинка дає ґрунт просіки")
+	if lane != null:
+		assert_eq(lane.layers, 1, "ґрунт просіки — на шарі світу")
+		assert_ne(lane.layers & view.reflection_probe().reflection_mask, 0, "ґрунт просіки відбиває зонд")
+
+
+## У Compatibility листя поза зондом темнішає: там маска не змінюється й без MSAA.
+func test_compatibility_keeps_the_probe_on_foliage_without_msaa() -> void:
+	_forest_river()
+	view.apply_msaa(Viewport.MSAA_DISABLED, "gl_compatibility")
+	assert_eq(view.reflection_probe().reflection_mask, 0xFFFFF)
+	view.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_eq(view.reflection_probe().reflection_mask, 0xFFFFF & ~BoardView.FOLIAGE_BIT)

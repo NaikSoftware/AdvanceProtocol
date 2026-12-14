@@ -113,6 +113,29 @@ var field_edges: Array[Rect2] = []
 ## Імена шарів macro_array: перші 8 — TEX_LAYERS, далі — підтипи, чий файл існує.
 var _macro_layers: Array[String] = []
 
+## Матеріал повного шейдера землі, з якого печеться і на який земля повертається без запікання (тести без
+## вікна, перебудова до нового запікання). material_override — він або легкий із запеченого.
+var _full: ShaderMaterial
+## Розмір світу в клітинках (карта класів) і запечене для нього: [альбедо, нормаль, маски] та підпис входів,
+## з яких спечено, — перебудова з тими самими входами (підірваний міст) бере готове.
+var _world: Vector2i
+var _baked: Array = []
+var _baked_sig: int = 0
+var _baking: bool = false
+## Скільки текстур підпис запеченого прочитав з GPU, бо в них не було хешу з CPU (тести: має бути 0).
+static var signature_readbacks: int = 0
+## Скільки тривало останнє запікання, мс (0 — не пеклось).
+var bake_msec: int = 0
+## Мкс останнього підпису запеченого (bake_signature).
+var signature_usec: int = 0
+## Бій на пристрої, що пече: повний шейдер не малюється жодного кадру. Його перший кадр на телефоні — це
+## компіляція і ~250 мс GPU, а кадри під екраном завантаження й запікання все одно малюються. Тож до
+## першого запікання земля схована, а перебудова (підірваний міст) лишає попереднє запечене, доки нове
+## не готове.
+var hold_until_baked: bool = false
+## Глобальні uniform-и останнього запиту bake(), що прийшов, поки йшло інше запікання.
+var _pending_globals: Variant = null
+
 
 ## surface — MapData.surface (y * width + x), порожній — усюди 0 (типовий вигляд).
 ## height — карта висот (TerrainHeight.bake з тим самим margin); null — плоска земля.
@@ -185,7 +208,7 @@ func build(board: Board, margin: int, surface: PackedByteArray = PackedByteArray
 		rg[i * 2] = bm[i]
 		rg[i * 2 + 1] = hm[i]
 	var bank := Image.create_from_data(board.width + 2 * margin, board.height + 2 * margin, false, Image.FORMAT_RG8, rg)
-	mat.set_shader_parameter("bank_map", ImageTexture.create_from_image(bank))
+	mat.set_shader_parameter("bank_map", GroundBake.tagged(bank))
 	_set_roads(mat, height)
 	mat.set_shader_parameter("map_origin", Vector2(-margin - ring, -margin - ring))
 	mat.set_shader_parameter("repeat_m", REPEAT_M)
@@ -204,7 +227,116 @@ func build(board: Board, margin: int, surface: PackedByteArray = PackedByteArray
 		mat.set_shader_parameter("gradient_map", height.gradient_texture())
 		mat.set_shader_parameter("height_samples", float(height.samples))
 		mat.set_shader_parameter("water_level", TerrainHeight.WATER_LEVEL)
-	material_override = mat
+	_full = mat
+	_world = Vector2i(w, h)
+	if hold_until_baked and GroundBake.can_bake():
+		if not is_baked():
+			visible = false
+	else:
+		material_override = mat
+
+
+## Матеріал повного шейдера: сюди ставлять свої параметри шрами й стежки, а bake() переносить їх у легкий.
+func full_material() -> ShaderMaterial:
+	return _full
+
+
+## Чи малює земля з запеченого (можливо, ще попереднього, до нового запікання після перебудови).
+func is_baked() -> bool:
+	var m := material_override as ShaderMaterial
+	return m != null and m.shader == GroundBake.BAKED_SHADER
+
+
+func active_shader_name() -> String:
+	var m := material_override as ShaderMaterial
+	return m.shader.resource_path.get_file() if m != null else ""
+
+
+## Пече статичну частину землі й ставить легкий матеріал. Викликати, коли параметри повного матеріалу
+## остаточні (після стежок і після WeatherRig.apply — глобальні uniform-и теж входять у запечене). Без
+## вікна нічого не робить. Повторний виклик з тими самими входами бере готове запечене. `globals` — глобальні
+## uniform-и вигляду, як їх поставив WeatherRig (`applied_globals`): RenderingServer поза редактором їх не
+## повертає.
+func bake(globals: Dictionary = {}, progress: Callable = Callable()) -> void:
+	if _full == null or not GroundBake.can_bake():
+		return
+	if _baking:
+		_pending_globals = globals
+		return
+	_baking = true
+	var failed: bool = false
+	while true:
+		var full: ShaderMaterial = _full
+		var ts: int = Time.get_ticks_usec()
+		var sig: int = bake_signature(globals)
+		signature_usec = Time.get_ticks_usec() - ts
+		failed = false
+		if sig != _baked_sig or _baked.is_empty():
+			var t0: int = Time.get_ticks_msec()
+			var wet: float = float(globals.get(&"weather_wetness", 0.0))
+			var mud: float = float(full.get_shader_parameter("mud_amount"))
+			var tex: Array = await GroundBake.run(self, full, _bake_origin(full), _world, Vector2(position.x, position.z), wet > 0.0 or mud > 0.0, progress)
+			bake_msec = Time.get_ticks_msec() - t0
+			failed = tex.is_empty()
+			if full == _full and not failed:
+				_baked = tex
+				_baked_sig = sig
+		# Поки пеклось, землю перебудовано або прийшов новий запит: печемо ще раз, із новими входами.
+		if _pending_globals != null:
+			globals = _pending_globals
+			_pending_globals = null
+			continue
+		if full != _full:
+			continue
+		break
+	_baking = false
+	# Запікання кинуто (кадр не прийшов, GPU нічого не віддав): земля малюється повним шейдером, а не
+	# лишається схованою чи зі старим запеченим.
+	if failed:
+		_baked = []
+		_baked_sig = 0
+		material_override = _full
+	else:
+		material_override = GroundBake.baked_material(_full, _baked, _bake_origin(_full), _world)
+	visible = true
+
+
+func is_baking() -> bool:
+	return _baking
+
+
+## Кут запеченого у світі: середина клітинки (0, 0) карти класів мінус пів клітинки.
+func _bake_origin(full: ShaderMaterial) -> Vector2:
+	return (full.get_shader_parameter("map_origin") as Vector2) - Vector2(0.5, 0.5)
+
+
+## Підпис усього, з чого складається запечене: параметри повного матеріалу (дані текстур, не їхні id) і
+## глобальні uniform-и вигляду.
+func bake_signature(globals: Dictionary) -> int:
+	var parts: Array = []
+	for u: Dictionary in _full.shader.get_shader_uniform_list():
+		var v: Variant = _full.get_shader_parameter(u.name)
+		if u.name in ["scar_map", "scar_seen", "has_scars", "debug_view"]:
+			continue
+		if v is Texture2D and not (v is Texture2DArray):
+			# Хеш з CPU (GroundBake.tagged): читання текстури з GPU на кожну перебудову — зупинка кадру.
+			var tex := v as Texture2D
+			if tex.has_meta(&"content_hash"):
+				parts.append(tex.get_meta(&"content_hash"))
+			elif tex.resource_path != "":
+				parts.append(tex.resource_path)
+			else:
+				signature_readbacks += 1
+				var img: Image = tex.get_image()
+				parts.append(img.get_data() if img != null else null)
+		elif v is Texture2DArray:
+			parts.append((v as Texture2DArray).get_rid().get_id())
+		else:
+			parts.append(v)
+	for g: StringName in [&"weather_wetness", &"foliage_tint", &"path_earth_dry", &"path_trod_dry", &"path_dry_k", &"water_murk", &"sun_dir", &"ground_occlusion", &"ground_occlusion_shift"]:
+		parts.append(globals.get(g))
+	parts.append(GroundBake.density(_world))
+	return hash(parts)
 
 
 ## Меш світу з кільцем під поточну висоту. Складений раз на стан поля: підірваний міст форми землі
@@ -313,8 +445,8 @@ func _set_classes(mat: ShaderMaterial, board: Board, margin: int, surface: Packe
 			slots[i] = field
 	while slots.size() < CLASS_SLOTS:
 		slots.append(slots[0] if not slots.is_empty() else 0)
-	mat.set_shader_parameter("class_map0", ImageTexture.create_from_image(imgs[0]))
-	mat.set_shader_parameter("class_map1", ImageTexture.create_from_image(imgs[1]))
+	mat.set_shader_parameter("class_map0", GroundBake.tagged(imgs[0]))
+	mat.set_shader_parameter("class_map1", GroundBake.tagged(imgs[1]))
 	mat.set_shader_parameter("class_layer", slots)
 
 
@@ -413,7 +545,7 @@ func _set_plough(mat: ShaderMaterial, cells: PackedInt32Array, w: int, layer: in
 	if rects.is_empty():
 		return
 	var img := Image.create_from_data(w, cells.size() / w, false, Image.FORMAT_R8, res[0])
-	mat.set_shader_parameter("plough_map", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("plough_map", GroundBake.tagged(img))
 	var axis := PackedInt32Array()
 	var insets := PackedVector4Array()
 	var rc: RoadCourse = height.roads if height != null else null
@@ -469,8 +601,8 @@ func _set_roads(mat: ShaderMaterial, height: TerrainHeight) -> void:
 	if rc == null:
 		return
 	var imgs: Array[Image] = rc.rasterise()
-	mat.set_shader_parameter("road_field", ImageTexture.create_from_image(imgs[0]))
-	mat.set_shader_parameter("road_type", ImageTexture.create_from_image(imgs[1]))
+	mat.set_shader_parameter("road_field", GroundBake.tagged(imgs[0]))
+	mat.set_shader_parameter("road_type", GroundBake.tagged(imgs[1]))
 	mat.set_shader_parameter("road_px", float(RoadCourse.PX))
 	# Кришіння й уламки асфальту — лише біля справжніх кінців (RoadCourse.asphalt_ends).
 	# vec4 на кінець: масив vec2 з GDScript у шейдер не доходить, xy — клітинка кінця.

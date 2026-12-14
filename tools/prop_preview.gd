@@ -180,6 +180,8 @@ func _ready() -> void:
 	add_child(field)
 	if veg:
 		get_viewport().msaa_3d = Viewport.MSAA_2X
+		# Як в грі: з MSAA рослина світить рушієм, а не дешевим світлом без MSAA.
+		VegetationLayer.set_cheap_light(false)
 	if water:
 		# Вода: темна сіро-синя гладь у дальній половині поля, трохи над ґрунтом.
 		var wmi := MeshInstance3D.new()

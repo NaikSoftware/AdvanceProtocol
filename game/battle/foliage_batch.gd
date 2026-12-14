@@ -2,8 +2,8 @@ class_name FoliageBatch
 extends RefCounted
 ## Злита сітка листя одного атласу: екземпляри всіх форм — один меш на поверхню, а не MultiMesh на
 ## форму (кожна форма була окремим викликом малювання, §8). Дані екземпляра — у таблиці `image`
-## (три текселі на екземпляр: тон і «цілий», масштаб картки, точка постановки), вершина несе лише
-## номер екземпляра в CUSTOM0.x. Розчинення над юнітом — запис у таблицю, а не перебудова меша.
+## (три текселі на екземпляр: тон карток і «цілий», масштаб картки й тон кори, точка постановки й «гола крона»),
+## вершина несе лише номер екземпляра в CUSTOM0.x. Розчинення над юнітом — запис у таблицю, а не перебудова меша.
 
 ## Ширина таблиці, текселів.
 const W: int = 256
@@ -47,13 +47,13 @@ func upload() -> void:
 		dirty = false
 
 
-func _put(id: int, xf: Transform3D, rgb: Color) -> void:
+func _put(id: int, xf: Transform3D, rgb: Color, bark: Color, lace: float) -> void:
 	var a: Vector2i = _at(id, 0)
 	image.set_pixel(a.x, a.y, Color(rgb.r, rgb.g, rgb.b, 1.0))
 	var b: Vector2i = _at(id, 1)
-	image.set_pixel(b.x, b.y, Color(xf.basis.x.length(), 0.0, 0.0, 0.0))
+	image.set_pixel(b.x, b.y, Color(xf.basis.x.length(), bark.r, bark.g, bark.b))
 	var c: Vector2i = _at(id, 2)
-	image.set_pixel(c.x, c.y, Color(xf.origin.x, xf.origin.y, xf.origin.z, 0.0))
+	image.set_pixel(c.x, c.y, Color(xf.origin.x, xf.origin.y, xf.origin.z, lace))
 
 
 ## Заголовок шейдера: таблиця даних екземплярів.
@@ -61,20 +61,22 @@ static func glsl_decl() -> String:
 	return "uniform sampler2D inst_data : filter_nearest, repeat_disable;"
 
 
-## Початок vertex(): `iid` і доступ до таблиці — `batch_a` (тон, видимість) і `batch_scale`; з
-## `with_origin` ще й `batch_origin` (точка постановки: потрібна лише плямі затінення).
+## Початок vertex(): `iid` і доступ до таблиці — `batch_a` (тон, видимість), `batch_b` (масштаб `batch_scale`, тон
+## кори в GBA); з `with_origin` ще й `batch_c` (точка постановки `batch_origin` і прапорець голої крони в A).
 static func glsl_fetch(with_origin: bool = false) -> String:
 	var code: String = ("int iid = int(CUSTOM0.x + 0.5) * {n};\n"
 			+ "\tvec4 batch_a = texelFetch(inst_data, ivec2(iid % {w}, iid / {w}), 0);\n"
-			+ "\tfloat batch_scale = texelFetch(inst_data, ivec2((iid + 1) % {w}, (iid + 1) / {w}), 0).x;")
+			+ "\tvec4 batch_b = texelFetch(inst_data, ivec2((iid + 1) % {w}, (iid + 1) / {w}), 0);\n"
+			+ "\tfloat batch_scale = batch_b.x;")
 	if with_origin:
-		code += "\n\tvec3 batch_origin = texelFetch(inst_data, ivec2((iid + 2) % {w}, (iid + 2) / {w}), 0).xyz;"
+		code += ("\n\tvec4 batch_c = texelFetch(inst_data, ivec2((iid + 2) % {w}, (iid + 2) / {w}), 0);\n"
+				+ "\tvec3 batch_origin = batch_c.xyz;")
 	return code.format({"n": TEXELS, "w": W})
 
 
 ## Зливає поверхню зі списків екземплярів: `entries` — [{"arrays": масиви поверхні, "list": [{"xf",
-## "rgb"}, ...]}]. Номери екземплярів ідуть підряд, початок групи пишеться в entry["first"]; `register`
-## — заносити екземпляри в таблицю (раз на батч, а не на кожну його поверхню): наступна поверхня
+## "rgb", необов'язково "bark" (тон кори, типово rgb) і "lace" (гола крона, типово 0)}, ...]}]. Номери екземплярів
+## ідуть підряд, початок групи пишеться в entry["first"]; `register` — заносити екземпляри в таблицю (раз на батч, а не на кожну його поверхню): наступна поверхня
 ## (без register) бере ці самі номери з entry["first"] і може пропускати групи без неї. Повертає масиви для
 ## ArrayMesh.add_surface_from_arrays з CUSTOM0 = номер екземпляра (формат ARRAY_CUSTOM_R_FLOAT).
 func merge(entries: Array, register: bool) -> Array:
@@ -117,7 +119,7 @@ func merge(entries: Array, register: bool) -> Array:
 			for i: int in src_i:
 				idx.append(base + i)
 			if register:
-				_put(id, xf, it["rgb"])
+				_put(id, xf, it["rgb"], it.get("bark", it["rgb"]), float(it.get("lace", 0.0)))
 			id += 1
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

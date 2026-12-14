@@ -497,3 +497,145 @@ func test_reed_mask_empty_without_reeds() -> void:
 	var board: Board = _board("river")
 	water.set_reeds(VegetationLayer.reed_mask(plants, Vector2i(board.width, board.height)), Vector2i(board.width, board.height))
 	assert_true(mat.get_shader_parameter("use_reeds"))
+
+
+# --- Дешеве світло рослинності: як у кронах лісу (ForestLayer.set_cheap_light) --------------------------
+
+## Шейдери рослини, що кладе в матеріали veg_mesh (звичайний і прозорий прохід розчинення), і злитий.
+func _veg_codes() -> Array[String]:
+	var src: Mesh = _any_veg_mesh()
+	var plain: ShaderMaterial = VegetationLayer.veg_mesh(src).surface_get_material(0) as ShaderMaterial
+	var faded: ShaderMaterial = VegetationLayer.veg_mesh(src, 0.5).surface_get_material(0) as ShaderMaterial
+	return [VegetationLayer._batch_shader(&"plant").code, plain.shader.code, (faded.next_pass as ShaderMaterial).shader.code]
+
+
+func _any_veg_mesh() -> Mesh:
+	var scene := load("res://assets/props/vegetation/bank_veg_summer.glb") as PackedScene
+	var lib: Node3D = scene.instantiate()
+	var mesh: Mesh = (lib.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	lib.free()
+	return mesh
+
+
+func after_each() -> void:
+	VegetationLayer.set_cheap_light(true, "mobile")
+
+
+func test_plant_light_follows_the_msaa_switch_on_every_shader() -> void:
+	VegetationLayer.set_cheap_light(false, "mobile")
+	for code: String in _veg_codes():
+		assert_false(code.contains("ambient_light_disabled"), "MSAA: розсіяне світло рушія")
+		assert_false(code.contains("shadows_disabled"), "MSAA: тіні рушія")
+		assert_false(code.contains("#define VEG_CHEAP_LIGHT"), "MSAA: без власного розсіяного світла, інакше удвічі")
+	VegetationLayer.set_cheap_light(true, "mobile")
+	for code: String in _veg_codes():
+		assert_true(code.contains("ambient_light_disabled, shadows_disabled"), "без MSAA: дешеве світло")
+		assert_true(code.contains("#define VEG_CHEAP_LIGHT"), "без MSAA: власне розсіяне світло")
+	VegetationLayer.set_cheap_light(false, "mobile")
+	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "знову з MSAA")
+
+
+## Без MSAA (Mobile) рослина без alpha-to-coverage: відсікання за порогом наприкінці fragment(); з MSAA і в
+## Compatibility — alpha-to-coverage, як було.
+func test_plant_drops_alpha_to_coverage_only_without_msaa() -> void:
+	VegetationLayer.set_cheap_light(false, "mobile")
+	var batch: Shader = VegetationLayer._batch_shader(&"plant")
+	var plain: Shader = (VegetationLayer.veg_mesh(_any_veg_mesh()).surface_get_material(0) as ShaderMaterial).shader
+	var msaa: Array[String] = [batch.code, plain.code]
+	for code: String in msaa:
+		assert_true(code.contains(", alpha_to_coverage"), "MSAA: alpha-to-coverage")
+	VegetationLayer.set_cheap_light(true, "mobile")
+	for sh: Shader in [batch, plain]:
+		assert_false(sh.code.contains(", alpha_to_coverage"), "без MSAA: режиму нема")
+		assert_true(sh.code.contains("#define VEG_OPAQUE_CUT"), "без MSAA: тіло відсікає за визначенням")
+	assert_true(batch.code.contains("if (t.a < cut) { discard; }"), "злита: відсікання у вбудованому тілі")
+	VegetationLayer.set_cheap_light(false, "mobile")
+	assert_eq([batch.code, plain.code], msaa, "знову з MSAA — той самий код")
+	VegetationLayer.set_cheap_light(true, "gl_compatibility")
+	assert_true(batch.code.contains(", alpha_to_coverage"), "Compatibility: alpha-to-coverage")
+
+
+func test_plant_light_stays_with_the_engine_on_compatibility() -> void:
+	VegetationLayer.set_cheap_light(true, "gl_compatibility")
+	for code: String in _veg_codes():
+		assert_false(code.contains("ambient_light_disabled"), "Compatibility: розсіяне світло рушія")
+		assert_false(code.contains("#define VEG_CHEAP_LIGHT"))
+
+
+func test_same_plant_light_state_leaves_the_shaders_alone() -> void:
+	VegetationLayer.set_cheap_light(false, "mobile")
+	var shaders: Array[Shader] = [VegetationLayer._batch_shader(&"plant")]
+	var changes: Array[int] = [0]
+	# Шейдер статичний і живе до виходу: лямбда без відʼєднання лишає сигнал на мертвий стан.
+	var on_changed := func() -> void: changes[0] += 1
+	for sh: Shader in shaders:
+		sh.changed.connect(on_changed)
+	VegetationLayer.set_cheap_light(false, "mobile")
+	assert_eq(changes[0], 0, "той самий стан — без перекомпіляції")
+	VegetationLayer.set_cheap_light(true, "mobile")
+	assert_eq(changes[0], 1, "інший стан міняє шейдер")
+	for sh: Shader in shaders:
+		sh.changed.disconnect(on_changed)
+
+
+func test_apply_msaa_switches_plant_light() -> void:
+	var v: BoardView = _view("river")
+	v.apply_msaa(Viewport.MSAA_DISABLED, "mobile")
+	assert_true(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "без MSAA — дешеве світло")
+	v.apply_msaa(Viewport.MSAA_2X, "mobile")
+	assert_false(VegetationLayer._batch_shader(&"plant").code.contains("ambient_light_disabled"), "з MSAA — рушій")
+
+
+## Без MSAA глибина кадру містить звичайне листя: прозорий прохід розчинення бере тоді корпус лише над клітинкою маски.
+func test_opaque_cut_marks_the_fade_pass_too() -> void:
+	var fade: String = FileAccess.get_file_as_string("res://assets/props/vegetation/veg_fade.gdshader")
+	assert_true(VegetationLayer.opaque_cut(fade).contains("#define VEG_OPAQUE_CUT\n"))
+	assert_false(VegetationLayer.without_cheap_light(fade).contains("VEG_OPAQUE_CUT"))
+
+
+## Холодний старт без MSAA: шейдер файлу реєструється «ще не застосованим», і `_sync_light` ставить варіант з відсіканням
+## (раніше стан 1 збігався з бажаним, і розчинена рослина лишалась без VEG_OPAQUE_CUT, поки хтось не перемкне MSAA).
+func test_cold_start_gives_the_fade_shader_its_opaque_cut() -> void:
+	var path: String = "res://assets/props/vegetation/veg_fade.gdshader"
+	var saved: Array[Array] = VegetationLayer._light_shaders.duplicate()
+	var on: bool = VegetationLayer._cheap_on
+	var possible: bool = VegetationLayer._cheap_possible
+	var sh: Shader = load(path)
+	var before_code: String = sh.code
+	var file_code: String = FileAccess.get_file_as_string(path)
+	VegetationLayer._light_shaders = [] as Array[Array]
+	VegetationLayer._cheap_on = true
+	VegetationLayer._cheap_possible = true
+	sh.code = file_code
+	var got: Shader = VegetationLayer._file_shader(path)
+	var code: String = got.code
+	VegetationLayer._light_shaders = saved
+	VegetationLayer._cheap_on = on
+	VegetationLayer._cheap_possible = possible
+	sh.code = before_code
+	assert_true(code.contains("#define VEG_OPAQUE_CUT"), "холодний старт без MSAA: відсікання на місці")
+
+
+## Дерево лугу чи двору поруч із лісом читається так само: та сама рампа зміщення mip, що в кроні лісу (числа — ті самі
+## uniform), розгорнута картка бере нормаль угору, а не ±Y з бібліотеки, а зблизька дерево бере більше кольору з ширшого
+## mip (coarse_near), ніж кущі й очерет. Інакше дерево лугу рябіло різкішим листям за ліс.
+func test_meadow_trees_shade_like_the_forest() -> void:
+	var veg: String = (load("res://assets/props/vegetation/veg_body.gdshaderinc") as ShaderInclude).code
+	var crown: String = (load("res://assets/props/forest/forest_crown.gdshader") as Shader).code
+	for u: String in ["near_bias", "far_bias", "bias_lo", "bias_hi"]:
+		var line: String = crown.substr(crown.find("uniform float %s = " % u)).get_slice("\n", 0)
+		assert_true(veg.contains(line), "рослина: %s" % line)
+	# Рампа — лише для карток дерев: кора й стовбур (не картки) лишаються на near_bias, як у бібліотеці.
+	var ramp: String = "float bias = mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod) * (1.0 - no_floor) * is_card);"
+	assert_true(veg.contains(ramp), "рампа — для карток дерев")
+	# find() дає −1, коли рядка нема, а −1 менше за будь-яку позицію: без цієї перевірки порядок «проходив» би і
+	# тоді, коли рядок зник чи змінився.
+	var at_lod: int = veg.find("float lod =")
+	var at_bias: int = veg.find(ramp)
+	var at_tex: int = veg.find("vec4 t = texture(albedo_tex, UV, mix(bias, 0.0, is_fixed));")
+	assert_true(at_lod >= 0 and at_bias >= 0 and at_tex >= 0, "рядки lod, bias і вибірки на місці")
+	assert_lt(at_lod, at_bias, "рівень mip — до рампи")
+	assert_lt(at_bias, at_tex, "рампа — до вибірки")
+	assert_true(veg.contains("NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));"), "картка — нормаль угору")
+	assert_true(veg.contains("mix(mix(coarse_near, 0.15, no_floor), 0.85,"), "дерево зблизька — більше ширшого mip")
+	assert_true(veg.contains("uniform float coarse_near = 0.35;"))

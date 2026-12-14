@@ -18,29 +18,79 @@ shader_type spatial;
 // в кольорі: Godot множить колір екземпляра на колір вершини ще до коду шейдера, і тон
 // змішався б із місцем пучка.
 // alpha_to_coverage вмикає покриття MSAA: без нього ALPHA_ANTIALIASING_EDGE нічого не дає.
-render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage;
+// Розсіяне світло і тіні рушія вимкнено: на Pixel 10 Pro XL (1094 МГц, River z12, без MSAA) ліс — 11,6 мс кадру
+// при масштабі 50 %, з них разом ≈7 мс: ≈5 мс — вибірка тіні сонця, ≈2,5 мс — розсіяне світло. Розсіяне світло крона
+// додає сама, одним сталим кольором (foliage_ambient). Тінь на крону не падає: ліс сам тіні в реальному
+// часі не кидає (запечена тінь на землі), тож втрачаються лише тіні юнітів і будинків на кронах.
+render_mode cull_disabled, depth_draw_opaque, skip_vertex_transform, alpha_to_coverage, ambient_light_disabled, shadows_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.5;
 // Тон листя під світло карти (BattleLook.foliage_tint, ставить WeatherRig): похмуре
 // синювате розсіяне світло робить буре фіолетовим, і цей множник його повертає.
 global uniform vec3 foliage_tint;
+// Розсіяне світло карти: колір × сила оточення (WeatherRig). Рушій дає його на піксель з оточення й зонда,
+// а там воно завжди однакове (AMBIENT_SOURCE_COLOR, той самий колір у зонді), тож крона бере його сталим.
+global uniform vec3 foliage_ambient;
 // М'яке огортання світлом і просвічування: тіньовий бік пучка не чорніє, як у листя.
-uniform float wrap = 0.65;
+uniform float wrap = 0.3;
 uniform float translucency = 0.1;
-// Затінення множить колір (AO рендерер тут не застосовує). Два рівні:
-// - пучок: світлий верх → темний низ у межах картки (~±8 L*), тож кожна грудка кругла;
-// - крона: низ і край крони темніші на crown_depth, де крони перекриваються.
-// Різниця між пучками навмисне мала: світлі грудки поверх темних читались камуфляжем.
-uniform float lobe_depth = 0.35;
-uniform float crown_depth = 0.1;
+// Затінення множить колір (AO рендерер тут не застосовує) — запечене замість розсіяного світла й затінення неба,
+// яких у нас нема (River: рівне розсіяне світло, і без цього вся крона однаково сіра й пласка):
+// - пучок: світлий верх → темний низ у межах картки на lobe_depth;
+// - крона: від верху (COLOR.r = 1) до низу й нутра крони тон падає до crown_floor; нижче crown_lo — уже
+//   глибока тінь, а верхня шапка ще й світліша на cap_gain;
+// - небо: від sky_floor унизу крони до sky_top угорі, за висотою кута картки (нижче).
+// Нормаль картки тут не бере участі: нормалі карток у бібліотеці лише ±Y, і член неба з неї робив сусідні картки
+// світлими й темними навмання — крона читалась наліпками, а не об'ємом.
+uniform float lobe_depth = 0.1;
+uniform float crown_floor = 0.12;
+uniform float crown_lo = 0.15;
+uniform float cap_gain = 0.0;
+// Шапка — від cap_lo до cap_hi відносної висоти пучка (COLOR.g картки: місце в кроні, поділене на найвище в цій формі,
+// ForestLayer.with_cap_height), тож верх кожної форми світлішає однаково, хоч пучки дуба й берези лежать на різній висоті.
+uniform float cap_lo = 0.85;
+uniform float cap_hi = 1.0;
+// Небо — від низу крони (sky_floor) до верху (sky_top) за висотою кута картки в кроні (COLOR.b,
+// ForestLayer.with_cap_height): тон іде з місця у світі, а не з картки, тож сусідні картки на одній висоті
+// однакові, і крона читається об'ємом — світлий верх, темний спід.
+uniform float sky_floor = 0.6;
+uniform float sky_top = 1.4;
+// Різниця між картками (пучок × глибина крони) стиснута степенем: 1 — як є, менше — спокійніше. Стрибки тону
+// між сусідніми картками давали крап усередині крон; об'єм крони тепер несе небо, а не картка.
+uniform float card_contrast = 0.55;
+// Яскравість картки стискається до медіани листя атласу (leaf_mid, лінійна; ставить ForestLayer.ATLAS_LEAF_MID):
+// leaf_contrast 1 — малюнок як в атласі, менше — темні й світлі листки ближчі до середнього. Листки атласу
+// різняться в п'ять разів, і на різкому mip крона рябіла крапом; розмитий mip гасив разом із крапом і сам малюнок.
+// Відтінок пікселя лишається (множник, а не змішування з кольором).
+uniform float leaf_mid = 0.08;
+uniform float leaf_contrast = 0.65;
+// Зблизька (z6, mip ≈ 1,6) малюнок листя — деталь, а не крап: стискання росте від leaf_lo до повного на leaf_hi (z12).
+uniform float leaf_lo = 1.6;
+uniform float leaf_hi = 2.2;
+// Найменше затінення пучка: глибока тінь крони (crown_floor) разом із низом пучка й неба давала цілі крони
+// майже чорними (River z6, гай біля мосту), темнішими за референс. Вища межа (0,3) світлить і темну
+// підлогу між кронами River z12, яку референс тримає майже чорною.
+uniform float shade_min = 0.2;
+// Поріг альфи здаля (частка alpha_cutoff від mip 4,5): тонкі гілки голих крон не тануть, а нижчий поріг
+// роздував пучки листяних крон у пласкі плями. Вищий (0,55) лишав крапчасту альфу на цілих кронах River z6.
+uniform float cut_far = 0.4;
+// Зміщення mip вибірки атласу: зблизька near_bias (ближні крони на мінімальному зумі інакше розмиті), від рівня mip
+// bias_lo до bias_hi воно росте до far_bias. Рампа лише здаля (z12 — mip ≈ 2,2–2,8): z6 (mip ≈ 1,6) бере різкий рівень
+// і тримає малюнок листя. Крап здаля гасить не розмиття, а стиснута яскравість листя (leaf_contrast) і спокійніша
+// різниця карток (card_contrast): сильніше зміщення (+1 від mip 1,5) розмивало саме листя, і крона ставала пласкою.
+uniform float near_bias = -0.5;
+uniform float far_bias = 0.5;
+uniform float bias_lo = 2.0;
+uniform float bias_hi = 3.0;
+// Гола крона (прапорець екземпляра) іде в рампу на стільки рівнів mip пізніше: мереживо гілок на z6 у рампі
+// розпливалось у бурі грудки, а здаля (z20, mip ≈ 3,7) зміщення гасить і її крап.
+uniform float bare_lod_shift = 1.0;
 // Ширина краю alpha-to-coverage (у частках альфи).
 uniform float a2c_edge = 0.3;
 // Кора й стовбури темніші: стовбур стоїть у тіні крони, а розсіяне світло неба на нього
 // падає повне — без цього стовбури світилися світліше за ґрунт.
 uniform float bark_dark = 0.45;
-// Темний обідок пучка: м'який край замість різкої вирізаної лінії наліпки.
-uniform float rim = 0.15;
 uniform float card_round = 0.7;
 uniform float card_up = 1.2;
 // Контури зон і кільця дальності (BoardView) лежать на землі, і крона їх закрила б: тож крона
@@ -100,8 +150,12 @@ varying float is_card;
 varying flat float card_half;
 varying vec3 inst_tone;
 varying flat float piece_hash;
+// Зсув рампи зміщення mip для голої крони (bare_lod_shift або 0).
+varying flat float lace;
 // Висота землі під деревом: на ній шукаються лінії під кроною.
 varying flat float base_y;
+// Затінення пучка (пучок × крона × небо) — у вершинах, а не на піксель: усе це гладке в межах картки.
+varying float shade;
 
 float hash13(vec3 p) {
 	p = fract(p * 0.1031);
@@ -174,6 +228,7 @@ void vertex() {
 	base_y = MODEL_MATRIX[3].y;
 	// Без custom data (поодинокий MeshInstance3D) INSTANCE_CUSTOM — нулі: тон 1.
 	inst_tone = dot(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.rgb) > 0.0 ? INSTANCE_CUSTOM.rgb : vec3(1.0);
+	lace = INSTANCE_CUSTOM.a * bare_lod_shift;
 	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	is_card = dot(UV2, UV2) > 0.0 ? 1.0 : 0.0;
 	// Півдіагональ картки (усі 4 кути однаково далекі від центру) — для градієнта пучка.
@@ -186,52 +241,56 @@ void vertex() {
 	VERTEX = v;
 	world_pos = (INV_VIEW_MATRIX * vec4(v, 1.0)).xyz;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 up_v = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	if (is_card > 0.5) {
-		// Кути картки нахилені назовні: світло котиться по пучку, як по кулі, і крона
-		// світлішає до сонця плавно, а не ступенями світлий/темний пучок.
-		NORMAL = normalize(NORMAL + card_round * vec3(normalize(UV2), 0.0));
-		// Нормаль пучка нахилена вгору: задні пучки крони, що проглядають між передніми,
-		// інакше стоять до сонця спиною й темніють — крона рябіє світлими й темними
-		// грудками. Так уся крона світиться як один купол згори; низ темнить occ.
-		NORMAL = normalize(NORMAL + card_up * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		// Нормалі карток у бібліотеці — лише ±Y, і знак випадковий: картка з −Y лягала темною поруч зі світлою
+		// сусідкою. Тож картка бере нормаль угору, а не свою: уся крона світиться як один купол згори, низ темнить
+		// тінь крони. Кути нахилені назовні: світло котиться по пучку, як по кулі.
+		NORMAL = normalize((1.0 + card_up) * up_v + card_round * vec3(normalize(UV2), 0.0));
 	}
+	// Затінення множить колір (AO рендерер тут не застосовує, розсіяне світло неба від нього не змінюється).
+	// Крона й небо сталі в межах картки. Градієнт пучка лінійний по UV2.y лише на картці, повернутій
+	// рівно: на повернутій картці лінійна інтерполяція між чотирма вершинами йде вздовж її діагоналі, і
+	// світлий верх пучка лягає трохи навскіс. Це наближення, прийняте заради одного множення на фрагмент:
+	// глибина пучка мала (lobe_depth), і перехід лишається плавним.
+	float crown = clamp((COLOR.r - 0.55) / 0.45, 0.0, 1.0);
+	float lobe = clamp(0.5 + 0.5 * UV2.y / max(card_half * 0.7071, 1e-4), 0.0, 1.0);
+	float occ_c = mix(crown_floor, 1.0, smoothstep(crown_lo, 1.0, crown)) * (1.0 + cap_gain * smoothstep(cap_lo, cap_hi, COLOR.g));
+	float card_k = pow(mix(1.0 - lobe_depth, 1.0, lobe) * occ_c, card_contrast);
+	shade = is_card > 0.5 ? max(card_k * mix(sky_floor, sky_top, clamp(COLOR.b, 0.0, 1.0)), shade_min) : bark_dark;
 }
 
 void fragment() {
-	// Зміщення mip на −0,5: ближні крони на мінімальному зумі інакше розмиті.
-	vec4 t = texture(albedo_tex, UV, -0.5);
+	// Рівень mip із похідних UV (textureQueryLod немає в gl_compatibility, GLES3) — до вибірки: від нього залежать і
+	// зміщення mip, і поріг альфи.
+	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
+	float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);
+	vec4 t = texture(albedo_tex, UV, mix(near_bias, far_bias, smoothstep(bias_lo, bias_hi, lod - lace)));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Compatibility не переводить source_color-вибірку в лінійний простір (виміряно: стискання до лінійної медіани
+	// темнило листя на ~25 % проти Mobile), тож і ціль — медіана в тому ж просторі: sRGB-кодування leaf_mid.
+	float leaf_mid_tex = leaf_mid <= 0.0031308 ? 12.92 * leaf_mid : 1.055 * pow(leaf_mid, 1.0 / 2.4) - 0.055;
+#else
+	float leaf_mid_tex = leaf_mid;
+#endif
+	t.rgb *= mix(1.0, mix(1.0, leaf_mid_tex / max(dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3), (1.0 - leaf_contrast) * smoothstep(leaf_lo, leaf_hi, lod)), is_card);
 	// Тінь напрямленого світла рендериться ортографічно, а камера гри — у перспективі.
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;
 	// На далеких mip-рівнях тонкі гілки усереднюються з прозорим тлом і тануть під порогом:
 	// голе дерево здаля лишилось би самим стовбуром. Тож поріг знижується з рівнем mip, але лише
 	// здаля (від mip 2,5): на ближньому зумі знижений поріг на розмитому mip роздував обрис
 	// пучка в кілька гладких лопатей. І не в тіні: там гола крона зливалась у пляму.
-	// Рівень mip із похідних UV: textureQueryLod немає в gl_compatibility (GLES3).
-	vec2 texel = UV * vec2(textureSize(albedo_tex, 0));
-	float lod = max(0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))), 0.0);
-	float cut = shadow_pass ? alpha_cutoff : alpha_cutoff * mix(1.0, 0.3, clamp((lod - 2.5) / 2.0, 0.0, 1.0));
-	// Силует — з різкого рівня: обрис пучка — дрібне листя. Розмитіший mip для порогу
-	// робив із пучка кілька великих лопатей — «листки» по метру на ближньому зумі.
+	float cut = shadow_pass ? alpha_cutoff : alpha_cutoff * mix(1.0, cut_far, clamp((lod - 2.5) / 2.0, 0.0, 1.0));
+	// Силует — з тієї самої вибірки, що й колір: зблизька (near_bias) обрис пучка — дрібне листя, розмитіший mip
+	// там робив із пучка кілька великих лопатей — «листки» по метру. Здаля far_bias згладжує й обрис.
 	if ((shadow_pass && t.a < cut) || COLOR.a < (shadow_pass ? 0.5 : 0.001) || (!shadow_pass && piece_hash > COLOR.a)) {
 		discard;
 	}
 	vec3 tint = mix(vec3(1.0), foliage_tint, is_card);
-	// Здаля дрібний малюнок пучка (листки, світлі й темні гілочки) — це шум на кілька
-	// пікселів: колір плавно йде до середнього з ширшої ділянки, і крона читається масою.
-	vec3 coarse = textureLod(albedo_tex, UV, lod + 2.0).rgb;
-	// Зблизька — трохи ширшого mip: світлі й темні листки всередині пучка спокійніші, але
-	// дрібне листя лишається; більше — і пучок стає пласкою лопатевою плямою.
-	vec3 rgb = mix(t.rgb, coarse, is_card * mix(0.15, 0.85, smoothstep(2.0, 3.5, lod)));
-	float crown = clamp((COLOR.r - 0.55) / 0.45, 0.0, 1.0);
-	float lobe = clamp(0.5 + 0.5 * UV2.y / max(card_half * 0.7071, 1e-4), 0.0, 1.0);
-	float occ = mix(1.0, mix(1.0 - lobe_depth, 1.0, lobe) * mix(1.0 - crown_depth, 1.0, crown), is_card);
-	// Альфа сусіднього mip падає біля краю силуету пучка — там він і темніє. Здаля mip уже
-	// усереднений скрізь, і обідок затемнив би всю крону, тож там він гасне.
-	float edge = textureLod(albedo_tex, UV, lod + 1.0).a;
-	float r = mix(1.0, mix(1.0 - rim, 1.0, smoothstep(0.35, 0.85, edge)), is_card * (1.0 - smoothstep(2.0, 3.0, lod)));
-	// Затінення крони — у колір: AO рендерер тут не застосовує (розсіяне світло неба
-	// від нього не змінюється), і без цього крона лишалась пласкою.
-	ALBEDO = rgb * mix(COLOR.rgb, vec3(1.0), is_card) * inst_tone * tint * r * occ * mix(bark_dark, 1.0, is_card);
+	// Одна вибірка текстури на фрагмент: ліс — найдорожчий за фрагментами шар кадру на телефоні. Колір із
+	// ширшого mip (здаля) і темний обідок пучка з сусіднього mip коштували ще дві; з тінню крони у вершинах
+	// кадр без них майже той самий, а дрібний малюнок пучка читається листям, а не шумом.
+	ALBEDO = t.rgb * mix(COLOR.rgb, vec3(1.0), is_card) * inst_tone * tint * shade;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.15;
 	// Імла кільця, як у землі й будинків: крона за краєм дошки тоне в ній, а не висить над нею.
@@ -347,6 +406,8 @@ void fragment() {
 			FOG.a *= 1.0 - cov;
 		}
 	}
+	// Розсіяне світло — після ліній: вони гасять ALBEDO (там, де лінія, крона не світиться) і самі лягають у EMISSION.
+	EMISSION += ALBEDO * foliage_ambient;
 	// Край пучка — alpha-to-coverage (MSAA): м'який перехід на 1–2 пікселі без растру й без
 	// окремого прозорого проходу. Без MSAA це звичайний alpha-cut за тим самим порогом.
 	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = cut; ALPHA_ANTIALIASING_EDGE = a2c_edge; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));

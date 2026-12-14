@@ -29,6 +29,8 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	get_window().size = Vector2i(1280, 720)
 
+	# Світло рослини — як у грі для MSAA вікна (BoardView.apply_msaa): з MSAA рушієм, без — дешеве.
+	VegetationLayer.set_cheap_light(get_viewport().msaa_3d == Viewport.MSAA_DISABLED)
 	var screen: BattleScreen = (load("res://game/battle/battle_screen.tscn") as PackedScene).instantiate()
 	add_child(screen)
 	screen.setup(load("res://maps/%s.tres" % map) as MapData, 2, 1)
