@@ -13,6 +13,7 @@ Normal is in world XY only (two flow-mapped normal maps plus rain rings), so the
 same along the whole river; the ribbon's spline-mesh UVs made them fade downstream.
 """
 
+import math
 import os
 import unreal
 
@@ -176,6 +177,14 @@ def build(Graph, materials_mod, log):
     # the same baked shade and bank mirror as the body.
     # Warmed toward olive (critic s47: +4 R, -4 B; the body read a milky blue-grey sheet).
     sheen = g.mul(g.const3((0.118, 0.135, 0.132)), g.scalar("PhoneSkySheen", 0.2, "Phone"))
+    diag = None
+    if os.environ.get("PHONE_DIAG") == "1":
+        # Diagnostic only: 3 m bands across the view, cycling 0 as built, 1 without the sky
+        # sheen, 2 without specular, 3 with a flat normal.
+        diag = materials_mod.custom(g, "DiagBand", "float b = floor(frac((WP.x + WP.y) / 1200.0) * 4.0);\n"
+                                    "return float3(b == 1.0 ? 0.0 : 1.0, b == 2.0 ? 0.0 : 1.0, b == 3.0 ? 1.0 : 0.0);",
+                                    "CMOT_FLOAT3", [("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800))], x=-600)
+        sheen = g.mul(sheen, g.mask(diag, r=True))
     # The bank mirror only darkened the water (critic s48: add the bank's colour): an olive-brown
     # share, as the blurred reflection of the withered bank would give.
     bank = g.mul(g.vector("PhoneBankTint", (0.030, 0.027, 0.016), "Phone"), g.mask(phone, b=True))
@@ -186,7 +195,23 @@ def build(Graph, materials_mod, log):
     graze = materials_mod.custom(g, "PhoneGraze", "return saturate((G0 - V.z) / 0.17);", "CMOT_FLOAT1", [
         ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
         ("G0", g.scalar("PhoneGrazeStart", 0.62, "Phone"))], x=-600)
-    flat = g.add(fog, g.mul(g.mul(graze, keep), g.scalar("PhoneGrazeFlatten", 0.5, "Phone")))
+    # Sun glint: the village reach below the truss read L125 against the desktop's 82 (critic s48),
+    # in pale hammered dimples. A banded A/B on the phone (s51 diagnostic) put 44 of that on the
+    # specular and almost nothing on the normal or the sky sheen: there the view reflects within
+    # ~10 deg of the phone sun (phone_map.PHONE_SUN pitch -42, yaw 15), and the broad lobe at
+    # roughness 0.28 catches every ripple. 0 where the reflected view is 30+ deg off the sun (the
+    # centre river at z6, ~35 deg), 1 within ~18 deg.
+    sp, sy = math.radians(42.0), math.radians(15.0)
+    sun = (-math.cos(sp) * math.cos(sy), -math.cos(sp) * math.sin(sy), math.sin(sp))
+    glint = materials_mod.custom(g, "PhoneSunGlint",
+                                 "float3 R = normalize(float3(-V.x, -V.y, V.z));\n"
+                                 "return saturate((dot(R, S) - C0) / 0.08);", "CMOT_FLOAT1", [
+        ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
+        ("S", g.const3(sun)),
+        ("C0", g.scalar("PhoneGlintStart", 0.87, "Phone"))], x=-600)
+    flat = g.add(fog, g.mul(g.mul(g.add(graze, glint), keep), g.scalar("PhoneGrazeFlatten", 0.5, "Phone")))
+    if diag is not None:
+        flat = g.sat(g.add(flat, g.mask(diag, b=True)))
     switch(comb, g.lerp(comb, g.const3((0.0, 0.0, 1.0)), flat), "MP_NORMAL")
     rmax = g.node(unreal.MaterialExpressionMax, -200)
     g.link(rough, rmax, "A")
@@ -195,7 +220,9 @@ def build(Graph, materials_mod, log):
     g.link(g.lerp(g.scalar("PhoneMinRoughness", 0.28, "Phone"), g.scalar("PhoneGrazeRoughness", 0.42, "Phone"), graze), rmax, "B")
     switch(rough, rmax, "MP_ROUGHNESS")
     switch(spec, g.mul(g.mul(g.mul(spec, g.scalar("PhoneSpecular", 0.9, "Phone")), keep),
-                       g.lerp(1.0, g.scalar("PhoneGrazeSpecular", 0.55, "Phone"), graze)), "MP_SPECULAR")
+                       g.mul(g.mul(g.lerp(1.0, g.scalar("PhoneGrazeSpecular", 0.55, "Phone"), graze),
+                                   g.lerp(1.0, g.scalar("PhoneGlintSpecular", 0.05, "Phone"), glint)),
+                             g.mask(diag, g=True) if diag is not None else 1.0)), "MP_SPECULAR")
 
     # ---- volume: grey-green turbid water, browner (muddy) over the shallows
     so = g.node(unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0)

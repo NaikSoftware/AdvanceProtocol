@@ -106,10 +106,11 @@ def phone_swaps(sub):
     # Relinking the old actor's component saved fine but still loaded as Asset None on the phone
     # (fx.Niagara.DumpComponents), so the actor is replaced by a fresh one spawned from the system.
     # The phone copy (fx_niagara.py wreck_phone) has a flame half the size and a 1-tile light.
-    # Versioned (NS_WreckFirePhone_v<N>, fx_niagara.py): the newest one.
-    vers = sorted((int(p.split("_v")[-1].split(".")[0]), p) for p in unreal.EditorAssetLibrary.list_assets("/Game/FX", False)
-                  if "NS_WreckFirePhone_v" in p)
-    fire = (unreal.load_asset(vers[-1][1]) if vers else None) or unreal.load_asset("/Game/FX/NS_WreckFire")
+    # Versioned (NS_WreckFirePhone_v<N>, fx_niagara.py).
+    # Pinned: the owner accepted the s50 fire (v5). Later versions stay on disk unused;
+    # PHONE_FIRE_VERSION picks another one for an experiment.
+    fire = (unreal.load_asset("/Game/FX/NS_WreckFirePhone_v%s" % os.environ.get("PHONE_FIRE_VERSION", "5"))
+            or unreal.load_asset("/Game/FX/NS_WreckFire"))
     log("wreck fire system: %s" % fire.get_path_name())
     for a in actors:
         if a.get_class().get_name() == "NiagaraActor" and str(a.get_folder_path()).startswith("River/Wreck"):

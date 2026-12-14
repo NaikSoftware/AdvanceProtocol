@@ -213,10 +213,12 @@ def build_ground():
     # Roughness is not baked (a SceneCapture has no source for it). Asphalt and puddles are the
     # only cool-toned ground (blue >= red; meadow, plough and mud are ochre, blue/red 0.3-0.5),
     # and on the desktop they read grey only through their sky sheen: give them their gloss back
-    # from that tint, matte everywhere else.
+    # from that tint, matte everywhere else. 0.55, not 0.3: at 0.3 the phone sun's highlight
+    # (specular_scale 0.3) lit a pale speckled patch on the road below the z6 wreck, L68 against
+    # the road's 50 (s51: gone with the sun off; albedo, decals and point lights ruled out).
     gl = custom(mat, GLOSS_HLSL, [("C", (out["C"], "RGB")),
                                   ("RM", node(mat, unreal.MaterialExpressionScalarParameter, -900, 300, parameter_name="RoughMatte", default_value=0.8)),
-                                  ("RG", node(mat, unreal.MaterialExpressionScalarParameter, -900, 400, parameter_name="RoughGloss", default_value=0.3))],
+                                  ("RG", node(mat, unreal.MaterialExpressionScalarParameter, -900, 400, parameter_name="RoughGloss", default_value=0.55))],
                 otype="CMOT_FLOAT1", x=-300, y=300, desc="GlossFromTint")
     MEL.connect_material_property(gl, "", unreal.MaterialProperty.MP_ROUGHNESS)
     # The glossy asphalt mirrored the bright overcast sky through the default specular 0.5 and read
@@ -264,6 +266,20 @@ def build_ground():
         ("E", node(mat, unreal.MaterialExpressionScalarParameter, -450, 950, parameter_name="SheenExposureInv",
                    default_value=fx_materials.SCENE_EXPOSURE_INV))], x=-150, y=700, desc="WetSkySheen")
     MEL.connect_material_property(sheen, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if os.environ.get("PHONE_DIAG") == "1":
+        # Diagnostic only: 3 m bands across the view (x + y = const), cycling 0 as built,
+        # 1 without the detail normal, 2 without specular, 3 fully rough.
+        band = custom(mat, "return floor(frac((WP.x + WP.y) / 1200.0) * 4.0);", [("WP", wp)],
+                      otype="CMOT_FLOAT1", x=-450, y=1100, desc="DiagBand")
+        MEL.connect_material_property(custom(mat, "return (B > 0.5 && B < 1.5) ? N : M;",
+                                             [("B", band), ("N", (out["N"], "RGB")), ("M", nrm)], x=-150, y=1100,
+                                             desc="DiagNormal"), "", unreal.MaterialProperty.MP_NORMAL)
+        MEL.connect_material_property(custom(mat, "return (B > 1.5 && B < 2.5) ? 0.0 : S;",
+                                             [("B", band), ("S", spl)], otype="CMOT_FLOAT1", x=-150, y=1200,
+                                             desc="DiagSpec"), "", unreal.MaterialProperty.MP_SPECULAR)
+        MEL.connect_material_property(custom(mat, "return B > 2.5 ? 1.0 : R;",
+                                             [("B", band), ("R", gl)], otype="CMOT_FLOAT1", x=-150, y=1300,
+                                             desc="DiagRough"), "", unreal.MaterialProperty.MP_ROUGHNESS)
     finish(mat)
     log("M_PhoneLandscape built")
     return mat
