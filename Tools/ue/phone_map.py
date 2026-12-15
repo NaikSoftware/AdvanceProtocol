@@ -330,6 +330,78 @@ def phone_lighting(sub):
     log("%d prop components cast shadows (CSM %s)" % (n, os.environ.get("PHONE_CSM", "0")))
 
 
+# s59 (owner: try live reflections): one PlanarReflection on the board's water plane. The board's
+# river lies level at z -316 (the bake's water surface, X 2000..30000); M_RiverWaterBody's phone
+# branch reads the reflection through the mobile base pass's uniforms (PhoneLiveMirror). Only the
+# things standing along the river draw into it (no landscape, particles, fog, shadows), at a low
+# screen percentage and coarser LODs.
+LIVE_MIRROR_FOLDERS = ("River/Bridge", "River/Foliage", "River/House", "River/Shed")
+# s59b drew 189 actors into it and the render thread paid ~2 ms a frame (hitch33 17 -> 51): only
+# what stands within this reach of the river's bank (plus the actor's own radius) can mirror in it.
+LIVE_MIRROR_REACH_CM = float(os.environ.get("PHONE_LIVE_MIRROR_REACH", "3500"))
+
+
+def phone_live_mirror(sub):
+    if os.environ.get("PHONE_LIVE_MIRROR", "1") != "1":
+        return
+    for a in sub.get_all_level_actors():
+        if a.get_actor_label() == "PhoneLiveMirror":
+            sub.destroy_actor(a)
+    z = float(os.environ.get("PHONE_LIVE_MIRROR_Z", "-316"))
+    pr = sub.spawn_actor_from_class(unreal.PlanarReflection, unreal.Vector(16000.0, 10000.0, z), unreal.Rotator(0, 0, 0))
+    pr.set_actor_label("PhoneLiveMirror")
+    # Far past the board both ways (the preview plane is 40 m; the fade is by its extent).
+    pr.set_actor_scale3d(unreal.Vector(20.0, 20.0, 1.0))
+    comp = pr.get_components_by_class(unreal.PlanarReflectionComponent)[0]
+    import river_common as rc
+    pts = rc.load_river_points()["points"]
+    segs = [(a["x_cm"], a["y_cm"], b["x_cm"], b["y_cm"], 0.5 * max(a["width_cm"], b["width_cm"])) for a, b in zip(pts[:-1], pts[1:])]
+
+    def bank_dist(x, y):
+        best = 1e12
+        for ax, ay, bx, by, hw in segs:
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / max(dx * dx + dy * dy, 1e-6)))
+            best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy) - hw)
+        return best
+    show = []
+    for a in sub.get_all_level_actors():
+        if not str(a.get_folder_path()).startswith(LIVE_MIRROR_FOLDERS) or a.get_class().get_name() == "NiagaraActor":
+            continue
+        o, e = a.get_actor_bounds(False)
+        if bank_dist(o.x, o.y) - math.hypot(e.x, e.y) <= LIVE_MIRROR_REACH_CM:
+            show.append(a)
+    flags = []
+    for name in ("Particles", "Fog", "AtmosphericFog", "Atmosphere", "VolumetricFog", "Translucency", "Decals",
+                 "DynamicShadows", "AmbientOcclusion", "Bloom", "PostProcessing", "Landscape"):
+        f = unreal.EngineShowFlagsSetting()
+        f.set_editor_property("show_flag_name", name)
+        f.set_editor_property("enabled", False)
+        flags.append(f)
+    props = {
+        "primitive_render_mode": unreal.SceneCapturePrimitiveRenderMode.PRM_USE_SHOW_ONLY_LIST,
+        "show_flag_settings": flags,
+        "screen_percentage": int(os.environ.get("PHONE_LIVE_MIRROR_SP", "40")),
+        "lod_distance_factor": float(os.environ.get("PHONE_LIVE_MIRROR_LOD", "3")),
+        # Ripple offset of the lookup, cm along the reflected ray (engine default 500 left the
+        # mirrored trees free to smear into stripes up close).
+        "normal_distortion_strength": float(os.environ.get("PHONE_LIVE_MIRROR_DISTORT", "150")),
+        # The deferred pass would mirror into every pixel near the plane too: the banks stay out.
+        "distance_from_plane_fadeout_start": 0.0,
+        "distance_from_plane_fadeout_end": 1.0,
+    }
+    for k, v in props.items():
+        try:
+            comp.set_editor_property(k, v)
+        except Exception as e:  # noqa: BLE001
+            log("live mirror: %s not set: %r" % (k, e))
+    # ShowOnlyActors cannot be set from Python on the component ("cannot be edited on templates"):
+    # the components go in one by one.
+    for a in show:
+        comp.show_only_actor_components(a, False)
+    log("live mirror: plane z %.0f, %d actors, screen %% %s" % (z, len(show), props["screen_percentage"]))
+
+
 def main():
     with open(os.path.join(HERE, "state", "cameras.json")) as f:
         cams = json.load(f)
@@ -365,6 +437,7 @@ def main():
         % (CAM_NAME, cam["pos"], cam["rot"], hfov, VFOV_DEG, PHONE_ASPECT))
 
     phone_swaps(sub)
+    phone_live_mirror(sub)
     if os.environ.get("PHONE_CAMS") == "1":
         import phone_flyover
         if os.environ.get("PHONE_CAMS_WRECK") == "1":

@@ -278,6 +278,44 @@ def build(Graph, materials_mod, log):
     # The sky gradient runs to R.z 1.0 (was 0.85): from the zoom-12 camera the water's reflected
     # rays sit around R.z 0.75-0.9, where the old ramp had flattened out, so its ripples moved
     # almost no luma (s56c/s57: z12 water 0.46-0.48 per 0.1 s whatever the ripple strength).
+    # s59 (owner: try live reflections): the scene's PlanarReflection (phone_map.phone_live_mirror,
+    # props only, low screen percentage), read straight from the mobile base pass's uniforms - the
+    # engine binds the global planar reflection there for every material - with the engine's own
+    # projection (PlanarReflectionShared.ush) through the ripple normal. A = 2 + coverage when the
+    # scene has the reflection, 0 without it (the baked mirror alone then, as in s57c).
+    live = materials_mod.custom(g, "PhoneLiveMirror", (
+        "float4 o = 0;\n"
+        "#if IS_MOBILE_BASE_PASS && PIXELSHADER\n"
+        "if (abs(dot(MobileBasePass.PlanarReflection.ReflectionPlane.xyz, 1)) > 0.0001)\n"
+        "{\n"
+        "  float3 TWP = GetTranslatedWorldPosition(Parameters);\n"
+        "  float3 C2P = GetCameraVectorFromTranslatedWorldPosition(ResolvedView, TWP);\n"
+        "  float3 MCV = reflect(C2P, -MobileBasePass.PlanarReflection.ReflectionPlane.xyz);\n"
+        "  half3 MN = mul(normalize(N), MobileBasePass.PlanarReflection.InverseTransposeMirrorMatrix).xyz;\n"
+        "  half3 MR = reflect(MCV, MN);\n"
+        "  float3 SP = TWP + MR * MobileBasePass.PlanarReflection.PlanarReflectionParameters.z;\n"
+        "  float3 VP = mul(float4(SP, 1), ResolvedView.TranslatedWorldToView).xyz;\n"
+        "  float4 CP = mul(float4(VP, 1), MobileBasePass.PlanarReflection.ProjectionWithExtraFOV[0]);\n"
+        "  float2 B = MobileBasePass.PlanarReflection.PlanarReflectionScreenBound;\n"
+        "  float2 NDC = clamp(CP.xy / CP.w, -B, B);\n"
+        "  float4 SB = MobileBasePass.PlanarReflection.PlanarReflectionScreenScaleBias[0];\n"
+        "  float4 t = Texture2DSampleLevel(MobileBasePass.PlanarReflection.PlanarReflectionTexture,\n"
+        "      MobileBasePass.PlanarReflection.PlanarReflectionSampler, NDC * SB.xy + SB.zw, 0);\n"
+        "  float cov = saturate(t.a) * saturate(max(t.r, max(t.g, t.b)) * K);\n"
+        "  float s = S;\n"
+        "  if (Cal > 0.5) s *= exp2(2.0 * floor(saturate(Parameters.SvPosition.x * ResolvedView.ViewSizeAndInvSize.z) * 4.0) - 2.0);\n"
+        "  o = float4(t.rgb * s, 2.0 + cov);\n"
+        "}\n"
+        "#endif\n"
+        "return o;"), "CMOT_FLOAT4", [
+        ("N", nw),
+        ("K", g.scalar("PhoneLiveMirrorMaskGain", 200.0, "Phone")),
+        # The planar target holds lit scene luminance, not albedo: x1.5 blew the s59b reflections
+        # to white. Scaled into base colour units: s59c calibration bands at z6 put the mirrored truss
+        # bridge at 66 (x0.001) against the desktop's 80, the trees grey at x0.004, white at x0.016.
+        ("S", g.scalar("PhoneLiveMirrorScale", 0.0018, "Phone")),
+        # Calibration only: four bands across the screen at S x 1/4, 1, 4, 16.
+        ("Cal", g.scalar("PhoneLiveMirrorCalib", float(os.environ.get("PHONE_LIVE_MIRROR_CALIB", "0")), "Phone"))], x=-600)
     mirror = materials_mod.custom(g, "PhoneRiverSky", (
         "float3 n = normalize(N);\n"
         "float nv = saturate(dot(n, V));\n"
@@ -289,9 +327,17 @@ def build(Graph, materials_mod, log):
         "float2 sl = clamp(n.xy / max(n.z, 0.5) * D, -Dm, Dm);\n"
         "float2 uv = float2((WP.y + sl.y + 10000.0) / 40000.0, (30000.0 - WP.x - sl.x) / 40000.0);\n"
         "float4 mr = Texture2DSample(Mt, MtSampler, saturate(uv));\n"
-        "w = max(w, Mw * mr.a);\n"
-        "return lerp(Body, lerp(sky, mr.rgb * Mk, mr.a), w);"), "CMOT_FLOAT3", [
+        "float lp = step(1.5, L.a);\n"
+        "float la = (L.a - 2.0 * lp) * Lw;\n"
+        "mr.a *= lerp(1.0, Bk, lp);\n"
+        "float3 env = lerp(lerp(sky, mr.rgb * Mk, mr.a), L.rgb, la);\n"
+        "w = max(w, Mw * max(mr.a, la));\n"
+        "return lerp(Body, env, w);"), "CMOT_FLOAT3", [
         ("N", nw), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
+        ("L", live),
+        ("Lw", g.scalar("PhoneLiveMirrorWeight", 1.0, "Phone")),
+        # The baked near-bank mirror under the live one: kept at this share when live is on.
+        ("Bk", g.scalar("PhoneLiveBakeKeep", 0.0, "Phone")),
         ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
         # s57: the baked colour mirror (phone_ground_ao.mirror_colour), in place of the depth map's
         # B mask and one dark bank colour: reeds, crowns, banks and bridges in their own colours.

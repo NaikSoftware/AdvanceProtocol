@@ -23,8 +23,18 @@ export PATH=$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH
 
 # On-screen FPS + frame-time readout, and CSV frame stats (Saved/Profiling/CSV on the device)
 # in 1200-frame files so logcat-free numbers can be pulled with adb.
-CMDLINE='-ExecCmds="stat fps,stat unit" -csvCaptureFrames=1200 -csvRepeat=50 -csvGpuStats'
 
+# DisableAllScreenMessages: development builds draw engine warnings over the picture (s59: the planar
+# reflection's "needs the global clip plane"); none may show on the owner's phone or in a capture.
+CMDLINE='-ExecCmds="stat fps,stat unit,DisableAllScreenMessages" -csvCaptureFrames=1200 -csvRepeat=50 -csvGpuStats'
+# PHONE_CLIP_PLANE=1: r.AllowGlobalClipPlane, which clips a PlanarReflection at its plane. The shader
+# compiler reads the cooker's own value of that cvar, not the Android ini's, so it goes to the cook
+# and to the device's command line both (DefaultEngine.ini is not committed).
+CLIP=""
+if [ "${PHONE_CLIP_PLANE:-0}" = 1 ]; then
+  CLIP=" -ini:Engine:[/Script/Engine.RendererSettings]:r.AllowGlobalClipPlane=True"
+  CMDLINE="$CMDLINE$CLIP"
+fi
 exec choom -n 900 -- "$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
   -project="$PROJ" -platform=Android -cookflavor=ASTC -clientconfig=Development \
   -build -nocompileeditor -cook -map=/Game/Maps/River_Phone -stage -pak -package \
@@ -32,4 +42,4 @@ exec choom -n 900 -- "$UE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
   -cmdline="$CMDLINE" \
   -unrealexe="$UE/Engine/Binaries/Linux/UnrealEditor-Cmd" \
   -ubtargs="-MaxParallelActions=${ANDROID_JOBS:-3}" \
-  -additionalcookeroptions="-ini:Engine:[DevOptions.Shaders]:PercentageUnusedShaderCompilingThreads=${SHADER_FREE_PCT:-75} -ModelContextProtocolPort=18099 -ini:Engine:[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]:bBuildForES31=False -ini:Engine:[/Script/PythonScriptPlugin.PythonScriptPluginSettings]:bRemoteExecution=False"
+  -additionalcookeroptions="-ini:Engine:[DevOptions.Shaders]:PercentageUnusedShaderCompilingThreads=${SHADER_FREE_PCT:-75} -ModelContextProtocolPort=18099 -ini:Engine:[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]:bBuildForES31=False -ini:Engine:[/Script/PythonScriptPlugin.PythonScriptPluginSettings]:bRemoteExecution=False$CLIP"
