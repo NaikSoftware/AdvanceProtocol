@@ -278,8 +278,6 @@ def build(Graph, materials_mod, log):
     # The sky gradient runs to R.z 1.0 (was 0.85): from the zoom-12 camera the water's reflected
     # rays sit around R.z 0.75-0.9, where the old ramp had flattened out, so its ripples moved
     # almost no luma (s56c/s57: z12 water 0.46-0.48 per 0.1 s whatever the ripple strength).
-    mirror_tex = materials_mod.tex_object(g, "PhoneRiverReflection", "/Game/Phone/T_PhoneRiverReflection")
-    mirror_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     mirror = materials_mod.custom(g, "PhoneRiverSky", (
         "float3 n = normalize(N);\n"
         "float nv = saturate(dot(n, V));\n"
@@ -291,34 +289,24 @@ def build(Graph, materials_mod, log):
         "float2 sl = clamp(n.xy / max(n.z, 0.5) * D, -Dm, Dm);\n"
         "float2 uv = float2((WP.y + sl.y + 10000.0) / 40000.0, (30000.0 - WP.x - sl.x) / 40000.0);\n"
         "float4 mr = Texture2DSample(Mt, MtSampler, saturate(uv));\n"
-        "float ce = sqrt(saturate(1.0 - V.z * V.z)) / max(V.z, 0.05);\n"
-        "float ma = lerp(lerp(mr.r, mr.g, saturate((ce - C0) / (C1 - C0))), mr.b, saturate((ce - C1) / (C2 - C1)));\n"
-        "float ml = 1.0 - mr.a;\n"
-        "w = max(w, Mw * ma);\n"
-        "return lerp(Body, lerp(sky, Tn * (ml * ml * Mk), ma), w);"), "CMOT_FLOAT3", [
+        "w = max(w, Mw * mr.a);\n"
+        "return lerp(Body, lerp(sky, mr.rgb * Mk, mr.a), w);"), "CMOT_FLOAT3", [
         ("N", nw), ("V", g.node(unreal.MaterialExpressionCameraVectorWS, -800)),
         ("WP", g.node(unreal.MaterialExpressionWorldPosition, -1800)),
-        # The baked mirror (phone_ground_ao.mirror_colour), linear: R, G, B the coverage of the
-        # marches at cot 0.75, 1.2 and 2.0, 1-A the sqrt luma. A pixel's own reflection length is
-        # h * cot(its view elevation), so it blends them by ce = cot(elevation): the steep close-up
-        # rows take short images, the grazing rows the long ones of the bank's growth (s58).
-        ("Mt", mirror_tex),
-        ("C0", g.scalar("PhoneMirrorCotNear", 0.75, "Phone")),
-        ("C1", g.scalar("PhoneMirrorCotMid", 1.2, "Phone")),
-        ("C2", g.scalar("PhoneMirrorCotFar", 2.0, "Phone")),
-        ("Tn", g.vector("PhoneMirrorTint", (1.1, 1.0, 0.8), "Phone")),
+        # s57: the baked colour mirror (phone_ground_ao.mirror_colour), in place of the depth map's
+        # B mask and one dark bank colour: reeds, crowns, banks and bridges in their own colours.
+        ("Mt", materials_mod.tex_object(g, "PhoneRiverReflection", "/Game/Phone/T_PhoneRiverReflection")),
         ("Body", base_ph),
         ("Zen", g.vector("PhoneSkyZenith", (0.078, 0.084, 0.076), "Phone")),
         ("Sil", g.vector("PhoneSkyHorizon", (0.124, 0.130, 0.118), "Phone")),   # the desktop water's hue (s56b read blue-grey). s57 x0.88 was undone: masked, the far reach is already darker than the desktop's (z6 rows 120-240: 100 against 104; the 92-vs-79 box held the truss bridge), and it cut the sky gradient the ripples show through
         ("Gain", g.scalar("PhoneSkyGain", 1.5, "Phone")),
         ("F0", g.scalar("PhoneMirrorBase", 0.30, "Phone")),
         ("F1", g.scalar("PhoneMirrorFresnel", 0.20, "Phone")),
-        # s58: the long reflections need the ripples to break them, or they read as painted on.
-        ("D", g.scalar("PhoneMirrorDistortCm", 300.0, "Phone")),
-        ("Dm", g.scalar("PhoneMirrorDistortMaxCm", 100.0, "Phone")),
-        # Reflected albedo x1 (the bake is already dark; x0.6 made s58 curtains): under the overcast the sky is far brighter than anything it
+        ("D", g.scalar("PhoneMirrorDistortCm", 180.0, "Phone")),
+        ("Dm", g.scalar("PhoneMirrorDistortMaxCm", 40.0, "Phone")),
+        # Reflected albedo x0.6 (the bake is already dark, sRGB ~50): under the overcast the sky is far brighter than anything it
         # lights, so the mirrored reeds and crowns read darker than the open water, as on the desktop.
-        ("Mk", g.scalar("PhoneMirrorAlbedo", 1.0, "Phone")),
+        ("Mk", g.scalar("PhoneMirrorAlbedo", 0.6, "Phone")),
         ("Mw", g.scalar("PhoneMirrorWeight", 0.45, "Phone"))], x=-300)
     # Critic s53: the near river at z12-z20 read +6..+10 over the desktop and neutral-cool (91, 95,
     # 90 against 83, 85, 79), while z6 matched. Outside the glint cone the specular still mirrors
