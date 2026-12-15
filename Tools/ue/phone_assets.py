@@ -162,12 +162,12 @@ return float3(0.78, 0.82, 0.86) * (b * k * Amount * Exposure);
 
 
 def import_river_reflection():
-    """T_PhoneRiverReflection (phone_ground_ao.mirror_colour): the river's baked mirror, sRGB colour
-    and linear coverage in alpha. M_RiverWaterBody samples it, so it is imported before that
+    """T_PhoneRiverReflection (phone_ground_ao.mirror_colour): the river's baked mirror, two
+    projection lengths, coverage and sqrt luma each, all linear. M_RiverWaterBody samples it, so it is imported before that
     material is built (in the editor) as well as with the ground textures."""
     p = os.path.join(GROUND_PNG, "T_PhoneRiverReflection.png")
     if os.path.exists(p):
-        import_png(p, "T_PhoneRiverReflection", True, "TC_DEFAULT")
+        import_png(p, "T_PhoneRiverReflection", False, "TC_DEFAULT")   # packed data, linear (s58)
 
 
 def build_ground():

@@ -187,10 +187,22 @@ def bank_reflection(hl2, ho2, wz_full, n):
 # colour: a water texel shows the first thing its mirrored ray meets, in the colour of that thing
 # seen from above (the props' base colour, h_col tiles; the bank's from the ground bake). RGB sRGB,
 # A coverage. A top view keeps crowns and banks; truss openings close up.
-MIRROR_STRETCH = 1.25
-MIRROR_MAX_CM = 1400.0
+# s58 (owner go-ahead): the 14 m reach left the mirror a bank strip (4% of the water). The length
+# of a reflection is h * cot(view elevation) per pixel, not per camera: the near rows of the z6-z12
+# frames look down at ~40-55 degrees (cot ~0.8-1.2), the far rows graze at ~25 (cot ~2) and there
+# the desktop mirrors the bank's reeds and bushes some metres out. So three marches, at cot 0.75,
+# 1.2 and 2.0, and the water material blends them by its own view elevation. (s58 first try, two
+# layers at cot 1.15 and 2.8 to 70 m: dark curtains half across the z6 upstream reach, 77 against
+# the desktop's 92, and the owner found the close-up silhouettes the wrong size.)
+MIRROR_LAYERS = ((0.75, 2500.0), (1.2, 3600.0), (2.0, 5000.0))   # (stretch = cot elevation, reach cm)
 MIRROR_EDGE_CM = 60.0              # soft top edge of a reflected silhouette
 MIRROR_PROP_MAX = 0.35
+# A smooth dark lobe reads as a stain (Godot water, critic): the coverage is broken into streaks
+# along the projection (the view direction), ~40 cm across, kept down to MIRROR_STREAK_FLOOR.
+# The grazing layer only: up close the owner read them as strange stripes (s58); there the
+# ripple-shifted sampling breaks the reflection instead.
+MIRROR_STREAK_PX = 2.0
+MIRROR_STREAK_FLOOR = 0.7
 
 
 def stitch_col():
@@ -201,7 +213,23 @@ def stitch_col():
     return np.concatenate(rows, axis=0).astype(np.float32)
 
 
+def mirror_streaks(m):
+    """Streaks along the projection (texel (r, c) looks to (r + k, c - k), so r + c is constant
+    along a streak): noise across it, slower noise along it."""
+    rng = np.random.default_rng(58)
+    across = cv2.GaussianBlur(rng.random((1, 2 * m)).astype(np.float32), (0, 0), MIRROR_STREAK_PX)[0]
+    across = (across - across.min()) / (across.max() - across.min())
+    r, c = np.mgrid[0:m, 0:m]
+    st = across[r + c]
+    along = cv2.resize(rng.random((m // 32, m // 32)).astype(np.float32), (m, m), interpolation=cv2.INTER_CUBIC)
+    st = np.clip((st + 0.35 * (along - 0.5) - 0.22) / (0.6 - 0.22), 0.0, 1.0)
+    st = st * st * (3.0 - 2.0 * st)
+    return (MIRROR_STREAK_FLOOR + (1.0 - MIRROR_STREAK_FLOOR) * st).astype(np.float32)
+
+
 def mirror_colour(hl2, ho2, wz_full, ground_srgb):
+    """RGBA, all linear: R, G, B the coverage of the three layers, A 1 - sqrt(linear luma), one luma
+    for all three (the alpha-weighted mean of what they hit)."""
     m = hl2.shape[0]
     px = SIZE / m
     col = stitch_col()
@@ -209,38 +237,59 @@ def mirror_colour(hl2, ho2, wz_full, ground_srgb):
     col = np.where(col <= 0.0031308, col * 12.92, 1.055 * np.power(np.clip(col, 0.0, 1.0), 1.0 / 2.4) - 0.055)
     # Seen from above the crowns and roofs are lit; in the mirror one sees their shaded sides and
     # undersides: capped at the withered bank's value (sRGB max 0.35), hue kept.
-    col = col * np.minimum(1.0, MIRROR_PROP_MAX / np.maximum(col.max(axis=2, keepdims=True), 1e-4))
     prop = ((ho2 - hl2) > 30.0)[..., None]
+    vraw = col.max(axis=2, keepdims=True)
+    col = col * np.minimum(1.0, MIRROR_PROP_MAX / np.maximum(vraw, 1e-4))
     # Thin reeds and twigs average out against the capture's black background at 20 cm: where a
     # prop's colour came out near black, the bank's own colour, darkened.
     seen = (col.max(axis=2, keepdims=True) > 0.08)
     src_c = np.where(prop, np.where(seen, col, ground_srgb * 0.6), ground_srgb).astype(np.float32)
+    # A truss is mostly air, but the top view fills it: light (steel) props block only a third of
+    # the ray, so the s58 truss no longer mirrors as a solid dark block (the desktop's is light).
+    vmax = vraw[..., 0]
+    opac = np.where(prop[..., 0], 1.0 - 0.65 * np.clip((vmax - 0.30) / 0.25, 0.0, 1.0), 1.0).astype(np.float32)
+    # One luma: the reflected things are all olive-brown, the material tints it (PhoneMirrorTint).
+    src_l = (np.power(src_c, 2.2) @ np.array([0.2126, 0.7152, 0.0722], np.float32)).astype(np.float32)
+    del col, src_c, vraw
     wz = cv2.resize(np.nan_to_num(wz_full, nan=-1e4).astype(np.float32), (m, m), interpolation=cv2.INTER_NEAREST)
     water = (wz > -1e3) & (wz > hl2 + 1.0)
+    reach = max(r for _, r in MIRROR_LAYERS)
     lvl = np.where(water, wz, -1e4).astype(np.float32)
-    lvl = cv2.dilate(lvl, np.ones((3, 3), np.uint8), iterations=int(MIRROR_MAX_CM / px) + 2)
-    rel = np.where(water, 0.0, np.clip(np.maximum(ho2, hl2) - lvl, 0.0, 1e4)).astype(np.float32)
-    acc_a = np.zeros((m, m), np.float32)
-    acc_c = np.zeros((m, m, 3), np.float32)
+    lvl = cv2.dilate(lvl, np.ones((3, 3), np.uint8), iterations=int(reach / px) + 2)
+    # Over the water too: a bridge deck stands over it (the riverbed under it gives 0).
+    rel = np.clip(np.maximum(ho2, hl2) - lvl, 0.0, 1e4).astype(np.float32)
+    streak = mirror_streaks(m)
+    out = []
+    sum_l = np.zeros((m, m), np.float32)
+    sum_a = np.zeros((m, m), np.float32)
     step = px * np.sqrt(2.0)
-    for k in range(1, int(MIRROR_MAX_CM / step) + 1):
-        sr = np.roll(np.roll(rel, -k, axis=0), k, axis=1)
-        t = k * step
-        cov = np.clip((sr * MIRROR_STRETCH - t) / MIRROR_EDGE_CM, 0.0, 1.0) * (1.0 - t / MIRROR_MAX_CM) ** 0.5
-        new = cov * (1.0 - acc_a)
-        if not new.any():
-            continue
-        sc = np.roll(np.roll(src_c, -k, axis=0), k, axis=1)
-        acc_c += new[..., None] * sc
-        acc_a += new
-    rgb = acc_c / np.maximum(acc_a, 1e-4)[..., None]
-    a = acc_a * water
-    a = cv2.GaussianBlur(a, (0, 0), REFL_BLUR_PX)
-    rgb = cv2.GaussianBlur(rgb * acc_a[..., None], (0, 0), REFL_BLUR_PX) / np.maximum(cv2.GaussianBlur(acc_a, (0, 0), REFL_BLUR_PX), 1e-4)[..., None]
-    # Onto the land a few texels, so the water outline ends the mirror (as bank_reflection).
-    a = np.maximum(a, cv2.dilate(a, np.ones((5, 5), np.uint8)) * (1.0 - water))
-    print("mirror: coverage on water mean %.3f, >0.5 share %.3f" % (a[water].mean(), (a[water] > 0.5).mean()), flush=True)
-    return np.dstack([np.clip(rgb, 0, 1), np.clip(a, 0, 1)])
+    for li, (stretch, rmax) in enumerate(MIRROR_LAYERS):
+        acc_a = np.zeros((m, m), np.float32)
+        acc_l = np.zeros((m, m), np.float32)
+        for k in range(1, int(rmax / step) + 1):
+            sr = np.roll(np.roll(rel, -k, axis=0), k, axis=1)
+            t = k * step
+            cov = np.clip((sr * stretch - t) / MIRROR_EDGE_CM, 0.0, 1.0) * (1.0 - t / rmax) ** 0.5
+            cov *= np.roll(np.roll(opac, -k, axis=0), k, axis=1)
+            new = cov * (1.0 - acc_a)
+            if not new.any():
+                continue
+            acc_l += new * np.roll(np.roll(src_l, -k, axis=0), k, axis=1)
+            acc_a += new
+        sum_l += acc_l
+        sum_a += acc_a
+        a = acc_a * water * (streak if li == len(MIRROR_LAYERS) - 1 else 1.0)
+        a = cv2.GaussianBlur(a, (0, 0), REFL_BLUR_PX)
+        # Onto the land a few texels, so the water outline ends the mirror (as bank_reflection).
+        a = np.maximum(a, cv2.dilate(a, np.ones((5, 5), np.uint8)) * (1.0 - water))
+        print("mirror x%.2f to %.0f m: coverage on water mean %.3f, >0.5 share %.3f" % (
+            stretch, rmax / 100, a[water].mean(), (a[water] > 0.5).mean()), flush=True)
+        out.append(np.clip(a, 0, 1))
+    lum = cv2.GaussianBlur(sum_l, (0, 0), REFL_BLUR_PX) / np.maximum(cv2.GaussianBlur(sum_a, (0, 0), REFL_BLUR_PX), 1e-4)
+    # UE's PNG import refills the colour of zero-alpha texels from their neighbours, which would
+    # spill coverage into clean water: A holds 1 - sqrt luma, never 0.
+    out.append(1.0 - np.sqrt(np.clip(lum, 0, 1)))
+    return np.dstack(out)
 
 
 def water_surface(n):
